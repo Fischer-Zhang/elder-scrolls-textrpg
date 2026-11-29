@@ -787,7 +787,7 @@ def test_codex_text_matches_the_constants_and_the_data():
 # --- 10 守衛模型 --------------------------------------------------------------
 def test_sim_guard_click_model_knows_the_encounter_evasion_the_project_ships():
     """R229 審查缺陷 2:sim_economy 第 10 段的點擊模型把預期遭遇全當成要打;專案自帶的獵馬 / 幻術隱形(world.travel 連乘)
-    會少打幾場 = 少點幾下 = 每點擊運費更高。守衛要能在規避情境下量(目前是資訊表;調費率是平衡取捨,待使用者裁示)。"""
+    會少打幾場 = 少點幾下 = 每點擊運費更高。守衛要能在規避情境下量(資訊表;使用者 2026-11-29 裁示維持費率,日後調費率是平衡取捨,須先問)。"""
     cases = E.freight_evasion_cases()
     horse = 1 - gd.mount("courser")["encounter_evade"]
     assert [lbl for lbl, _k in cases] == ["不規避", "獵馬", "獵馬 + 隱形"] and cases[0][1] == 1.0

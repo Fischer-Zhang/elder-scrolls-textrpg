@@ -722,7 +722,7 @@ def main() -> None:
         if not rush and q(.5) > FREIGHT_MEDIAN_CAP_PLAIN:
             flags.append(f"⚠押貨單一般件中位每點擊 {q(.5):.1f} > {FREIGHT_MEDIAN_CAP_PLAIN}({freight.tier_of(tid)['name']}貨)")
     print(f"守衛 12:各階各急件 P90 ≤ {FREIGHT_CLICK_CAP} 金/點擊;一般件各階中位 ≤ {FREIGHT_MEDIAN_CAP_PLAIN} 金/點擊(次要收入;地城樂觀基準 89)")
-    print("  (資訊)遭遇規避敏感度 —— 守衛 12 的點擊模型假設預期遭遇全打;專案自帶的獵馬 / 隱形會少打幾場、少點幾下(R229 審查發現,待使用者裁示):")
+    print("  (資訊)遭遇規避敏感度 —— 守衛 12 的點擊模型假設預期遭遇全打;專案自帶的獵馬 / 隱形會少打幾場、少點幾下(R229 審查發現;使用者 2026-11-29 裁示維持費率,此表只供追蹤):")
     print(f"  {'情境':10}{'實打比例':>8}{'重貨急件 P90':>14}{'重貨一般 中位':>14}{'中貨一般 中位':>14}")
     for label, fought in freight_evasion_cases():
         sc, _n = freight_scan(fought)
