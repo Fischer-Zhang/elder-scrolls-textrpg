@@ -3,6 +3,10 @@
 問題(Fable 審查提案 A1「讓不安全的地方休息不安全」):野外 / 地城門口休息,每 8 小時一段判定遭襲 p = k × world.encounter_chance,
 k 該取多少、遭襲要有多痛?沒量過不能拍 k —— 這支工具只量,不改任何規則。
 
+狀態(階段 2):A1 已實作為 `tesrpg/systems/camp.py`(K_AMBUSH = 0.5 = 本檔量到的中階戰士「無差異點」;單隻在地敵人;安頓期前 8 個累計紮營小時風險 ×0.5)。
+本檔仍是獨立量測工具(公式在 `cell` / `chain`,不呼叫 camp.py);改 K_AMBUSH / 安頓期 / 段長後,要重跑本檔對照「中階三條路是否仍各有理由」。
+`tests/test_camp_r231.py` 鎖死:本檔的段中點 SLEEP_MID == camp.checkpoint、白天 camp.p8 == 0.5 × encounter_chance 且 0.5 在 K_VALUES(改 K_AMBUSH 會紅,逼你回來對照)。
+
 量什麼:整趟地城(沿用 sim_dungeon:所有怪格 + boss;生命 / 體力 / 法力跨戰鬥攜帶;玩家政策同 sim_builds)清完後,英雄還剩多少資源;
 在那個狀態遭襲(單隻在地敵人 = 與 world.travel 同一個 combat.random_encounter、地點生態、max_danger = 該處危險度 + 1)的後果,
 依「已睡幾小時」恢復後的狀態(rest_outcome 單一出處):死亡率、每次遭襲的損血(占最大生命 %)與耗藥(治療藥水件數)。

@@ -480,14 +480,14 @@
    ]
   },
   "title": "營地襲擊",
-  "text": "半夜你被低吼驚醒 —— 一頭野狼循著火光摸了過來!",
+  "text": "半夜你被低吼驚醒 —— 有東西循著火光摸了過來!",
   "options": [
    {
     "text": "起身迎戰",
     "effects": [
      {
       "type": "combat",
-      "creature": "wolf"
+      "creature": "@local"
      }
     ]
    },
@@ -497,7 +497,7 @@
      "skill": "sneak",
      "difficulty": 35,
      "success": {
-      "text": "你屏息潛入陰影,野狼悻悻離去。",
+      "text": "你屏息潛入陰影,來襲者悻悻離去。",
       "effects": [
        {
         "type": "skill_xp",
@@ -507,11 +507,11 @@
       ]
      },
      "failure": {
-      "text": "枯枝在腳下一響,野狼撲了上來!",
+      "text": "枯枝在腳下一響,來襲者撲了上來!",
       "effects": [
        {
         "type": "combat",
-        "creature": "wolf"
+        "creature": "@local"
        }
       ]
      }
@@ -523,7 +523,7 @@
      "skill": "athletics",
      "difficulty": 35,
      "success": {
-      "text": "你抓起行囊,翻上營地旁最近的高處。野狼在下頭繞著火堆打轉,終於悻悻散去。",
+      "text": "你抓起行囊,翻上營地旁最近的高處。來襲者在下頭繞著火堆打轉,終於悻悻散去。",
       "effects": [
        {
         "type": "skill_xp",
@@ -533,11 +533,11 @@
       ]
      },
      "failure": {
-      "text": "你腳下一滑,野狼已經撲到了跟前!",
+      "text": "你腳下一滑,來襲者已經撲到了跟前!",
       "effects": [
        {
         "type": "combat",
-        "creature": "wolf"
+        "creature": "@local"
        }
       ]
      }
@@ -549,7 +549,7 @@
      "skill": "block",
      "difficulty": 35,
      "success": {
-      "text": "你側身舉臂,硬生生格開野狼的第一撲。牠嗚咽著退了兩步,夾著尾巴消失在黑暗裡。",
+      "text": "你側身舉臂,硬生生格開來襲者的第一撲。對方退了兩步,消失在黑暗裡。",
       "effects": [
        {
         "type": "skill_xp",
@@ -559,23 +559,23 @@
       ]
      },
      "failure": {
-      "text": "野狼一口咬住你的衣袖,硬把你拖出了火堆!",
+      "text": "對方一把揪住你的衣袖,硬把你拖出了火堆!",
       "effects": [
        {
         "type": "combat",
-        "creature": "wolf"
+        "creature": "@local"
        }
       ]
      }
     }
    },
    {
-    "text": "擲出一團火球逼退牠(毀滅)",
+    "text": "擲出一團火球逼退對方(毀滅)",
     "check": {
      "skill": "destruction",
      "difficulty": 38,
      "success": {
-      "text": "火球擦著野狼的鼻尖炸開,牠哀嚎一聲,頭也不回地逃進夜色。",
+      "text": "火球擦著對方的身側炸開,對方悶哼一聲,頭也不回地逃進夜色。",
       "effects": [
        {
         "type": "skill_xp",
@@ -585,11 +585,11 @@
       ]
      },
      "failure": {
-      "text": "火球偏了準頭,只燎焦了牠的毛 —— 野狼被徹底激怒了!",
+      "text": "火球偏了準頭,只燎焦了對方的衣角 —— 對方被徹底激怒了!",
       "effects": [
        {
         "type": "combat",
-        "creature": "wolf"
+        "creature": "@local"
        }
       ]
      }

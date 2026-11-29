@@ -1,16 +1,17 @@
 """R231 階段 1b:休息事件發生在休息「中途」(使用者:「休息中途打的不該是完全恢復的英雄」)。
 
 舊行為:`action_rest` 先把整段休息的回復套用完、時間推進完,才擲休息事件 → 營地襲擊打的是睡飽的英雄(今天門口睡 24 小時近乎零風險)。
-新行為:事件被擲出(`maybe_event(..., on_fire=)` 在事件呈現前呼叫一次)→ 先只回復到中點(第 hours // 2 小時)→ 事件 → 活下來再睡完剩下的小時。
+新行為:休息是一條時間線,事件被擲出(`maybe_event(..., deferred=True)` 只擲不演)→ 排在第 hours // 2 小時 → 先只回復到中點 → 事件 → 活下來再睡完剩下的小時。
+(R231 A1 起還有每 8 小時段的紮營襲擊 —— 見 test_camp_r231;這個檔的夾具把 `camp.ambush_chance` 設 0,只測休息事件的中點結算。)
 沒有事件 = 與舊版逐位元組同(test_r202_visibility 的「預估 = 實際」守衛照舊)。
 
 守衛:
   1. 事件看到的是半恢復的英雄:狀態 == rest_outcome(起點, hours // 2)(獨立推導)、時間只走了一半;結束時 == rest_outcome(事件後狀態, 剩下的小時)、時間走滿。
   2. 邊界:hours = 1(中點 0 → 事件看到起點狀態)、hours = 2;死亡 → 回 "dead"、不套用剩下的回復、時間只走到中點。
-  3. 沒事件(機率 0 / 沒有可選事件):與單次 rest_outcome 逐位元組同、時間走滿、訊息是舊訊息;`on_fire` 不被呼叫。
-  4. `maybe_event` 契約:on_fire 恰好一次、在 run_event 之前;其他情境(travel)不傳 on_fire 照常。
+  3. 沒事件(機率 0 / 沒有可選事件):與單次 rest_outcome 逐位元組同、時間走滿、同伴康復只呼叫一次、訊息是舊訊息(沒有「重新躺下」)。
+  4. `maybe_event` 契約:deferred=True 只擲「會不會發生、發生哪個」不呈現(回 ("pending", id) / None,run_event 不被呼叫);非 deferred 照舊。
   5. 同伴康復分兩段(t / 24 與 (hours − t) / 24)。
-  6. 真事件:camp_ambush 走真的 run_event(只把戰鬥 stub 成記錄英雄血量),英雄在戰鬥開始時只有半恢復的血量。
+  6. 真事件:休息事件(夜半竊手)走真的 run_event,選單出現時英雄只有半恢復的狀態(紮營襲擊的真戰鬥路徑見 test_camp_r231)。
   7. 突變:回到舊順序(先全回復再擲事件)時 1、6 會紅(進程內 monkeypatch)。
 """
 import io
@@ -25,7 +26,7 @@ from tesrpg.creation import build_character
 from tesrpg.gamedata import get_gamedata
 from tesrpg.rng import RNG
 from tesrpg.state import GameState
-from tesrpg.systems import events, party
+from tesrpg.systems import camp, events, party
 
 gd = get_gamedata()
 
@@ -39,13 +40,15 @@ def _state(frac=0.4, loc="whiterun"):
 
 class _Rig:
     """把 ask_int 固定成 hours、事件機率 / 選擇與 run_event 換成可控的記錄器;離開必還原。"""
-    def __init__(self, hours, chance=1.0, eid="camp_ambush", verdict=None, real_event=False):
+    def __init__(self, hours, chance=1.0, eid="thief_in_night", verdict=None, real_event=False, ambush_p=0.0):
         self.hours, self.chance, self.eid, self.verdict, self.real_event = hours, chance, eid, verdict, real_event
+        self.ambush_p = ambush_p                       # A1 紮營襲擊的機率(預設 0:這個檔只測休息事件的中點結算)
         self.log, self.messages, self.heals = [], [], []
 
     def __enter__(self):
         self.saved = (ui.ask_int, ui.message, M.run_event, events.pick_event, dict(events.CONTEXT_CHANCE), party.heal,
-                      ui.event_panel, ui.menu, ui.combat_intro, M.run_battle)
+                      ui.event_panel, ui.menu, ui.combat_intro, M.run_battle, camp.ambush_chance)
+        camp.ambush_chance = lambda *a, **k: self.ambush_p
         ui.ask_int = lambda prompt, default, lo, hi: self.hours
         ui.message = lambda text, *a, **k: self.messages.append(text)
         events.CONTEXT_CHANCE["rest"] = self.chance
@@ -72,7 +75,7 @@ class _Rig:
 
     def __exit__(self, *a):
         (ui.ask_int, ui.message, M.run_event, events.pick_event, saved_chance, party.heal,
-         ui.event_panel, ui.menu, ui.combat_intro, M.run_battle) = self.saved
+         ui.event_panel, ui.menu, ui.combat_intro, M.run_battle, camp.ambush_chance) = self.saved
         events.CONTEXT_CHANCE.clear()
         events.CONTEXT_CHANCE.update(saved_chance)
 
@@ -156,41 +159,47 @@ def test_without_an_event_the_rest_is_byte_identical_to_a_single_step():
     assert any("你休息了 8 小時" in m for m in rig.messages) and rig.heals == [round(8 / 24, 6)]
 
 
-def test_maybe_event_contract_on_fire_exactly_once_before_the_event_and_other_contexts_are_untouched():
+def test_maybe_event_deferred_rolls_but_never_runs_and_the_plain_call_is_untouched():
     st = _state()
-    order = []
+    ran = []
     real_run, real_pick, saved_chance = M.run_event, events.pick_event, dict(events.CONTEXT_CHANCE)
     try:
-        M.run_event = lambda state, gamedata, eid: order.append("run") or None
-        events.pick_event = lambda *a, **k: "camp_ambush"
+        M.run_event = lambda state, gamedata, eid: ran.append(eid) or None
+        events.pick_event = lambda *a, **k: "thief_in_night"
         events.CONTEXT_CHANCE["rest"] = 1.0
-        assert M.maybe_event(st, gd, "rest", on_fire=lambda: order.append("fire")) == "fired" and order == ["fire", "run"]
-        order.clear()
+        assert M.maybe_event(st, gd, "rest", deferred=True) == ("pending", "thief_in_night") and ran == []   # 只擲不演
         events.CONTEXT_CHANCE["rest"] = 0.0
-        assert M.maybe_event(st, gd, "rest", on_fire=lambda: order.append("fire")) is None and order == []
+        assert M.maybe_event(st, gd, "rest", deferred=True) is None and ran == []
         events.CONTEXT_CHANCE["rest"] = 1.0
         events.pick_event = lambda *a, **k: None
-        assert M.maybe_event(st, gd, "rest", on_fire=lambda: order.append("fire")) is None and order == []
-        events.pick_event = lambda *a, **k: "camp_ambush"
+        assert M.maybe_event(st, gd, "rest", deferred=True) is None and ran == []                       # 擲到但沒有可選事件
+        events.pick_event = lambda *a, **k: "thief_in_night"
+        assert M.maybe_event(st, gd, "rest") == "fired" and ran == ["thief_in_night"]                     # 非 deferred:照舊直接演
         events.CONTEXT_CHANCE["travel"] = 1.0
-        assert M.maybe_event(st, gd, "travel") == "fired" and order == ["run"]       # 不傳 on_fire:舊呼叫端照常
+        ran.clear()
+        assert M.maybe_event(st, gd, "travel") == "fired" and ran == ["thief_in_night"]                   # 其他情境的呼叫端不受影響
     finally:
         M.run_event, events.pick_event = real_run, real_pick
         events.CONTEXT_CHANCE.clear()
         events.CONTEXT_CHANCE.update(saved_chance)
 
 
-def test_the_real_camp_ambush_fights_the_half_recovered_hero_not_the_rested_one():
-    st = _state(frac=0.3, loc="frostwind_ruin")                                      # 荒野 / 地城地點:camp_ambush 的合法地點
+def test_a_real_event_sees_the_half_recovered_hero_not_the_rested_one():
+    """走真的 run_event(休息池真實存在的「夜半竊手」):事件選單出現的那一刻(= 事件看到的英雄),只有半恢復的狀態。
+    (R231 A1 起 camp_ambush 不再由休息池演,襲擊戰鬥的真流程在 test_camp_r231;這裡守休息中點事件的結算順序。)"""
+    st = _state(frac=0.3, loc="frostwind_ruin")
     c = st.player
     t0 = st.time.absolute_hours()
     expect_mid = M.rest_outcome(c, gd, 12)
-    with _Rig(24, real_event=True) as rig:
+    seen = []
+    with _Rig(24, real_event=True, eid="thief_in_night") as rig:
+        menu_stub = ui.menu
+        ui.menu = lambda title, options, **k: (seen.append((c.health, c.fatigue, c.magicka, st.time.absolute_hours())),
+                                               menu_stub(title, options, **k))[1]
         M.action_rest(st, gd)
-    assert rig.log, "真的 camp_ambush 事件沒有走到戰鬥"
-    health, fatigue, magicka, now, foe = rig.log[0]
-    assert foe == "wolf" and now == t0 + 12
-    assert (fatigue, health, magicka) == (expect_mid["fatigue"], expect_mid["health"], expect_mid["magicka"])
+    assert len(seen) == 1, seen
+    health, fatigue, magicka, now = seen[0]
+    assert now == t0 + 12 and (fatigue, health, magicka) == (expect_mid["fatigue"], expect_mid["health"], expect_mid["magicka"])
     assert 0.75 * c.max_health < health < 0.85 * c.max_health, health / c.max_health   # 24 小時回滿生命 → 12 小時只回 50%:起點 30% → 約 80%,絕不是滿血
     assert st.time.absolute_hours() == t0 + 24
 
@@ -210,7 +219,7 @@ def test_the_old_order_would_fail_these_guards():
     M.action_rest = old_order
     try:
         for guard in (test_the_event_sees_a_half_recovered_hero_and_the_rest_is_finished_afterwards,
-                      test_the_real_camp_ambush_fights_the_half_recovered_hero_not_the_rested_one):
+                      test_a_real_event_sees_the_half_recovered_hero_not_the_rested_one):
             try:
                 guard()
             except AssertionError:

@@ -5,10 +5,20 @@
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass, field
 
 from tesrpg import formulas
+
+_SANE_MAX = 10 ** 12   # 載入夾限認得的數字上限(絕對小時 / 金幣 / 次數都遠小於此;超過 = 存檔被改壞,當壞值丟)
+
+
+def _sane_number(v) -> bool:
+    """載入夾限用:是不是「合理範圍內的數字」(bool 不算、|v| ≤ _SANE_MAX)。
+    int 不能直接丟給 math.isfinite —— 超大整數(json 會把 400 位數字面值解成 int)會先轉 float 而 OverflowError,讀檔整個崩潰;
+    範圍檢查同時讓這種值進不了狀態(讀取端 world._order_list 之類的 isfinite 也就安全)。"""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return False
+    return abs(v) <= _SANE_MAX            # nan / inf 的比較恆為 False → 一併擋掉;int 與 int 比較,不會轉 float
 
 
 def _clean_shop_orders(raw) -> dict:
@@ -23,8 +33,7 @@ def _clean_shop_orders(raw) -> dict:
         kept = []
         for o in orders:
             at = o.get("ready_at") if isinstance(o, dict) else None
-            if (isinstance(o, dict) and isinstance(o.get("id"), str) and not isinstance(at, bool)
-                    and isinstance(at, (int, float)) and math.isfinite(at)):
+            if isinstance(o, dict) and isinstance(o.get("id"), str) and _sane_number(at):
                 kept.append({"id": o["id"], "ready_at": int(at)})
         if kept:
             out[loc_id] = kept
@@ -47,7 +56,7 @@ def _clean_freight(raw) -> dict:
     out["rush"] = raw["rush"]
     for k in ("fee", "hours", "accepted_at", "deadline_at"):
         v = raw.get(k)
-        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+        if not _sane_number(v):
             return {}
         out[k] = int(v)
     if out["fee"] < 0 or out["hours"] < 0:
@@ -258,6 +267,9 @@ class Character:
     shop_restock_at: dict = field(default_factory=dict)   # loc_id -> 下次補貨的絕對小時
     shop_invest: dict = field(default_factory=dict)       # R225 ② 投資商店:loc_id -> 階數(1 擴充貨架 / 2 商會門路〔R228 前叫大城貨源〕;缺 = 0)
     freight: dict = field(default_factory=dict)          # R229 押運契約(行商押運;空 = 沒有):{from, to, tier, rush, fee, hours, accepted_at, deadline_at};同時至多 1 張
+    camp_loc: str = ""                                   # R231 紮營安頓期:最近一次在不安全地點(野外 / 地城門口)紮營的地點 id(空 = 無)
+    camp_hours: int = 0                                   # R231 在該處累計紮營小時(安頓期:前 8 小時遭襲風險減半;累計制 → 拆成短休鑽不了漏洞)
+    camp_last: int = 0                                    # R231 最近一次紮營結束的絕對小時(距今 > 24 小時 → 安頓期重算)
     shop_orders: dict = field(default_factory=dict)       # R228 商會訂貨:loc_id -> [{"id": 物品, "ready_at": 到貨的絕對小時}](未取貨;舊檔缺欄 = 空)
     shop_thefts: dict = field(default_factory=dict)       # R225 ④ 行竊衰減:loc_id -> 本補貨期內在該店的行竊次數(含失手;店家重新補貨時歸零)
 
@@ -427,6 +439,7 @@ class Character:
             "power_last_day": self.power_last_day, "tower_key_charge": self.tower_key_charge,
             "shop_stock": self.shop_stock, "shop_restock_at": self.shop_restock_at,
             "shop_invest": self.shop_invest, "shop_thefts": self.shop_thefts, "shop_orders": self.shop_orders, "freight": self.freight,
+            "camp_loc": self.camp_loc, "camp_hours": self.camp_hours, "camp_last": self.camp_last,
             "city_standing": self.city_standing, "thaneships": self.thaneships,
             "allegiance": self.allegiance, "faction_standing": self.faction_standing,
             "dialogue_done": self.dialogue_done,
@@ -466,6 +479,11 @@ class Character:
         if not isinstance(d.get("shop_thefts", {}), dict):   # R225 ④:壞型別 → 無記錄;次數於讀取端(crime.theft_count)再夾
             d["shop_thefts"] = {}
         d["freight"] = _clean_freight(d.get("freight"))                # R229 防禦夾限(R03):壞型別 / 缺欄 → 沒有契約
+        d["camp_loc"] = d["camp_loc"] if isinstance(d.get("camp_loc"), str) else ""          # R231 防禦夾限(R03):壞型別 → 沒有紮營記錄
+        for _k in ("camp_hours", "camp_last"):
+            _v = d.get(_k, 0)
+            d[_k] = int(_v) if _sane_number(_v) and _v >= 0 else 0
+        d["camp_hours"] = min(d["camp_hours"], 1000)                                      # 與 camp.record 的上限一致
         d["shop_orders"] = _clean_shop_orders(d.get("shop_orders"))   # R228 防禦夾限(R03):壞型別 / 壞項目丟棄(讀取端 world._order_list 再防一次)
         _tl = d.get("trainings_this_level", 0)
         if isinstance(_tl, bool) or not isinstance(_tl, int) or _tl < 0:   # R227 防禦夾限(R03):壞值 → 0(讀取端 world.trainings_left 再夾)

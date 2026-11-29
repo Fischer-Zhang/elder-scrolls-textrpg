@@ -16,7 +16,7 @@ from tesrpg.creation import build_character
 from tesrpg.gamedata import get_gamedata
 from tesrpg.rng import RNG
 from tesrpg.state import GameState, GameTime
-from tesrpg.systems import events
+from tesrpg.systems import camp, events
 
 gd = get_gamedata()
 
@@ -96,18 +96,25 @@ def test_event_creatures_are_native_to_every_location_the_event_can_fire():
     之後任何事件換怪、改觸發條件而造成棲地矛盾都會變紅。"""
     c = _player()
     st = GameState(player=c, time=GameTime())
-    checked, constrained_events = 0, set()
+    checked, constrained_events, local_events = 0, set(), set()
     for lid, loc in gd.world["locations"].items():
         c.location_id = lid
         for ctx in ("travel", "rest", "explore", "arrive"):
             for eid in events.eligible_events(st, gd, ctx):
                 for cid in _event_creatures(gd.events[eid]):
+                    if cid == camp.LOCAL_FOE:
+                        # R231 紮營襲擊的「在地敵人」不是固定一隻:與 world.travel 同一個 combat.random_encounter 抽(生態只是權重 ——
+                        # 他鄉怪罕見、不是硬篩選),不適用「固定召喚必為原生種」;抽敵參數與旅行一致由 test_camp_r231 鎖死。
+                        # 這裡只鎖「只有 camp_ambush 能用這個 token」,免得別的事件借它繞過本守衛。
+                        local_events.add(eid)
+                        continue
                     biomes = gd.bestiary[cid].get("biomes")
                     if biomes:
                         assert loc["biome"] in biomes, (eid, cid, lid, loc["biome"])
                         checked += 1
                         constrained_events.add(eid)
     assert checked > 50 and len(constrained_events) >= 8, (checked, len(constrained_events))   # 非空轉(實測 133 組 / 12 個事件)
+    assert local_events == {camp.AMBUSH_EVENT}, local_events                                    # `@local` 只屬於紮營襲擊
 
 
 # --- ② 檢定成功必練同技能 --------------------------------------------------

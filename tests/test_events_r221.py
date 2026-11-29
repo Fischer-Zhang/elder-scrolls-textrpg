@@ -51,7 +51,7 @@ def _xp(skill, amount=0.6):
     return {"type": "skill_xp", "skill": skill, "amount": amount}
 
 
-_WOLF = [{"type": "combat", "creature": "wolf"}]
+_WOLF = [{"type": "combat", "creature": "@local"}]       # R231:camp_ambush 改成「在地敵人」(原固定野狼);變數名沿用 _WOLF 以免動到其他列
 _SPIDER = [{"type": "combat", "creature": "frostbite_spider"}]
 _BANDIT = [{"type": "combat", "creature": "bandit"}]
 _RIPPER = [{"type": "combat", "creature": "dune_ripper"}]
@@ -59,7 +59,7 @@ _RIPPER = [{"type": "combat", "creature": "dune_ripper"}]
 # (事件, 索引, 標籤, 技能, 難度, 成功效果, 失敗效果, 型別)  —— 測試自己的獨立規格(不從 events.json 反推)
 _SPEC = [
     ("camp_ambush", 3, "舉臂格開撲咬(格擋)", "block", 35, [_xp("block")], _WOLF, "defuse"),
-    ("camp_ambush", 4, "擲出一團火球逼退牠(毀滅)", "destruction", 38, [_xp("destruction")], _WOLF, "defuse"),
+    ("camp_ambush", 4, "擲出一團火球逼退對方(毀滅)", "destruction", 38, [_xp("destruction")], _WOLF, "defuse"),
     ("wild_beast", 3, "抄起粗木棍逼退牠(鈍器)", "blunt", 38, [_xp("blunt")], _SPIDER, "defuse"),
     ("wild_beast", 4, "瞄準牠的眼睛擲出石子(射術)", "marksman", 38, [_xp("marksman")], _SPIDER, "defuse"),
     ("highwayman", 4, "幻出數道人影唬他(幻術)", "illusion", 42, [_xp("illusion")], _BANDIT, "defuse"),
@@ -252,7 +252,8 @@ def test_each_new_option_resolves_success_and_failure_exactly_as_specified():
         hp, gold = c.health, c.gold
         r = _drive(c, eid, idx, result=False)
         assert r["xp"] == [], (eid, skill, "失敗不給經驗")
-        assert r["battles"] == [e["creature"] for e in bad_eff if e["type"] == "combat"], (eid, skill)
+        exp = [e["creature"] for e in bad_eff if e["type"] == "combat"]
+        assert len(r["battles"]) == len(exp) and all(g == x or (x == "@local" and g in gd.bestiary) for g, x in zip(r["battles"], exp)), (eid, skill)   # R231:@local = 在地敵人
         assert hp - c.health == sum(e["amount"] for e in bad_eff if e["type"] == "damage"), (eid, skill, "失敗受傷")
         assert c.gold - gold == sum(e["amount"] for e in bad_eff if e["type"] == "gold"), (eid, skill, "失敗金幣")
 

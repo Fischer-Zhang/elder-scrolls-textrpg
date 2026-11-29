@@ -35,8 +35,10 @@ def _valid(e) -> bool:
     return isinstance(e, dict) and isinstance(e.get("kind"), str) and isinstance(e.get("expires_at"), int)
 
 
-def _has(char: Character, kind: str) -> bool:
-    return any(_valid(e) and e["kind"] == kind for e in getattr(char, "spell_effects", []))
+def _has(char: Character, kind: str, at: int | None = None) -> bool:
+    """有該效果?`at`(絕對小時,R231)給了 → 只算「在 at 那一刻還沒到期」的(expires_at > at);不給 = 原行為(逐位元組同)。"""
+    return any(_valid(e) and e["kind"] == kind and (at is None or e["expires_at"] > at)
+               for e in getattr(char, "spell_effects", []))
 
 
 def _drop(char: Character, kind: str) -> None:
@@ -71,13 +73,14 @@ def charm_bounty_factor(char: Character) -> float:
 
 
 # --- 幻術隱形 invisibility(潛行)-------------------------------------------
-def is_invisible(char: Character) -> bool:
-    return _has(char, "invisibility")
+def is_invisible(char: Character, at: int | None = None) -> bool:
+    return _has(char, "invisibility", at)
 
 
-def invis_encounter_factor(char: Character) -> float:
-    """旅途遭遇率乘數(隱形 → ×INVIS_ENCOUNTER_FACTOR;否則 1.0 = 既有行為逐位元組同)。"""
-    return INVIS_ENCOUNTER_FACTOR if is_invisible(char) else 1.0
+def invis_encounter_factor(char: Character, at: int | None = None) -> float:
+    """旅途遭遇率乘數(隱形 → ×INVIS_ENCOUNTER_FACTOR;否則 1.0 = 既有行為逐位元組同)。
+    `at`(R231 紮營襲擊用):長休每個小時各自問「那一刻隱形還有效嗎」—— 3 小時的隱形不該罩住 24 小時的睡眠。"""
+    return INVIS_ENCOUNTER_FACTOR if is_invisible(char, at) else 1.0
 
 
 def break_invisibility(char: Character) -> None:

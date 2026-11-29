@@ -12,7 +12,7 @@ from tesrpg import creation, formulas
 from tesrpg.gamedata import GameData, get_gamedata
 from tesrpg.rng import RNG, make_seed
 from tesrpg.state import GameState
-from tesrpg.systems import (achievements, aiwar, alchemy, boons, brotherhood, combat, court, crafting, crime, dialogue, diseases, divines, dungeon,
+from tesrpg.systems import (achievements, aiwar, alchemy, boons, brotherhood, camp, combat, court, crafting, crime, dialogue, diseases, divines, dungeon,
                             dungeoncrawl, enchanting, events, factions, freight, hall, housing, inventory, landmarks, legacy,
                             lycanthropy, magic, mastery, mounts, necromancy, party, politics, potion_buff, powers,
                             progression, quests, race_ability, saves, skooma, smithing, spellfx, stats, trials, undercover, vampirism, warband, world, worldpulse, worldstate)
@@ -440,19 +440,42 @@ def _rest_gain_text(char, new: dict) -> str:
     return " ".join(parts)
 
 
-def rest_prompt(char, gamedata: GameData) -> str:
-    """R202 「休息幾小時?」提示:附 4 / 8 / 24 小時各自的預估回復(取自與實際休息同一個 `rest_outcome`)。"""
+def rest_prompt(char, gamedata: GameData, now: int | None = None) -> str:
+    """R202 「休息幾小時?」提示:附 4 / 8 / 24 小時各自的預估回復(取自與實際休息同一個 `rest_outcome`)。
+    R231:此地不安全(野外 / 地城門口)且給了 now → 加一行紮營風險(取自與實際擲骰同一個 `camp.ambush_chance`)。"""
     parts = [f"{h} 小時:{_rest_gain_text(char, rest_outcome(char, gamedata, h))}" for h in REST_PREVIEW_HOURS]
-    return "休息幾小時?(預估回復 — " + " ｜ ".join(parts) + ")"
+    text = "休息幾小時?(預估回復 — " + " ｜ ".join(parts) + ")"
+    risk = camp.risk_line(char, gamedata, now) if now is not None else None
+    if risk:
+        p, settle = risk
+        text += f"　⚠ 此地沒有旅店:接下來 8 小時約 {ui.pct(p)}% 遭襲" + (f"(安頓期還剩 {settle} 小時,風險減半)" if settle else "")
+    return text
+
+
+def _expire_timed_effects(state: GameState, gamedata: GameData) -> None:
+    """限時藥水(R30)與限時法術效果(R104)的到期處理 + 報訊息。game_loop 每圈頂端與休息時間線(R231 A1)共用:
+    同一組函式、同一順序(藥水 → 法術)、同一組訊息。長休中途先收掉到期的增益,襲擊戰鬥看到的才不是過期的狀態。"""
+    for ev in potion_buff.update(state, gamedata):
+        if ev["kind"] == "expire":
+            ui.message("藥力散去 —— 你體內方才的增益逐漸消退。", style="grey70")
+    for ev in spellfx.update(state, gamedata):
+        if ev["kind"] == "spellfx_expire":
+            ui.message("法術的餘韻散去 —— 你身上的幻術/變換效果消退了。", style="grey70")
 
 
 def action_rest(state: GameState, gamedata: GameData) -> str | None:
-    """原地休息。R231:休息事件(營地襲擊 / 夜半竊手…)發生在休息「中途」(第 hours // 2 小時)——事件前只回復到那一刻,
-    被襲打的是半恢復的英雄(使用者:「休息中途打的不該是完全恢復的英雄」);活下來再睡完剩下的小時。沒有事件 = 與舊版逐位元組同。"""
+    """原地休息。R231:休息是一條時間線 —— 睡眠回復 + 休息中途的事情(紮營襲擊 / 休息事件)。
+    事件發生在它的時點(休息事件在第 hours // 2 小時;紮營襲擊在每 8 小時段的中點),事件前只回復到那一刻:
+    被襲打的是半恢復的英雄(使用者:「休息中途打的不該是完全恢復的英雄」);活下來再睡完剩下的小時(回復從事件後的數值算)。
+    沒有任何事件 = 一次 `rest_outcome` 睡完(與舊版逐位元組同)。野外 / 地城門口(沒有旅店)才有紮營襲擊(`systems/camp.py`)。"""
     char = state.player
-    hours = ui.ask_int(rest_prompt(char, gamedata), default=8, lo=1, hi=24)
+    t0 = state.time.absolute_hours()
+    hours = ui.ask_int(rest_prompt(char, gamedata, t0), default=8, lo=1, hi=24)
     no_magicka_regen = char.birthsign == "atronach"
-    slept = [0]                                     # 已睡的小時(事件被擲出時先睡一半)
+    loc_id = char.location_id
+    unsafe = camp.is_unsafe(gamedata, loc_id, char)      # 玩家自己的軍營駐地也安全(駐軍守夜)
+    used0 = camp.settle_used(char, loc_id, t0) if unsafe else 0
+    slept = [0]                                     # 已睡的小時
 
     def _sleep(h: int) -> str:
         """睡 h 小時:回復從「當下」的數值算(單一出處 rest_outcome)、同伴同步康復、推進時間。回回復量文字。"""
@@ -462,18 +485,39 @@ def action_rest(state: GameState, gamedata: GameData) -> str | None:
         party.heal(char, gamedata, h / 24)           # 同伴隨休息回復(負傷者康復後可再上陣)
         state.time.advance(h)
         slept[0] += h
+        if unsafe:
+            _expire_timed_effects(state, gamedata)   # 睡了這幾小時:到期的限時藥水 / 法術效果先收掉(襲擊戰鬥與下一段的檢查看到的是此刻的狀態)
         return gained
 
-    def _midway() -> None:                          # 事件被擲出 → 發生在休息中途:事件前只回復到中點
-        if hours // 2:
-            _sleep(hours // 2)
-
-    verdict = maybe_event(state, gamedata, "rest", on_fire=_midway)
-    if verdict == "dead":
-        return "dead"
-    rest_h = hours - slept[0]
+    # 時間線:(已睡幾小時, 順序, 種類, 內容)。休息事件先擲「會不會發生」(deferred),再和各段紮營襲擊的檢查依時間排序
+    timeline: list[tuple[int, int, str, object]] = []
+    if unsafe:
+        for seg in camp.segments(hours):
+            timeline.append((camp.checkpoint(seg), 0, "ambush", seg))
+    pending = maybe_event(state, gamedata, "rest", deferred=True)
+    if pending:
+        timeline.append((hours // 2, 1, "event", pending[1]))
+    timeline.sort(key=lambda x: (x[0], x[1]))
+    fired = False
+    for at, _order, kind, what in timeline:
+        if kind == "ambush":
+            seg = what
+            extra = state.time.absolute_hours() - t0 - slept[0]       # 先前襲擊戰鬥自己耗掉的小時(run_battle 結尾 +1h):後面各段的鐘點照真實時鐘
+            if not state.rng.chance(camp.ambush_chance(char, gamedata, t0 + extra, seg[0], seg[1], used0)):
+                continue                             # 這一段平安 → 不必在這裡中斷睡眠(睡眠只在真的有事時才拆段)
+            eid = camp.AMBUSH_EVENT
+        else:
+            eid = what
+        if at > slept[0]:
+            _sleep(at - slept[0])
+        fired = True
+        if run_event(state, gamedata, eid) == "dead":
+            return "dead"
+    rest_h = hours - slept[0]                        # 事件時點(襲擊檢查點 / hours // 2)都 < hours → 恆 ≥ 1
     gained = _sleep(rest_h)
-    if verdict == "fired":
+    if unsafe:
+        camp.record(char, loc_id, t0, hours, end=state.time.absolute_hours())   # 記真實結束時刻(襲擊戰鬥多耗的小時也算)
+    if fired:
         ui.message(f"你重新躺下,把剩下的 {rest_h} 小時睡完。({gained})")
     else:
         ui.message(f"你休息了 {hours} 小時,神清氣爽。({gained})")
@@ -1987,7 +2031,8 @@ def run_event(state: GameState, gamedata: GameData, event_id: str) -> str | None
         ui.message(m)
     ui.show_events(result["skill_events"], gamedata)     # R197:事件經驗造成的升點 / 可升級 / 里程碑通知(原被吞掉)
     for tid in result["combat"]:
-        foe = combat.spawn_creature(gamedata, tid, state.rng)
+        foe = (camp.local_ambusher(gamedata, state, state.rng) if tid == camp.LOCAL_FOE     # R231:紮營襲擊 = 在地敵人
+               else combat.spawn_creature(gamedata, tid, state.rng))
         ui.combat_intro(foe, state.player, gamedata)
         if run_battle(state, gamedata, foe) == "dead":
             return "dead"
@@ -1997,16 +2042,19 @@ def run_event(state: GameState, gamedata: GameData, event_id: str) -> str | None
     return None
 
 
-def maybe_event(state: GameState, gamedata: GameData, context: str, on_fire=None) -> str | None:
+def maybe_event(state: GameState, gamedata: GameData, context: str, deferred: bool = False):
     """按情境機率擲一次事件。回傳 'dead' / 'fired'(有事件發生)/ None(無)。
-    on_fire(R231):事件確定要發生、尚未呈現前呼叫一次(休息用它先把回復套用到休息中點;無事件則不呼叫,擲骰順序不變)。"""
+    deferred=True(R231,休息用):只擲「會不會發生、發生哪個」,不呈現 —— 回 ("pending", 事件 id) 或 None,由呼叫端挑時點再 run_event
+    (休息把事件排進時間線,事件看到的是當下那一刻的英雄;擲骰順序與非 deferred 相同)。"""
     if not state.rng.chance(events.CONTEXT_CHANCE.get(context, 0.0)):
         return None
     eid = events.pick_event(state, gamedata, context, state.rng)
-    if eid is None:
+    if eid is None or eid == camp.AMBUSH_EVENT:
+        # R231 A1:camp_ambush 仍留在休息事件池,只為保住其他休息事件(夜半竊手…)原本的相對機率;
+        # 抽中它不演 —— 紮營襲擊改由 action_rest 的時間線擲(systems/camp.py;抽到不演不多耗一次擲骰)
         return None
-    if on_fire is not None:
-        on_fire()
+    if deferred:
+        return ("pending", eid)
     return "dead" if run_event(state, gamedata, eid) == "dead" else "fired"
 
 
@@ -6927,15 +6975,8 @@ def game_loop(state: GameState, gamedata: GameData) -> None:
             elif ev["kind"] == "worsen":
                 ui.message("拖著未治的病,你的身子一日壞過一日 —— 症狀加重了。", style="yellow")
 
-        # 限時增益藥水(R30):藥力到期 → 重算 + 報「藥力散去」(掛在斯庫瑪之後)
-        for ev in potion_buff.update(state, gamedata):
-            if ev["kind"] == "expire":
-                ui.message("藥力散去 —— 你體內方才的增益逐漸消退。", style="grey70")
-
-        # 實用/幻術魔法(R104):限時自我增益(魅惑/隱形/羽落/偵知)到期 → 報「法術消退」(掛在藥水之後)
-        for ev in spellfx.update(state, gamedata):
-            if ev["kind"] == "spellfx_expire":
-                ui.message("法術的餘韻散去 —— 你身上的幻術/變換效果消退了。", style="grey70")
+        # 限時增益藥水(R30)→ 實用/幻術魔法限時自我增益(R104)到期:報「藥力散去 / 法術消退」(掛在斯庫瑪之後;休息時間線共用同一個 helper)
+        _expire_timed_effects(state, gamedata)
 
         # 九神祝福(R107)+ 聖物戒律(R108):祝福到期 / 破戒自動卸下 / 邊緣警告(掛在 spellfx 之後)
         for ev in divines.update(state, gamedata):

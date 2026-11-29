@@ -53,7 +53,7 @@ _R196_FAIL = {
     "skyrim_predator": [{"type": "combat", "creature": "ice_wraith"}],
     "hammerfell_predator": [{"type": "combat", "creature": "dune_ripper"}],
     "morrowind_ashstorm": [{"type": "damage", "amount": 8}],
-    "camp_ambush": [{"type": "combat", "creature": "wolf"}],
+    "camp_ambush": [{"type": "combat", "creature": "@local"}],        # R231:在地敵人(原固定野狼)
     "jungle_predator": [{"type": "combat", "creature": "spriggan"}],
 }
 
@@ -265,7 +265,8 @@ def test_failure_branch_mirrors_sibling_cost():
         r = _drive(c, eid, _ath(olds), result=False)
         want = _R196_FAIL[eid]
         assert r["xp"] == [], eid                                # 失敗不給經驗
-        assert r["battles"] == [e["creature"] for e in want if e["type"] == "combat"], eid
+        exp = [e["creature"] for e in want if e["type"] == "combat"]
+        assert len(r["battles"]) == len(exp) and all(g == x or (x == "@local" and g in gd.bestiary) for g, x in zip(r["battles"], exp)), eid   # R231:@local = 在地敵人(任一現存怪物)
         assert hp - c.health == sum(e["amount"] for e in want if e["type"] == "damage"), eid
         assert c.gold - gold == sum(e["amount"] for e in want if e["type"] == "gold"), eid
 
