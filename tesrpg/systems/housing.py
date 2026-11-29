@@ -204,7 +204,7 @@ def _stash_remove(char: Character, loc_id: str, item_id: str, qty: int) -> int:
 def deposit(char: Character, gamedata: GameData, loc_id: str, item_id: str, qty: int = 1) -> bool:
     """背包 → 倉庫。禁存正穿戴/手持裝備;背包數量不足則失敗。
     R223:贓物先存(離開背包一律贓物先走),件數跟著移到這一疊。"""
-    if is_equipped(char, item_id):
+    if is_equipped(char, item_id) or inventory.is_freight(gamedata, item_id):     # R229:押運貨箱不可存倉(只能交貨或放棄)
         return False
     if inventory.count_item(char, item_id) < qty:
         return False

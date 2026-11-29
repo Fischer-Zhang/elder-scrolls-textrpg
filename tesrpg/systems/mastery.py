@@ -80,6 +80,7 @@ _IMPLEMENTED_KINDS = {
     "afterimage",   # R186 輕甲 100 幻影步:閃過任何敵攻凝殘影層 → 主動「殘影連襲」
     "alert_prep",   # R187 偵察 75 臨陣預判→臨危備戰:潛近失敗/遭伏擊仍有倉促備戰
     "misdirect",    # R187 雜技 100 凌風身法→借風騰挪:閃過敵攻 → 機率讓那一擊誤中另一名敵人(耗體)
+    "freight_license",   # R229 交易 100 頂級議價→行商押運:商店選單「押貨單」(押運貨箱跨省送運費);兼帶舊議價 +0.10(disposition_bonus,與 merchant_bonus 同聚合)
     "trade_network",   # R229 交易 100 八面玲瓏→商會網路:腳夫寄賣(非商店地點就地賣、只拿基準賣價)+ 行情簿;兼帶舊魅力 +5(fortify_rider)
 }
 
@@ -499,11 +500,22 @@ def regen_on_low(char, gamedata: GameData) -> dict | None:
     return _chosen_option_by_kind(char, gamedata, "regen_on_low")
 
 
+def _barter_options(char, gamedata: GameData) -> list:
+    """帶議價加成(disposition_bonus)的已選 option:kind 為 merchant_bonus,或 R229 兼帶舊議價的機制型 freight_license。
+    依 mastery.json 列序(單一 kinds 元組,一次走訪)→ 相加順序同改版前,浮點逐位元組同。"""
+    return [o for _n, o in _chosen_node_options(char, gamedata, ("merchant_bonus", "freight_license"))]
+
+
+def has_freight_license(char, gamedata: GameData) -> bool:
+    """R229 交易 100「行商押運」:已選才有(商店選單的押貨單)。未選 / 未達門檻 → False(中性,絕不崩)。"""
+    return bool(_chosen_options_by_kind(char, gamedata, "freight_license"))
+
+
 def merchant_bonus_sources(char, gamedata: GameData) -> list[tuple[str, float]]:
     """已選的議價加成節點逐一列出 [(選項名稱, 加成)],順序同 `merchant_bonus` 的相加順序
     (R222:議價來源分解的顯示用;加成為 0 的不列)。"""
     return [(o.get("name", ""), o.get("disposition_bonus", 0.0))
-            for o in _chosen_options_by_kind(char, gamedata, "merchant_bonus")
+            for o in _barter_options(char, gamedata)
             if o.get("disposition_bonus", 0.0)]
 
 
@@ -514,8 +526,7 @@ def has_trade_network(char, gamedata: GameData) -> bool:
 
 def merchant_bonus(char, gamedata: GameData) -> float:
     """精算買賣/魅惑交易:商店議價係數加成(多來源相加:illusion 魅惑 + mercantile 精算)。"""
-    return sum(o.get("disposition_bonus", 0.0)
-               for o in _chosen_options_by_kind(char, gamedata, "merchant_bonus"))
+    return sum(o.get("disposition_bonus", 0.0) for o in _barter_options(char, gamedata))
 
 
 # --- P4 潛行系 getter ---------------------------------------------------

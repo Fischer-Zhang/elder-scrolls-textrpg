@@ -143,6 +143,11 @@ def _status_flags(char: Character, state, gamedata: GameData, include_disease: b
         n = len(getattr(char, "diseases", []) or [])
         if n:
             out.append(f"🩹 染病×{n}")
+    if state is not None:                                  # R229 押運契約(行商押運):剩餘時間 / 逾期
+        from tesrpg.systems import freight
+        flag = freight.flag_text(char, gamedata, state.time.absolute_hours())
+        if flag:
+            out.append(flag)
     return out
 
 

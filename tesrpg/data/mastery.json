@@ -1281,10 +1281,10 @@
   "options": [
    {
     "opt_id": "master_trader",
-    "name": "頂級議價",
-    "kind": "merchant_bonus",
+    "name": "行商押運",
+    "kind": "freight_license",
     "disposition_bonus": 0.1,
-    "desc": "交易登峰:左右逢源,買賣價格再優(議價 +0.10,與各議價來源相加)。"
+    "desc": "商會把貨交給你:商店選單多一張『押貨單』,把押運貨箱(重 50 / 150 / 300)跨省送到指定城鎮領運費。貨箱不能賣、不能丟、不能存倉;路上有遭遇、有期限(急件期限短、運費高;逾期運費減半)(議價 +0.10 仍在)。"
    },
    {
     "opt_id": "charisma",

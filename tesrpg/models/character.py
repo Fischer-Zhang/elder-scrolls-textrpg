@@ -31,6 +31,30 @@ def _clean_shop_orders(raw) -> dict:
     return out
 
 
+def _clean_freight(raw) -> dict:
+    """R229 押運契約的載入夾限(R03):必須是 {from, to: 字串;tier: 字串;rush: 布林;fee / hours / accepted_at / deadline_at: 有限數字}
+    全欄俱全才留(數字轉整數、fee / hours ≥ 0);任何一欄壞掉 → 整張丟成 {}(沒有契約)。階別是否認得由讀取端 freight.active 判斷
+    (這裡沒有 gamedata / 常數);貨箱是否還在由 freight.reconcile 對帳。"""
+    if not isinstance(raw, dict):
+        return {}
+    out = {}
+    for k in ("from", "to", "tier"):
+        if not isinstance(raw.get(k), str) or not raw[k]:
+            return {}
+        out[k] = raw[k]
+    if not isinstance(raw.get("rush"), bool):
+        return {}
+    out["rush"] = raw["rush"]
+    for k in ("fee", "hours", "accepted_at", "deadline_at"):
+        v = raw.get(k)
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+            return {}
+        out[k] = int(v)
+    if out["fee"] < 0 or out["hours"] < 0:
+        return {}
+    return out
+
+
 @dataclass
 class Character:
     id: str
@@ -233,6 +257,7 @@ class Character:
     shop_stock: dict = field(default_factory=dict)        # loc_id -> {item_id: 剩餘數量}
     shop_restock_at: dict = field(default_factory=dict)   # loc_id -> 下次補貨的絕對小時
     shop_invest: dict = field(default_factory=dict)       # R225 ② 投資商店:loc_id -> 階數(1 擴充貨架 / 2 商會門路〔R228 前叫大城貨源〕;缺 = 0)
+    freight: dict = field(default_factory=dict)          # R229 押運契約(行商押運;空 = 沒有):{from, to, tier, rush, fee, hours, accepted_at, deadline_at};同時至多 1 張
     shop_orders: dict = field(default_factory=dict)       # R228 商會訂貨:loc_id -> [{"id": 物品, "ready_at": 到貨的絕對小時}](未取貨;舊檔缺欄 = 空)
     shop_thefts: dict = field(default_factory=dict)       # R225 ④ 行竊衰減:loc_id -> 本補貨期內在該店的行竊次數(含失手;店家重新補貨時歸零)
 
@@ -401,7 +426,7 @@ class Character:
             "discovered_landmarks": self.discovered_landmarks,
             "power_last_day": self.power_last_day, "tower_key_charge": self.tower_key_charge,
             "shop_stock": self.shop_stock, "shop_restock_at": self.shop_restock_at,
-            "shop_invest": self.shop_invest, "shop_thefts": self.shop_thefts, "shop_orders": self.shop_orders,
+            "shop_invest": self.shop_invest, "shop_thefts": self.shop_thefts, "shop_orders": self.shop_orders, "freight": self.freight,
             "city_standing": self.city_standing, "thaneships": self.thaneships,
             "allegiance": self.allegiance, "faction_standing": self.faction_standing,
             "dialogue_done": self.dialogue_done,
@@ -440,6 +465,7 @@ class Character:
             d["shop_invest"] = {}
         if not isinstance(d.get("shop_thefts", {}), dict):   # R225 ④:壞型別 → 無記錄;次數於讀取端(crime.theft_count)再夾
             d["shop_thefts"] = {}
+        d["freight"] = _clean_freight(d.get("freight"))                # R229 防禦夾限(R03):壞型別 / 缺欄 → 沒有契約
         d["shop_orders"] = _clean_shop_orders(d.get("shop_orders"))   # R228 防禦夾限(R03):壞型別 / 壞項目丟棄(讀取端 world._order_list 再防一次)
         _tl = d.get("trainings_this_level", 0)
         if isinstance(_tl, bool) or not isinstance(_tl, int) or _tl < 0:   # R227 防禦夾限(R03):壞值 → 0(讀取端 world.trainings_left 再夾)

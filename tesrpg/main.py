@@ -13,7 +13,7 @@ from tesrpg.gamedata import GameData, get_gamedata
 from tesrpg.rng import RNG, make_seed
 from tesrpg.state import GameState
 from tesrpg.systems import (achievements, aiwar, alchemy, boons, brotherhood, combat, court, crafting, crime, dialogue, diseases, divines, dungeon,
-                            dungeoncrawl, enchanting, events, factions, hall, housing, inventory, landmarks, legacy,
+                            dungeoncrawl, enchanting, events, factions, freight, hall, housing, inventory, landmarks, legacy,
                             lycanthropy, magic, mastery, mounts, necromancy, party, politics, potion_buff, powers,
                             progression, quests, race_ability, saves, skooma, smithing, spellfx, stats, trials, undercover, vampirism, warband, world, worldpulse, worldstate)
 from tesrpg.ui import console as ui
@@ -3084,7 +3084,10 @@ def _item_actions(state: GameState, gamedata: GameData, item_id: str) -> None:
         acts.append(("read", "閱讀"))
     if item_id in ("moon_sugar", "skooma"):
         acts.append(("dose", "服用(亢奮 ↔ 成癮)"))
-    acts.append(("drop", "丟棄一件"))
+    if inventory.is_freight(gamedata, item_id):          # R229 押運貨箱:不能丟,只能放棄押運(違約)或送到
+        acts.append(("abandon_freight", "放棄這趟押運(貨箱作廢,違約)"))
+    else:
+        acts.append(("drop", "丟棄一件"))
     if any(a[0] in ("equip_w", "equip_a") for a in acts):   # 可換裝武器/護甲 → 先呈現換裝對比
         ui.item_compare_panel(char, gamedata, item_id)
     act = ui.menu(d["name"], acts, allow_back=True)
@@ -3142,6 +3145,11 @@ def _item_actions(state: GameState, gamedata: GameData, item_id: str) -> None:
                    + (f";{bits}。" if bits else "。"), style="magenta")
         if res["addiction"] >= skooma.WITHDRAWAL_THRESHOLD:
             ui.message(f"……但你越來越離不開這抹甜了(成癮 {res['addiction']})。", style="red")
+    elif act == "abandon_freight":
+        if not ui.confirm("放棄押運等於違約:貨箱作廢、拿不到運費。確定?"):
+            return
+        freight.abandon(char, gamedata)
+        ui.message("你把貨箱退回商會,這趟押運作廢了。", style="grey70")
     elif act == "drop":
         # R114C:高價品丟棄加確認(與「使用」相鄰易誤點;低價雜物零摩擦)
         if d.get("value", 0) >= DESTROY_CONFIRM_VALUE and not ui.confirm(f"確定丟棄{d['name']}?丟了就沒了。"):
@@ -3164,6 +3172,7 @@ DESTROY_CONFIRM_VALUE = 150
 _STEAL_KEY = "steal:"    # 行竊選單 key 命名空間(見 action_shop 行竊分支)
 _ORDER_KEY = "order:"    # 商會訂貨選單 key 命名空間(R228;理由同 _STEAL_KEY:裸物品 id 會被殘留的買貨 / 賣貨面板列接管)
 _PORTER_KEY = "porter:"  # 腳夫寄賣選單 key 命名空間(R229;理由同上)
+_FREIGHT_KEY = "freight:"  # 押貨單選單 key 命名空間(R229;理由同上)
 
 
 def _steal_option_label(char, gamedata: GameData, iid: str, qty: int) -> str:
@@ -3271,6 +3280,73 @@ def _shop_collect(state: GameState, gamedata: GameData) -> None:
         ui.message("目前沒有已到貨的訂單。", style="grey70")
 
 
+def _freight_offer_label(char, gamedata: GameData, o: dict) -> str:
+    tier, dest = freight.tier_of(o["tier"]), gamedata.location(o["to"])
+    gap = freight.capacity_gap(char, gamedata, o["tier"])
+    trip = f"路程 {o['hours']} 小時" + (f"(你約 {o['est_hours']} 小時)" if o["est_hours"] != o["hours"] else "")   # 名目 = 規則用的數字;你約 = 依旅速估
+    return (f"{tier['name']}貨 {freight.crate_weight(gamedata, o['tier']):g} 斤 → {dest['name']}({dest['province']})"
+            f" · {trip} · 期限 {o['deadline_hours']} 小時{'(急件)' if o['rush'] else ''}"
+            f" · 運費 {o['fee']} 金" + (f" ⚠ 負重還差 {gap} 斤" if gap else ""))
+
+
+def action_freight(state: GameState, gamedata: GameData) -> None:
+    """R229 行商押運:押貨單(看板接單 / 進行中契約的檢視與放棄)。報價與規則全走 freight.*(預覽 = 實領)。
+    貨箱不能賣 / 丟 / 存倉,只能送到或放棄;同時至多 1 張。"""
+    char = state.player
+    if not mastery.has_freight_license(char, gamedata):
+        return
+    void = freight.reconcile(char, gamedata)
+    if void:
+        ui.message(void, style="yellow")
+    while True:
+        now = state.time.absolute_hours()
+        f = freight.active(char)
+        if f:
+            ui.message(f"{freight.status_text(char, gamedata, now)};若現在送達可領 {freight.payout(f, now)[0]} 金。", style="cyan")
+            pick = ui.menu("押貨單(進行中)", [("abandon", "放棄這趟押運(貨箱作廢、沒有運費)")], allow_back=True)
+            if pick == "abandon" and ui.confirm("放棄押運等於違約:貨箱作廢、拿不到運費。確定?"):
+                freight.abandon(char, gamedata)
+                ui.message("你把貨箱退回商會,這趟押運作廢了。", style="grey70")
+            return
+        offers = freight.board_offers(char, gamedata, now)
+        if not offers:
+            ui.message("商會告示板上暫時沒有適合你的押貨單。", style="grey70")
+            return
+        room = inventory.max_weight(char, gamedata) - inventory.total_weight(char, gamedata)
+        opts = [(f"{_FREIGHT_KEY}{o['to']}", _freight_offer_label(char, gamedata, o)) for o in offers]
+        pick = ui.menu(f"押貨單(剩餘負重 {room:g} 斤 · 貨箱不能賣 / 丟 / 存倉 · 逾期運費減半 · 看板每 {freight.BOARD_WINDOW_HOURS} 小時換一批)",
+                       opts, allow_back=True)
+        if pick is None:
+            return
+        dest = pick.removeprefix(_FREIGHT_KEY)
+        offer = next((o for o in offers if o["to"] == dest), None)
+        block = freight.accept_block(char, gamedata, dest, now)
+        if block == "capacity":
+            ui.message(f"這箱貨 {freight.crate_weight(gamedata, offer['tier']):g} 斤,你的負重還差 "
+                       f"{freight.capacity_gap(char, gamedata, offer['tier'])} 斤(騰出空間、喝羽落術或騎坐騎再來)。", style="red")
+            continue
+        if block or offer is None:
+            ui.message("這張單現在接不了(看板或你的狀態有變)。", style="red")
+            continue
+        if not ui.confirm(f"接下這張押貨單嗎?({_freight_offer_label(char, gamedata, offer)};逾期運費減半,"
+                          "放棄或貨箱遺失視同違約、沒有運費)"):
+            continue
+        freight.accept(char, gamedata, dest, now)
+        ui.message(f"你簽下押貨單:{freight.tier_of(offer['tier'])['name']}貨 → {gamedata.location(dest)['name']},運費 {offer['fee']} 金,"
+                   f"期限 {offer['deadline_hours']} 小時。貨箱放進了背包 —— 它不能賣、不能丟,只能送到或放棄。", style="green")
+        return
+
+
+def _freight_deliver(state: GameState, gamedata: GameData) -> None:
+    """R229 交貨:到了目的地的商店,把押運貨箱交給商會領運費(準時全額、逾期減半)。"""
+    res = freight.deliver(state.player, gamedata, state.time.absolute_hours())
+    if res is None:
+        ui.message("現在交不了貨。", style="red")
+        return
+    ui.message(f"貨送到了!商會點收貨箱,付你 {res['fee']} 金" + (f"(逾期,運費減半;原本 {res['full_fee']} 金)" if res["late"] else "") + "。",
+               style="bold green")
+
+
 def action_porter(state: GameState, gamedata: GameData) -> None:
     """R229 商會網路:託腳夫賣貨(非商店地點;價 = 基準賣價 · 不吃行情 · 不收贓物 / no_sell;受通緝封店限制)。
     價錢、可賣清單全走 world.road_sale_price / road_sale_stacks(預覽 = 實收);賣完腳夫跑一趟 PORTER_HOURS 小時(整場一次)。"""
@@ -3333,6 +3409,9 @@ def action_shop(state: GameState, gamedata: GameData) -> str | None:
     if crime.shop_refuses(char, _prov):      # R226 通緝中 → 一般商店拒絕服務(銷贓 / 黑市 / 旅店 / 訓練不受影響)
         ui.message(_SHOP_REFUSE_LINE.format(b=crime.bounty(char, _prov), t=crime.SHOP_REFUSE_BOUNTY), style="red")
         return None
+    _void = freight.reconcile(char, gamedata)     # R229:押運契約與貨箱對帳(貨箱不見 / 資料損毀 → 契約作廢,不讓它卡死)
+    if _void:
+        ui.message(_void, style="yellow")
     world.ensure_stock(char, gamedata, loc_id, state.time, state.rng)   # 首訪/逾期 → 補貨
     _ml = world.market_line(char, gamedata, loc_id, worldpulse.day_index(state))   # R225 ③:本地行情(進店一次)
     if _ml:
@@ -3351,12 +3430,26 @@ def action_shop(state: GameState, gamedata: GameData) -> str | None:
                                    f"—— 現買價 +{world.ORDER_MARKUP:.0%},下次補貨時到貨"))
         if ost["arrived"]:
             modes.append(("collect", f"取貨({ost['arrived']} 件已到)"))
+        # R229 行商押運:押貨單 + 交貨(契約進行中時標題寫剩餘時間;到了目的地且貨箱在身上才出現交貨)
+        _now, _fr = state.time.absolute_hours(), freight.active(char)
+        if mastery.has_freight_license(char, gamedata):
+            modes.append(("freight", "押貨單 📦" + (f"(進行中:→ {gamedata.location(_fr['to'])['name']})" if _fr else "(商會的押運單,跨省送貨領運費)")))
+        if freight.deliver_block(char, gamedata) is None:
+            _amt, _late = freight.payout(_fr, _now)
+            modes.append(("deliver", f"交貨:{freight.tier_of(_fr['tier'])['name']}貨 → 領運費 {_amt} 金" + ("(已逾期,減半)" if _late else "")))
         mode = ui.menu(f"商店(你有 {char.gold} 金幣 · {ui.barter_line(char, gamedata)})"   # R222:議價看得見
                        + (f" · 店面:{world.SHOP_INVEST_TIERS[tier - 1]['name']}" if tier else "")
-                       + (f" · 訂單 {ost['pending']} 張未到貨(最近一張約 {ost['next_in']} 小時後)" if ost["pending"] else ""),
+                       + (f" · 訂單 {ost['pending']} 張未到貨(最近一張約 {ost['next_in']} 小時後)" if ost["pending"] else "")
+                       + (f" · {freight.status_text(char, gamedata, _now)}" if _fr else ""),
                        modes, allow_back=True)
         if mode is None:
             return
+        if mode == "freight":
+            action_freight(state, gamedata)
+            continue
+        if mode == "deliver":
+            _freight_deliver(state, gamedata)
+            continue
         if mode == "order":
             _shop_order(state, gamedata)
             continue
@@ -3733,7 +3826,7 @@ def _stash_transfer(state: GameState, gamedata: GameData, loc_id: str, deposit: 
     while True:
         if deposit:   # 可存:背包中「非穿戴/手持」的堆疊
             rows = [(s["id"], s["qty"]) for s in char.inventory
-                    if not housing.is_equipped(char, s["id"])]
+                    if not housing.is_equipped(char, s["id"]) and not inventory.is_freight(gamedata, s["id"])]   # R229:貨箱不可存倉
             title = "存入哪件?(穿戴/手持中的裝備須先卸下)"
         else:
             rows = [(s["id"], s["qty"]) for s in char.house_stash.get(loc_id, [])]

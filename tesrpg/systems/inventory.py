@@ -210,6 +210,11 @@ def max_weight_parts(char: Character, gamedata: GameData | None = None) -> dict:
     return parts
 
 
+def is_freight(gamedata: GameData, item_id: str) -> bool:
+    """押運貨箱(R229;items.json `freight: true`):不可賣(no_sell)、不可丟、不可存倉 —— 只能交貨或放棄押運。毀損 / 未知 id → False。"""
+    return bool((gamedata.item_or_none(item_id) or {}).get("freight"))
+
+
 def can_carry(char: Character, gamedata: GameData, item_id: str, qty: int = 1) -> bool:
     added = gamedata.item(item_id)["weight"] * qty
     return total_weight(char, gamedata) + added <= max_weight(char, gamedata)

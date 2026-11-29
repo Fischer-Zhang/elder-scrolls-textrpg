@@ -43,8 +43,11 @@ train_cost / spell_price / merchant_catalog / _restock_qty),地城收入用真�
      同時印出「單筆失手罰金 ≥ 封店線的貨」佔架上價值的比例(階 0 / 階 2,那些貨一次失手就被轟出)。
  10. 訂貨(R228 商會門路):訂貨價必須高於同情境的買價、賣價與銷贓價(訂貨不得成為比現買更便宜的管道 / 不得倒掛);
      全靠訂貨取料(每店每次補貨最多 ORDER_MAX_OPEN 件)買料製作再賣,每店每次補貨期望利潤不得 ≥ RESALE_FLAG;第 8 段。
+ 12. 押貨單(R229 行商押運):全部跨省路線 × 貨重階 × 急件的每點擊運費(走真實 freight.quote):P90 ≤ FREIGHT_CLICK_CAP、一般件中位 ≤
+     FREIGHT_MEDIAN_CAP_PLAIN(= 次要收入);第 10 段。
  11. 腳夫寄賣(R229 商會網路):腳夫價(基準賣價)對每個情境 × 每種可賣物品必須 ≤ 商店中性價且 < 最低買價;第 9 段。
 """
+import itertools
 import statistics as S
 import sys
 
@@ -53,13 +56,13 @@ from tesrpg.creation import build_character
 from tesrpg.gamedata import get_gamedata
 from tesrpg.rng import RNG
 from tesrpg.state import GameState
-from tesrpg.systems import dungeoncrawl, housing, loot, mastery, progression, spellfx, world
+from tesrpg.systems import dungeoncrawl, freight, housing, loot, mastery, progression, spellfx, world
 
 gd = get_gamedata()
 SEEDS = 20
 POOL = [iid for iid, d in gd.items.items() if d.get("value", 0) > 0 and not d.get("no_sell")]   # 可賣物品(每種一次)
 BARTER_NODES = [(n["id"], o["opt_id"], o["name"], o.get("disposition_bonus", 0.0))
-                for n in gd.mastery for o in n["options"] if o.get("kind") == "merchant_bonus"]
+                for n in gd.mastery for o in n["options"] if o.get("kind") in ("merchant_bonus", "freight_license")]   # R229:行商押運兼帶舊議價 +0.10
 SHOP_LOCS = [lid for lid, loc in gd.world["locations"].items() if loc.get("merchant_stock")]
 HOUSE_LOC = next(iter(gd.houses))          # 商誼折扣只看「所在省有自有的商誼房產」,任一房產城即可
 TOP_THIEF = len(gd.factions["thieves_guild"]["ranks"]) - 1
@@ -384,6 +387,45 @@ def road_scan():
     return bad
 
 
+# --- 10 押貨單(R229 行商押運)----------------------------------------------------
+FREIGHT_CLICKS = dict(board=4, travel=2, deliver=2, fight=5, resume=2)   # 點擊模型(一場戰鬥 5 點擊,沿用 sim_arrest.CLICK['fight'])
+FREIGHT_CLICK_CAP = 45          # 每點擊運費上限(P90)≈ 地城樂觀基準(sim_arrest A2:議價滿 89 金/點擊)的一半
+FREIGHT_MEDIAN_CAP_PLAIN = 25   # 一般件(非急件)各階的每點擊中位數上限 —— 「次要收入」的定義
+
+
+def freight_clicks(enc: float, fought: float = 1.0) -> float:
+    """一趟押運的點擊數:開看板 + 行路 + 交貨 + 預期遭遇 × fought(實際要打的比例;1.0 = 完全不規避)× 每場點擊。"""
+    c = FREIGHT_CLICKS
+    return c["board"] + c["travel"] + c["deliver"] + fought * enc * (c["fight"] + c["resume"])
+
+
+def freight_evasion_cases() -> list[tuple[str, float]]:
+    """(情境, 實際要打的遭遇比例):專案自帶的路途遭遇規避,world.travel 把它們連乘 —— 獵馬(mounts.json encounter_evade)、
+    幻術隱形(spellfx.INVIS_ENCOUNTER_FACTOR)。吸血鬼夜視只影響夜間、押貨單的預期遭遇用白天估,不列。"""
+    horse = 1 - gd.mount("courser")["encounter_evade"]
+    return [("不規避", 1.0), ("獵馬", horse), ("獵馬 + 隱形", horse * spellfx.INVIS_ENCOUNTER_FACTOR)]
+
+
+def freight_scan(fought: float = 1.0):
+    """全部跨省城鎮對(路程名目 ≥ freight.MIN_ROUTE_HOURS)× 貨重階 × 急件:每點擊運費(走真實 freight.quote 與 world.route_to)。
+    fought = 實際要打的遭遇比例(預設 1.0 = 守衛 12 的模型;< 1 是規避後,少打幾場 = 少點幾下)。
+    回傳 {(階 id, 急件): 由小到大的每點擊運費 list}、路線數。"""
+    c = make_char(**MAXED)
+    rows = []
+    for a, b in itertools.permutations(SHOP_LOCS, 2):
+        if gd.location(a)["province"] == gd.location(b)["province"]:
+            continue
+        c.location_id = a
+        prof = freight.route_profile(c, gd, b)
+        if prof and prof["hours"] >= freight.MIN_ROUTE_HOURS:
+            rows.append((prof["hours"], prof["enc"]))
+    out = {}
+    for t in freight.FREIGHT_TIERS:
+        for rush in (False, True):
+            out[(t["id"], rush)] = sorted(freight.quote(h, e, t["id"], rush)["fee"] / freight_clicks(e, fought) for h, e in rows)
+    return out, len(rows)
+
+
 # --- 6 行情(R225 ③)------------------------------------------------------------
 PROVINCE_SHOPS = list({gd.world["locations"][lid]["province"]: lid for lid in reversed(SHOP_LOCS)}.values())   # 每省一家商店
 
@@ -667,6 +709,25 @@ def main() -> None:
         flags.append(f"⚠腳夫價越界 {label}:{gd.item_name(iid)} 的腳夫價高於商店中性價或不低於最低買價(全域鐵則 R223 被破壞)")
     print(f"腳夫寄賣價(基準賣價)≤ 商店中性價且 < 最低買價:{len(PROFILES)} 個情境 × {len(POOL)} 種物品 → "
           + ("全部成立" if not rbad else f"有 {len(rbad)} 組越界,見警示"))
+
+    print("\n== 10 押貨單(R229 行商押運:貨是發的不是買的;成本 = 重量 + 遭遇 + 期限)==")
+    fscan, nroutes = freight_scan()
+    print(f"跨省路線 {nroutes} 條;每點擊運費(金;點擊模型 {freight_clicks(0):.0f} + 每次遭遇 {FREIGHT_CLICKS['fight'] + FREIGHT_CLICKS['resume']}):")
+    print(f"  {'階':4}{'':6}{'P10':>7}{'中位':>7}{'P90':>7}{'最大':>7}")
+    for (tid, rush), xs in fscan.items():
+        q = lambda p: xs[int(p * (len(xs) - 1))]
+        print(f"  {freight.tier_of(tid)['name']:4}{'急件' if rush else '一般':6}{q(.1):>7.1f}{q(.5):>7.1f}{q(.9):>7.1f}{xs[-1]:>7.1f}")
+        if q(.9) > FREIGHT_CLICK_CAP:
+            flags.append(f"⚠押貨單每點擊運費 P90 {q(.9):.1f} > {FREIGHT_CLICK_CAP}({freight.tier_of(tid)['name']}貨{' 急件' if rush else ''}):已高於地城樂觀基準的一半,不再是次要收入")
+        if not rush and q(.5) > FREIGHT_MEDIAN_CAP_PLAIN:
+            flags.append(f"⚠押貨單一般件中位每點擊 {q(.5):.1f} > {FREIGHT_MEDIAN_CAP_PLAIN}({freight.tier_of(tid)['name']}貨)")
+    print(f"守衛 12:各階各急件 P90 ≤ {FREIGHT_CLICK_CAP} 金/點擊;一般件各階中位 ≤ {FREIGHT_MEDIAN_CAP_PLAIN} 金/點擊(次要收入;地城樂觀基準 89)")
+    print("  (資訊)遭遇規避敏感度 —— 守衛 12 的點擊模型假設預期遭遇全打;專案自帶的獵馬 / 隱形會少打幾場、少點幾下(R229 審查發現,待使用者裁示):")
+    print(f"  {'情境':10}{'實打比例':>8}{'重貨急件 P90':>14}{'重貨一般 中位':>14}{'中貨一般 中位':>14}")
+    for label, fought in freight_evasion_cases():
+        sc, _n = freight_scan(fought)
+        qq = lambda key, p: sc[key][int(p * (len(sc[key]) - 1))]
+        print(f"  {label:10}{fought:>8.2f}{qq(('heavy', True), .9):>14.1f}{qq(('heavy', False), .5):>14.1f}{qq(('medium', False), .5):>14.1f}")
 
     if flags:                                    # 只有真的有警示才印「⚠ 守衛警示」(check.sh 以此行 grep)
         print("\n⚠ 守衛警示:\n  " + "\n  ".join(flags))

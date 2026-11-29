@@ -453,7 +453,8 @@ def test_market_book_lists_active_pulses_with_days_left():
     finally:
         worldpulse.active_markets = real
     sky = next(l for l in lines if l.startswith("天際:"))
-    assert "短期 武器 +56%(餘 5 天)" in sky or "短期 武器 +30%(餘 5 天)" in sky, sky      # pulse 欄可能是相乘後的倍率(固定 1.2 × 1.3)
+    assert "短期 武器 +30%(餘 5 天)" in sky and "+56%" not in sky, sky      # 只顯示脈動本身的 +30%(與 pulse_market_news 同口徑);
+    # 固定偏好 +20% 已另列在同一行,相乘值 +56%(1.2 × 1.3)會把固定偏好重複計入(R229 審查:原斷言兩種都收,顯示相乘值的突變存活)
     assert not any("短期" in l for l in lines if not l.startswith("天際:"))
 
 

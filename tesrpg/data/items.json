@@ -48,5 +48,8 @@
     {"boon": "hermaeus_shadow", "label": "暗影之徑 —— 身輕如影:敏捷·速度·雜技·輕甲(毒素抗性)"},
     {"boon": "hermaeus_magic",  "label": "魔法之徑 —— 真知禁咒:智力·意志·毀滅·神秘·法力(魔法抗性)"}
   ]}},
-  "bloodkin_amulet": {"name": "血親護符", "kind": "jewelry", "slot": "amulet", "value": 800, "weight": 0.3, "requires_vampire": true, "enchant": {"kind": "fortify_attribute", "attr": "personality", "magnitude": 10}}
+  "bloodkin_amulet": {"name": "血親護符", "kind": "jewelry", "slot": "amulet", "value": 800, "weight": 0.3, "requires_vampire": true, "enchant": {"kind": "fortify_attribute", "attr": "personality", "magnitude": 10}},
+  "freight_crate_light":  {"name": "押運貨箱(輕)", "kind": "misc", "value": 0, "weight": 50,  "no_sell": true, "freight": true},
+  "freight_crate_medium": {"name": "押運貨箱(中)", "kind": "misc", "value": 0, "weight": 150, "no_sell": true, "freight": true},
+  "freight_crate_heavy":  {"name": "押運貨箱(重)", "kind": "misc", "value": 0, "weight": 300, "no_sell": true, "freight": true}
 }
