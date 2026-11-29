@@ -3163,6 +3163,7 @@ DESTROY_CONFIRM_VALUE = 150
 
 _STEAL_KEY = "steal:"    # 行竊選單 key 命名空間(見 action_shop 行竊分支)
 _ORDER_KEY = "order:"    # 商會訂貨選單 key 命名空間(R228;理由同 _STEAL_KEY:裸物品 id 會被殘留的買貨 / 賣貨面板列接管)
+_PORTER_KEY = "porter:"  # 腳夫寄賣選單 key 命名空間(R229;理由同上)
 
 
 def _steal_option_label(char, gamedata: GameData, iid: str, qty: int) -> str:
@@ -3268,6 +3269,61 @@ def _shop_collect(state: GameState, gamedata: GameData) -> None:
         ui.message(f"還有 {left} 件已到貨,但背負不下 —— 騰出空間再來取。", style="red")
     elif not taken:
         ui.message("目前沒有已到貨的訂單。", style="grey70")
+
+
+def action_porter(state: GameState, gamedata: GameData) -> None:
+    """R229 商會網路:託腳夫賣貨(非商店地點;價 = 基準賣價 · 不吃行情 · 不收贓物 / no_sell;受通緝封店限制)。
+    價錢、可賣清單全走 world.road_sale_price / road_sale_stacks(預覽 = 實收);賣完腳夫跑一趟 PORTER_HOURS 小時(整場一次)。"""
+    char = state.player
+    loc_id = char.location_id
+    if not mastery.has_trade_network(char, gamedata) or world.is_shop_location(gamedata, loc_id):
+        return
+    _prov = crime.province_of(char, gamedata)
+    if crime.shop_refuses(char, _prov):
+        ui.message("腳夫瞧了瞧你的通緝告示,搖搖頭走開了:「這種生意我們不接!」"
+                   f"(賞金 {crime.bounty(char, _prov)} 金 ≥ {crime.SHOP_REFUSE_BOUNTY};去向衛兵自首或洗清賞金再來)", style="red")
+        return
+    sold_any = False
+    while True:
+        stacks = world.road_sale_stacks(char, gamedata)
+        if not stacks:
+            ui.message("身上沒有腳夫肯收的貨(贓物與不可賣的東西不收)。", style="grey70")
+            break
+        opts = [(f"{_PORTER_KEY}{st['id']}",
+                 f"{ui.item_label(gamedata, char, st['id'], st['qty'], tags=False)} — 每件 {st['price']} 金") for st in stacks]
+        choice = ui.menu(f"託腳夫賣貨(你有 {char.gold} 金 · 只拿基準賣價、不吃行情 · 不收贓物 · 賣完腳夫跑一趟約 {world.PORTER_HOURS} 小時)",
+                         opts, allow_back=True)
+        if choice is None:
+            break
+        iid = choice.removeprefix(_PORTER_KEY)
+        owned = inventory.clean_count(char, iid)
+        price = world.road_sale_price(char, gamedata, iid)
+        if owned <= 0 or gamedata.item_or_none(iid) is None:
+            continue
+        value = gamedata.item(iid)["value"]
+        if owned <= 1:
+            if value >= SELL_CONFIRM_VALUE and not ui.confirm(f"託腳夫賣掉你僅有的{gamedata.item_name(iid)}(每件 {price} 金)?"):
+                continue
+            qty = 1
+        else:
+            qty = ui.ask_int(f"賣幾個?(共 {owned};每件 {price} 金)", 1 if value >= SELL_CONFIRM_VALUE else owned, 1, owned)
+        qty = min(qty, inventory.clean_count(char, iid))
+        if qty <= 0 or not inventory.remove_item(char, iid, qty, clean=True):
+            continue
+        char.gold += price * qty
+        stats.recompute_max_resources(char, gamedata)      # 賣掉最後一件會自動卸下;若是 fortify 護甲,須重算(同 action_shop)
+        ui.message(f"託腳夫賣出{gamedata.item_name(iid)} ×{qty},得 {price * qty} 金。", style="green")
+        sold_any = True
+    if sold_any:
+        state.time.advance(world.PORTER_HOURS)
+        ui.message(f"腳夫來回跑了一趟(約 {world.PORTER_HOURS} 小時)。", style="grey70")
+
+
+def action_market_book(state: GameState, gamedata: GameData) -> None:
+    """R229 商會網路:行情簿(十省固定偏好 + 現有脈動 + 背包各類貨最賺的去處);純查詢,不耗時、不動狀態。"""
+    ui.message("📒 行情簿 —— 十省商人的收購行情(只動賣給商店的價;賣價仍壓在你買得到的最低價之下)", style="bold")
+    for line in world.market_book_lines(state.player, gamedata, worldpulse.day_index(state)):
+        ui.message(line, style="grey70" if line.startswith("  ") else "white")
 
 
 def action_shop(state: GameState, gamedata: GameData) -> str | None:
@@ -6899,6 +6955,10 @@ def game_loop(state: GameState, gamedata: GameData) -> None:
         # R84:亡命徒藏身處 —— 唯通緝者/亡命徒得入(衛兵不擾的安全區),良民只見沉寂。
         if loc.get("refuge") and crime.is_outlaw(player):
             adventure.append(("refuge", "🗡 潛入藏身處"))
+        # R229 商會網路(交易 100):非商店地點(野外 / 地城出口)可託腳夫就地賣貨;通緝中腳夫不接(同 R226 封店)
+        if mastery.has_trade_network(player, gamedata) and not world.is_shop_location(gamedata, player.location_id):
+            _refused = crime.shop_refuses(player, crime.province_of(player, gamedata))
+            adventure.append(("porter", "託腳夫賣貨 🧳" + ("(通緝中,腳夫不接)" if _refused else "")))
         adventure.append(("travel", "旅行"))
         adventure.append(("map", "世界地圖"))
         # --- 城區(分區域:市集區 / 公會區 / 廣場)---
@@ -7007,6 +7067,8 @@ def game_loop(state: GameState, gamedata: GameData) -> None:
         character: list = [("quests", "任務日誌"), ("inventory", "背包"),
                            ("practice", "練習技能"), ("rest", "原地休息"), ("sheet", "角色卡"),
                            ("guide", "指南/圖鑑 📖")]
+        if mastery.has_trade_network(player, gamedata):  # R229 商會網路 → 行情簿(查十省行情,隨處可看)
+            character.insert(2, ("market_book", "行情簿 📒"))
         if player.companions:                            # 有同伴 → 隊伍管理(檢視 HP/羈絆/解散)
             character.insert(0, ("party", "隊伍 ⚔"))
         if politics.held_tax_cities(player, gamedata):   # 有親手攻下的城 → 領地總覽(階段四)
@@ -7061,6 +7123,10 @@ def game_loop(state: GameState, gamedata: GameData) -> None:
             action_refuge(state, gamedata)
         elif choice == "travel":
             died = action_travel(state, gamedata)
+        elif choice == "porter":
+            action_porter(state, gamedata)
+        elif choice == "market_book":
+            action_market_book(state, gamedata)
         elif choice == "shop":
             died = action_shop(state, gamedata)          # R226:行竊失手反抗衛兵可能身亡
         elif choice == "surrender":

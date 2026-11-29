@@ -43,6 +43,7 @@ train_cost / spell_price / merchant_catalog / _restock_qty),地城收入用真�
      同時印出「單筆失手罰金 ≥ 封店線的貨」佔架上價值的比例(階 0 / 階 2,那些貨一次失手就被轟出)。
  10. 訂貨(R228 商會門路):訂貨價必須高於同情境的買價、賣價與銷贓價(訂貨不得成為比現買更便宜的管道 / 不得倒掛);
      全靠訂貨取料(每店每次補貨最多 ORDER_MAX_OPEN 件)買料製作再賣,每店每次補貨期望利潤不得 ≥ RESALE_FLAG;第 8 段。
+ 11. 腳夫寄賣(R229 商會網路):腳夫價(基準賣價)對每個情境 × 每種可賣物品必須 ≤ 商店中性價且 < 最低買價;第 9 段。
 """
 import statistics as S
 import sys
@@ -370,6 +371,19 @@ def order_scan():
     return {"reach": reach, "barren": barren, "inverted": inverted, "resale": resale}
 
 
+def road_scan():
+    """R229 商會網路:腳夫寄賣價(= 基準賣價,不含公會加成、不吃行情)對每個情境 × 每種可賣物品,
+    必須 ≤ 商店中性價(world.sell_price)且 < 最低買價(world.min_buy_price)。回傳越界的 [(情境, 物品)]。"""
+    bad = []
+    for label, kw in PROFILES:
+        c = make_char(**kw)
+        for iid in POOL:
+            p = world.road_sale_price(c, gd, iid)
+            if p > world.sell_price(c, gd, iid) or p >= world.min_buy_price(c, gd, iid):
+                bad.append((label, iid))
+    return bad
+
+
 # --- 6 行情(R225 ③)------------------------------------------------------------
 PROVINCE_SHOPS = list({gd.world["locations"][lid]["province"]: lid for lid in reversed(SHOP_LOCS)}.values())   # 每省一家商店
 
@@ -646,6 +660,13 @@ def main() -> None:
           + (f",每店每次補貨最多賺 {best[2]:.0f}({best[0]} 的 {best[1]})" if best else ""))
     if best and best[2] >= RESALE_FLAG:
         flags.append(f"⚠訂貨配方轉賣:每店每次補貨期望利潤 {best[2]:.0f} ≥ {RESALE_FLAG} 金({best[0]} 的 {best[1]})")
+
+    print("\n== 9 商會網路(R229:腳夫寄賣 + 行情簿;價格側不碰上限)==")
+    rbad = road_scan()
+    for label, iid in rbad[:3]:
+        flags.append(f"⚠腳夫價越界 {label}:{gd.item_name(iid)} 的腳夫價高於商店中性價或不低於最低買價(全域鐵則 R223 被破壞)")
+    print(f"腳夫寄賣價(基準賣價)≤ 商店中性價且 < 最低買價:{len(PROFILES)} 個情境 × {len(POOL)} 種物品 → "
+          + ("全部成立" if not rbad else f"有 {len(rbad)} 組越界,見警示"))
 
     if flags:                                    # 只有真的有警示才印「⚠ 守衛警示」(check.sh 以此行 grep)
         print("\n⚠ 守衛警示:\n  " + "\n  ".join(flags))

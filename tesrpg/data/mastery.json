@@ -1288,12 +1288,13 @@
    },
    {
     "opt_id": "charisma",
-    "name": "八面玲瓏",
-    "kind": "attr_fortify",
+    "name": "商會網路",
+    "kind": "trade_network",
+    "fortify_rider": true,
     "attr": {
      "personality": 5
     },
-    "desc": "長袖善舞、八面玲瓏(魅力 +5 → 議價/說服更易)。"
+    "desc": "八面玲瓏,人脈遍及各省:野外與地城出口可託腳夫就地賣貨(只拿基準賣價,不吃行情),隨身一本行情簿可查十省的商人偏好與背包貨的最佳去處(魅力 +5 仍在)。"
    }
   ]
  },

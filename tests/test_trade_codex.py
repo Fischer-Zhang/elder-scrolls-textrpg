@@ -58,12 +58,12 @@ def test_price_formula_numbers_equal_the_real_constants():
 def test_milestone_names_and_values_exist_in_the_data():
     t = _topic_text()
     opts = {o["name"]: o for n in gd.mastery for o in n["options"]}
-    for name in ("議價入門", "精算買賣", "行商人脈", "頂級議價", "八面玲瓏", "口才入門", "魅惑交易", "懾心術"):
+    for name in ("議價入門", "精算買賣", "行商人脈", "頂級議價", "商會網路", "口才入門", "魅惑交易", "懾心術"):
         assert name in opts and name in t, name
     node = {n["id"]: [o["name"] for o in n["options"]] for n in gd.mastery}          # 哪些是二選一、哪些自動取得
     assert len(node["mercantile_25"]) == 1 and len(node["speechcraft_25"]) == 1
     assert len(node["mercantile_50"]) == len(node["mercantile_100"]) == len(node["illusion_75"]) == 2
-    assert f"魅力 +{opts['八面玲瓏']['attr']['personality']}" in t and f"議價 +{opts['頂級議價']['disposition_bonus']:.2f}" in t
+    assert f"魅力 +{opts['商會網路']['attr']['personality']}" in t and f"議價 +{opts['頂級議價']['disposition_bonus']:.2f}" in t
     assert f"議價 +{opts['精算買賣']['disposition_bonus']}" in t
     assert f"補貨量 ×{opts['行商人脈']['restock_mult']}" in t
 

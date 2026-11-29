@@ -80,6 +80,7 @@ _IMPLEMENTED_KINDS = {
     "afterimage",   # R186 輕甲 100 幻影步:閃過任何敵攻凝殘影層 → 主動「殘影連襲」
     "alert_prep",   # R187 偵察 75 臨陣預判→臨危備戰:潛近失敗/遭伏擊仍有倉促備戰
     "misdirect",    # R187 雜技 100 凌風身法→借風騰挪:閃過敵攻 → 機率讓那一擊誤中另一名敵人(耗體)
+    "trade_network",   # R229 交易 100 八面玲瓏→商會網路:腳夫寄賣(非商店地點就地賣、只拿基準賣價)+ 行情簿;兼帶舊魅力 +5(fortify_rider)
 }
 
 
@@ -273,7 +274,8 @@ def chosen_fortify_options(char, gamedata: GameData) -> list:
         if oid is None:
             continue
         opt = next((o for o in node["options"] if o.get("opt_id") == oid), None)
-        if opt and opt.get("kind") in _FORTIFY_KINDS:
+        # fortify_rider(R229):機制型 option 兼帶舊的持久 fortify 數值(skill / attr / resist 欄)時明示 → 同樣流進 fortify 層
+        if opt and (opt.get("kind") in _FORTIFY_KINDS or opt.get("fortify_rider")):
             out.append(opt)
     return out
 
@@ -503,6 +505,11 @@ def merchant_bonus_sources(char, gamedata: GameData) -> list[tuple[str, float]]:
     return [(o.get("name", ""), o.get("disposition_bonus", 0.0))
             for o in _chosen_options_by_kind(char, gamedata, "merchant_bonus")
             if o.get("disposition_bonus", 0.0)]
+
+
+def has_trade_network(char, gamedata: GameData) -> bool:
+    """R229 交易 100「商會網路」:已選才有(腳夫寄賣 + 行情簿)。未選 / 未達門檻 → False(中性,絕不崩)。"""
+    return bool(_chosen_options_by_kind(char, gamedata, "trade_network"))
 
 
 def merchant_bonus(char, gamedata: GameData) -> float:

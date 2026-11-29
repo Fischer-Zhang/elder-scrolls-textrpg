@@ -586,6 +586,120 @@ def market_line(char: Character, gamedata: GameData, loc_id: str, today: int) ->
     return "本地商人收購行情 —— " + ";".join(parts) + "(只動賣給商店的價錢;買價與銷贓不受影響)"
 
 
+# --- R229 商會網路(交易 100「八面玲瓏」改制,opt_id charisma;使用者 2026-11-29 照建議)-------------------------
+# 價格側在全域鐵則(R223)下已無空間:行情用掉了 0.8→1.2 的餘裕,折扣疊滿者為 0(R229 評估:counsel + Fable 審查)。
+# 所以這一側給「便利與情報」,且一律不碰賣價上限:
+#   ① 腳夫寄賣:非商店地點(野外 / 地城出口)可就地賣背包貨;價 = 基準賣價(議價決定,不含公會銷貨加成、不吃行情)→
+#      永遠 ≤ 商店的中性價 < 最低買價,鐵則不破;不收贓物(只賣乾淨件數)、不收 no_sell;受通緝封店限制(同 R226)。
+#   ② 行情簿:十省固定偏好 + 現有脈動 + 背包各類貨「最賺的去處」。數字走真實 shop_sell_price(夾限看得見:
+#      戰士公會頂階的武器 / 護甲行情加成被夾成 0,簿子會明說)。
+PORTER_HOURS = 1              # 一趟腳夫(一次託賣會話)耗時
+
+
+def is_shop_location(gamedata: GameData, loc_id: str) -> bool:
+    """這個地點有一般商店嗎(= 有商品目錄;全部城鎮都有,野外 / 地城沒有)。"""
+    return bool(merchant_catalog(gamedata, loc_id))
+
+
+def road_sale_price(char: Character, gamedata: GameData, item_id: str) -> int:
+    """腳夫寄賣的每件價 = 基準賣價(`base_sell_price`),再夾 min_buy_price − 1(基準賣價本來就 ≤ 它;明寫夾限,
+    讓全域鐵則不靠巧合)。選單標籤、確認句與實收共用這一個函式(預覽 = 實扣)。"""
+    return max(1, min(base_sell_price(char, gamedata, item_id), min_buy_price(char, gamedata, item_id) - 1))
+
+
+def road_sale_stacks(char: Character, gamedata: GameData) -> list[dict]:
+    """腳夫願意收的貨:底價 > 0、非 no_sell、乾淨件數 > 0(贓物不收)。每筆 {id, qty(乾淨件數), price(每件)};依背包順序。"""
+    from tesrpg.systems import inventory
+    out = []
+    for stack in char.inventory:
+        item = gamedata.item_or_none(stack["id"])
+        if not item or item.get("value", 0) <= 0 or item.get("no_sell"):
+            continue
+        n = inventory.clean_count(char, stack["id"])
+        if n > 0:
+            out.append({"id": stack["id"], "qty": n, "price": road_sale_price(char, gamedata, stack["id"])})
+    return out
+
+
+def _market_reference_item(gamedata: GameData, sample_id: str) -> str:
+    """同市場類別、同型(kind / 是否有 damage / armor_rating:買價折扣只看這些)的最高價可賣物品 —— 行情簿量夾限用,免被小額取整誤導。"""
+    def sig(it):
+        return (it["kind"], "damage" in it, "armor_rating" in it)
+    cid, want = item_market_category(gamedata, sample_id), sig(gamedata.item(sample_id))
+    cands = [i for i, d in gamedata.items.items()
+             if d.get("value", 0) > 0 and not d.get("no_sell") and item_market_category(gamedata, i) == cid and sig(d) == want]
+    return max(cands, key=lambda i: gamedata.items[i]["value"]) if cands else sample_id
+
+
+def market_book(char: Character, gamedata: GameData, today: int) -> dict:
+    """行情簿的資料(單一出處;文字由 market_book_lines 組):
+    provinces:各省 {province, loc(樣本商店), favored / glutted(類別名)、pulses[{category, mult, days_left}]};
+    pack:背包各市場類別(依底價合計由高到低){category, item(背包裡該類最貴的一種), total, ratios{省: 賣價 ÷ 無行情賣價},
+    best_ratio, best[最賺的省], flat(各省都沒有加成)}。比值取自真實 shop_sell_price,所以公會折扣造成的夾限看得見。
+    ⚠ 夾限是「類別層級」的性質(買價折扣只看有沒有 damage / armor_rating 與角色身上的折扣),而小額貨的整數取整會把行情吃掉
+    (2 金的草藥 ×1.2 還是 2 金)→ 比值改用「同類同型的最高價參考品」量,不用背包裡的小額樣本。"""
+    cats = gamedata.market["categories"]
+    sample_shop: dict = {}
+    for lid, loc in gamedata.world["locations"].items():
+        if loc.get("merchant_stock"):
+            sample_shop.setdefault(loc.get("province"), lid)
+    provinces = []
+    for prov, pref in gamedata.market["provinces"].items():
+        loc = sample_shop.get(prov)
+        state = market_state(char, gamedata, loc, today) if loc else {}
+        provinces.append({
+            "province": prov, "loc": loc,
+            "favored": cats[pref["favored"]]["name"] if pref.get("favored") else None,
+            "glutted": cats[pref["glutted"]]["name"] if pref.get("glutted") else None,
+            "pulses": [{"category": cats[cid]["name"], "mult": row["pulse"], "days_left": row.get("days_left")}
+                       for cid, row in state.items() if row["pulse"] != 1.0],
+        })
+    by_cat: dict = {}
+    for stack in road_sale_stacks(char, gamedata):
+        cid = item_market_category(gamedata, stack["id"])
+        if cid is None:
+            continue
+        value = gamedata.item(stack["id"])["value"]
+        row = by_cat.setdefault(cid, {"total": 0, "sample": stack["id"], "sample_value": value})
+        row["total"] += value * stack["qty"]
+        if value > row["sample_value"]:
+            row["sample"], row["sample_value"] = stack["id"], value
+    pack = []
+    for cid, row in sorted(by_cat.items(), key=lambda kv: -kv[1]["total"]):
+        iid = _market_reference_item(gamedata, row["sample"])
+        base = sell_price(char, gamedata, iid)
+        ratios = {p["province"]: shop_sell_price(char, gamedata, iid, p["loc"], today) / base for p in provinces if p["loc"]}
+        best = max(ratios.values()) if ratios else 1.0
+        flat = best <= 1.0 + 1e-9
+        pack.append({"category": cats[cid]["name"], "item": gamedata.item_name(iid), "total": row["total"], "ratios": ratios,
+                     "best_ratio": best, "best": [] if flat else [pv for pv, r in ratios.items() if r == best], "flat": flat})
+    return {"provinces": provinces, "pack": pack}
+
+
+def market_book_lines(char: Character, gamedata: GameData, today: int) -> list[str]:
+    """行情簿逐行文字(玩家看到的內容;與 market_book 同源)。"""
+    book = market_book(char, gamedata, today)
+    lines = []
+    for p in book["provinces"]:
+        parts = []
+        if p["favored"]:
+            parts.append(f"偏好 {p['favored']} {_signed_pct(MARKET_FAVORED_MULT)}")
+        if p["glutted"]:
+            parts.append(f"滯銷 {p['glutted']} {_signed_pct(MARKET_GLUTTED_MULT)}")
+        for pu in p["pulses"]:
+            parts.append(f"短期 {pu['category']} {_signed_pct(pu['mult'])}"
+                         + (f"(餘 {pu['days_left']} 天)" if pu["days_left"] is not None else ""))
+        lines.append(f"{p['province']}:" + "、".join(parts))
+    if book["pack"]:
+        lines.append("你背包裡的貨(依類別;加成依你身上的買價折扣而定):")
+        for row in book["pack"]:
+            if row["flat"]:
+                lines.append(f"  {row['category']}:各省都沒有行情加成 —— 你的買價折扣太深,行情被全域鐵則夾掉了")
+            else:
+                lines.append(f"  {row['category']}:最賺 {'、'.join(row['best'])} {_signed_pct(row['best_ratio'])}")
+    return lines
+
+
 def barter_breakdown(char: Character, gamedata: GameData) -> dict:
     """議價係數的來源分解(R222;商店標題、角色卡、sim_economy 共用)。
 
