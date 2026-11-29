@@ -21,7 +21,7 @@ PYTHONPATH=. python3 sim_monk.py          # 徒手 100 崩勁釋放/鐵布衫群
 PYTHONPATH=. python3 sim_dungeon.py       # 整趟地城全清+boss 與終王牆守衛(R194;改一氣呵成/殺勢回體/體力公式後跑,約 30 秒,⚠ 即警示;單場 sim 看不到體力壓力)
 PYTHONPATH=. python3 sim_flee.py          # 運動 50 健步如飛脫身加成守衛(R195;整趟地城最後一搏逃跑政策,量死亡/逃走/通關 vs 節氣,約 1 分鐘,⚠ 即警示;逃跑原不在其他 sim 路徑)
 PYTHONPATH=. CMP_N=120 python3 sim_conj_sides.py   # 召喚系三節點「兩側」分情境對照(R203 後;手動工具·print-only·不接 check.sh·約 8 分鐘):確認每節點兩個選項差距不大、各有選擇理由(被支配 = 沒有理由);須在倉庫根目錄跑
-PYTHONPATH=. python3 sim_economy.py       # 經濟量測(R222;約 5 秒,⚠ 即警示):議價倍率 / 套利掃描 / 地城與任務收入 / 訓練等去處 / 配方轉賣;改價格、折扣、銷贓、配方、物品底價後跑(check.sh 偵測到相關檔會自動跑)
+PYTHONPATH=. python3 sim_economy.py       # 經濟量測(R222;約 10 秒,⚠ 即警示;第 11 段為資訊):議價倍率 / 套利掃描 / 地城與任務收入 / 訓練等去處 / 配方轉賣;改價格、折扣、銷贓、配方、物品底價後跑(check.sh 偵測到相關檔會自動跑)
 PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 前置;手動工具·print-only·不接 check.sh·約 3~6 分鐘):抓捕情境每點擊收入(A1)· 行竊 vs 地城每點擊(A2)· 訓練收入減支出(A3)· 金幣換實力 vs 親自玩(A3′,含訓練每級限次敏感度);改行竊 / 抓捕 / 封店 / 殺官 / 訓練價參數後跑;須在倉庫根目錄跑
 ```
 - Python 3.12;遊戲 runtime 的 `rich` 可由系統套件提供(`python3-rich`);dev 工具走 `.[dev]`。sudo 需密碼、無 `jq`(寫 hook 要用 `python3` 解析 stdin)。
@@ -306,6 +306,7 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 | R227 | 訓練每級限次:訓練師每個角色等級最多教 5 次(`formulas.TRAININGS_PER_LEVEL`·每次剛好 +1 級〔訓練走 `use_skill(raw=True)` 不吃睡飽 / 專精 / 竊賊座倍率〕·宗師同額度·`apply_level_up` 成功路徑歸零;`Character.trainings_this_level` 存檔欄);`world.trainings_left`/`record_training` 單一出處(選單額度顯示 = 擋下 = ↻ 停止條件);限制金幣換實力(sim_arrest 第 4 段:加速 4.4~5.5× → 1.4~1.6×);原 R227 交易 100 順延 R229;🔴 新訓練購買路徑必走 trainings_left·重置只在升級確認 | re-sim, save |
 | R228 | 投資商店第二階改制「商會門路」(使用者「照建議」):第二階不再擴大目錄(原「大城貨源」讓非省城架上貨 ×1~2、頂級小偷每點擊收入翻倍),改為向商會訂貨——一般店訂同省各店明列特產、省城訂全國(扣本店目錄與規則供應的材料 / 空魂石)·價 = 現買價 ×1.25 向上取整·下次補貨到貨·回店免費取貨·每店 5 張·不退款;`world.orderable_items` / `order_price` / `order_block` / `place_order` / `collect_orders`·存檔欄 `shop_orders`;🔴 同省無貨可訂的店(邊境四鎮)不賣第二階·訂的貨不上架(偷不到)·選單 key 帶 `order:`·舊檔第二階保留不退錢·原 R228 交易 100 順延 R229 | re-sim, save |
 | R229 | 交易 100 重設計(使用者「照建議」;評估 counsel + Fable 審查:價格側被 R223 全域鐵則用完,初版 6 候選皆弱):**階段一 側 2「商會網路」**(opt_id `charisma`,kind `trade_network`,兼帶魅力 +5〔`fortify_rider`〕)= 腳夫寄賣(非商店地點就地賣,價 = 基準賣價〔`world.road_sale_price`〕·不吃行情·不收贓物·通緝封店)+ 行情簿(`world.market_book`,走真實 shop_sell_price,夾限看得見);**階段二 側 1「行商押運」**(opt_id `master_trader`,kind `freight_license`,兼帶舊議價 +0.10)= 商店選單「押貨單」:跨省(路程名目 ≥ 9 小時)、押運貨箱 50 / 150 / 300 斤〔不能賣 / 丟 / 存倉,只能送到或放棄〕、運費 =(時數 ×15 + 預期遭遇 ×40)×貨重×急件、期限 ×3+24 / 急件 ×1.5+6、逾期減半(`systems/freight.py`;存檔欄 `char.freight`;sim_economy 第 10 段守衛:每點擊運費 P90 ≤ 45 = 次要收入);時間成本:日常需求不做(Fable 評估),改契約自帶期限;🔴 價格側不碰賣價上限·`remove_item(clean=True)` 不檢查乾淨件數 → 賣乾淨貨的新管道必夾 `clean_count`·行情簿夾限用高價參考品不用小額樣本·新的「物品離開背包」出口必看 `inventory.is_freight`·選單 key 帶 `porter:` / `freight:`;魂石填充迴圈:使用者裁示不處理(非純收益);審查後:`reconcile` 三向對帳(目的地不存在 / 孤兒箱)·sim 第 10 段加遭遇規避敏感度表(獵馬 / 隱形讓每點擊運費超線,使用者裁示維持費率) | re-sim, save-safe, content |
+| R230 | 經濟介面摩擦 tripwire(R229 整體評估落地):價格夾限 R223 / R225 ③ 是對「介面摩擦」的保險 —— 去夾限後店買→銷贓賣現行介面每點擊 中位 7.9 / 最大 19.9,若有一鍵全買全賣 46~190(地城基準 89);`tests/test_trade_friction_r230.py` 鎖死買賣每型 2~4 點擊且無批次入口,`sim_economy` 第 11 段印數字;🔴 任何讓買賣更省點擊的 QoL 讓測試紅 = 先重評夾限,不是改測試;時間成本需求(驗收:一鍵版 P90 ≤ 守衛線)見 handoff R230 | re-sim |
 
 ## 自動提交閘門 / 換 session 前檢查表
 

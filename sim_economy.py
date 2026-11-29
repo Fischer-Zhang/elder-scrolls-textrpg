@@ -45,6 +45,8 @@ train_cost / spell_price / merchant_catalog / _restock_qty),地城收入用真�
      全靠訂貨取料(每店每次補貨最多 ORDER_MAX_OPEN 件)買料製作再賣,每店每次補貨期望利潤不得 ≥ RESALE_FLAG;第 8 段。
  12. 押貨單(R229 行商押運):全部跨省路線 × 貨重階 × 急件的每點擊運費(走真實 freight.quote):P90 ≤ FREIGHT_CLICK_CAP、一般件中位 ≤
      FREIGHT_MEDIAN_CAP_PLAIN(= 次要收入);第 10 段。
+  (資訊,非守衛)第 11 段「去夾限迴圈」(R230):假設沒有價格夾限(R223 / R225 ③),店買 → 銷贓賣與跨省跑商的每點擊收入,現行介面 vs
+     假設的一鍵全買全賣;點擊模型從 main.py 實際流程數出,tests/test_trade_friction_r230.py 鎖死。價格夾限是對「介面摩擦」的保險。
  11. 腳夫寄賣(R229 商會網路):腳夫價(基準賣價)對每個情境 × 每種可賣物品必須 ≤ 商店中性價且 < 最低買價;第 9 段。
 """
 import itertools
@@ -56,7 +58,7 @@ from tesrpg.creation import build_character
 from tesrpg.gamedata import get_gamedata
 from tesrpg.rng import RNG
 from tesrpg.state import GameState
-from tesrpg.systems import dungeoncrawl, freight, housing, loot, mastery, progression, spellfx, world
+from tesrpg.systems import crime, dungeoncrawl, freight, housing, loot, mastery, progression, spellfx, world
 
 gd = get_gamedata()
 SEEDS = 20
@@ -427,6 +429,102 @@ def freight_scan(fought: float = 1.0):
     return out, len(rows)
 
 
+# --- 11 去夾限迴圈(R229 整體評估落地:價格夾限 R223 / R225 ③ 是對「介面摩擦」的保險)---------------------------
+# 點擊模型從 main.py 的實際買賣流程數出,並由 tests/test_trade_friction_r230.py 鎖死:清單連續停留(不必重進);每型貨 = 選單 1 次
+# + 數量提示 1 次(只有數量 ≥ 2 才會出現);賣出只有 1 件、底價 ≥ SELL_CONFIRM_VALUE 的再多 1 次確認;沒有一鍵全買全賣。
+# 價格是純函式(名目賣價 × 銷贓加價 / 行情倍率),所以不必動規則就能算「沒有夾限」的假想收入。只供評估,不入守衛。
+TRADE_CLICKS = dict(pick=1, qty_prompt=1, confirm=1, mode_pair=2, wait=3, travel=2, per_encounter=7, bulk_action=1)
+SELL_CONFIRM_VALUE = 150          # = main.SELL_CONFIRM_VALUE(測試對帳)
+TRADE_SAMPLES = 600
+TRADE_MARKET_MULTS = (1.2, 1.56)  # 固定偏好 ×1.2;再加脈動 ×1.3 = ×1.56
+TRADE_PROFILES = (("議價滿 + 盜賊頂階 + 惡名 50", dict(mercantile=100, personality=100, thieves=5, infamy=50)),
+                  ("全折扣疊滿", dict(mercantile=100, personality=100, thieves=5, fighters=7, infamy=50, fame=700, blessing=True, pact=True)))
+_TYPE_CLICKS: dict = {}
+_ROUTE_CACHE: dict = {}
+
+
+def trade_type_clicks(item_id: str) -> float:
+    """一型貨「買進再賣出」的期望點擊(缺貨不出現、不點):庫存 1 件 = 買 1 + 賣 1(底價 ≥ SELL_CONFIRM_VALUE 的單件賣出再 +1 確認);
+    庫存 ≥ 2 件 = 買 2(選單 + 數量)+ 賣 2。庫存分佈用真實 world._restock_qty / shop_qty(tier 0)取樣。"""
+    if item_id not in _TYPE_CLICKS:
+        k = TRADE_CLICKS
+        value = gd.item(item_id)["value"]
+        material = item_id in world._crafting_material_ids(gd)
+        rng, tot = RNG(7), 0.0
+        for _ in range(TRADE_SAMPLES):
+            q = world.shop_qty(world._restock_qty(value, rng, material=material), 0, 1.0)
+            if q == 1:
+                tot += 2 * k["pick"] + (k["confirm"] if value >= SELL_CONFIRM_VALUE else 0)
+            elif q >= 2:
+                tot += 2 * (k["pick"] + k["qty_prompt"])
+        _TYPE_CLICKS[item_id] = tot / TRADE_SAMPLES
+    return _TYPE_CLICKS[item_id]
+
+
+def _best_route(c, dest_province_shops):
+    """從 c 目前所在店到某省「路程名目最短」的商店:(名目時數, 白天預期遭遇);到不了 → None。路線與角色的買賣屬性無關,可快取。"""
+    key = (c.location_id, tuple(dest_province_shops))
+    if key not in _ROUTE_CACHE:
+        best = None
+        for b in dest_province_shops:
+            prof = freight.route_profile(c, gd, b)
+            if prof and (best is None or prof["hours"] < best[0]):
+                best = (prof["hours"], prof["enc"])
+        _ROUTE_CACHE[key] = best
+    return _ROUTE_CACHE[key]
+
+
+def trade_loops(kw):
+    """沒有夾限時的兩種迴圈。每筆 = (期望利潤, 逐型點擊, 固定點擊)(固定點擊含進出模式選單 / 等補貨 / 行路與遭遇):
+    fence = R110「商店買 → 銷贓賣」,每店每次補貨一輪;route[m] = 跨省跑商 —— 在 A 店買 B 省「固定偏好」類的貨,
+    以行情倍率 m 賣到 B 省最近的商店。回傳 (fence, {m: routes})。"""
+    c = make_char(**kw)
+    k = TRADE_CLICKS
+    fence = []
+    for lid in SHOP_LOCS:
+        profit = clicks = 0.0
+        for i in world.merchant_catalog(gd, lid):
+            raw = int(world.nominal_sell_price(c, gd, i) * (1 + crime.fence_bonus(c)))    # R223 之前的銷贓價(不夾限)
+            margin = raw - world.buy_price(c, gd, i)
+            if margin > 0:
+                profit += expected_restock(i) * margin
+                clicks += trade_type_clicks(i)
+        if profit > 0:
+            fence.append((profit, clicks, 2 * k["mode_pair"] + k["wait"]))
+    prov_shops: dict = {}
+    for lid in SHOP_LOCS:
+        prov_shops.setdefault(gd.location(lid).get("province"), []).append(lid)
+    favored = {pv: v.get("favored") for pv, v in gd.market["provinces"].items()}
+    routes = {m: [] for m in TRADE_MARKET_MULTS}
+    for a in SHOP_LOCS:
+        c.location_id = a
+        for pv, cat in favored.items():
+            if not cat or pv == gd.location(a).get("province") or pv not in prov_shops:
+                continue
+            route = _best_route(c, prov_shops[pv])
+            if route is None:
+                continue
+            hours, enc = route
+            for m in TRADE_MARKET_MULTS:
+                profit = clicks = 0.0
+                for i in world.merchant_catalog(gd, a):
+                    if world.item_market_category(gd, i) != cat:
+                        continue
+                    margin = world.nominal_sell_price(c, gd, i) * m - world.buy_price(c, gd, i)
+                    if margin > 0:
+                        profit += expected_restock(i) * margin
+                        clicks += trade_type_clicks(i)
+                if profit > 0:
+                    routes[m].append((profit, clicks, 2 * k["mode_pair"] + k["travel"] + k["per_encounter"] * enc))
+    return fence, routes
+
+
+def trade_per_click(rows, friction: str = "now"):
+    """friction = "now"(現行介面:逐型點擊)/ "bulk"(假設有一鍵全買全賣:買、賣各 1 次點擊,與型數無關)→ 由小到大的每點擊收入。"""
+    bulk = 2 * TRADE_CLICKS["bulk_action"]
+    return sorted(p / (fixed + (min(per_type, bulk) if friction == "bulk" else per_type)) for p, per_type, fixed in rows)   # 型數少時不必用批次
+
+
 # --- 6 行情(R225 ③)------------------------------------------------------------
 PROVINCE_SHOPS = list({gd.world["locations"][lid]["province"]: lid for lid in reversed(SHOP_LOCS)}.values())   # 每省一家商店
 
@@ -729,6 +827,21 @@ def main() -> None:
         sc, _n = freight_scan(fought)
         qq = lambda key, p: sc[key][int(p * (len(sc[key]) - 1))]
         print(f"  {label:10}{fought:>8.2f}{qq(('heavy', True), .9):>14.1f}{qq(('heavy', False), .5):>14.1f}{qq(('medium', False), .5):>14.1f}")
+
+    print("\n== 11 去夾限迴圈(R229 整體評估:價格夾限 R223 / R225 ③ 是對「介面摩擦」的保險;資訊,不入守衛)==")
+    print("假設沒有夾限時的每點擊收入。點擊模型從 main.py 實際流程數出(tests/test_trade_friction_r230.py 鎖死):每型貨 2~4 次、沒有一鍵全買全賣;")
+    print(f"對照:地城樂觀基準 89;押貨單守衛線 一般件中位 {FREIGHT_MEDIAN_CAP_PLAIN} / 急件 P90 {FREIGHT_CLICK_CAP}。")
+    for label, kw in TRADE_PROFILES:
+        fence, routes = trade_loops(kw)
+        qs = lambda xs: (S.median(xs), xs[int(.9 * (len(xs) - 1))], xs[-1])
+        print(f"  {label}")
+        for fr, fl in (("now", "現行介面"), ("bulk", "若有一鍵全買全賣")):
+            m, p90, mx = qs(trade_per_click(fence, fr))
+            print(f"    店買 → 銷贓賣(R110,{len(fence)} 店){fl:　<8}每點擊 中位 {m:6.1f} / P90 {p90:6.1f} / 最大 {mx:6.1f}")
+        for mult in TRADE_MARKET_MULTS:
+            for fr, fl in (("now", "現行介面"), ("bulk", "若有一鍵全買全賣")):
+                m, p90, mx = qs(trade_per_click(routes[mult], fr))
+                print(f"    跨省跑商 行情 ×{mult:<4}({len(routes[mult])} 條){fl:　<8}每點擊 中位 {m:6.1f} / P90 {p90:6.1f} / 最大 {mx:6.1f}")
 
     if flags:                                    # 只有真的有警示才印「⚠ 守衛警示」(check.sh 以此行 grep)
         print("\n⚠ 守衛警示:\n  " + "\n  ".join(flags))
