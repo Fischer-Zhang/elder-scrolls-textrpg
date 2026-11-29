@@ -53,6 +53,7 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 - **同源多節點 getter 必聚合**(相加/取最/取後),不得 first-wins 遮蔽。
 - **存檔向後相容**:新技能 → `progression.ensure_all_skills`;新里程碑欄 → `ensure_mastery_choices`;新欄位 → dataclass 預設值(`from_dict` 走 `cls(**d)`)。
 - **內容優先純改 `data/*.json`**(地點/怪/物品/法術/任務/事件/開局/里程碑),不動邏輯。
+- **獲利宣稱檢核(ops.md §15)**:寫進文件 / 回報 / 守衛的「迴圈 / 套利 / 有利可圖 / 漏洞」宣稱,先過四項 —— 條件(最佳情境標明)/ 庫存上限 / 中間動作成本 / 每點擊口徑;缺一項只能寫「待量測」;守衛把成本算多了同樣是錯(R229 魂石 +64% 錯判、押貨單漏算規避的教訓)。
 - **數量別盲信**:文件中的技能/地點/測試數是快照;有疑義以 `run_all.py` 輸出、`len(gamedata.skills)`、JSON 為準並順手更新。
 
 ## 協作分工(四原則;細則見 ops.md)

@@ -324,7 +324,8 @@ def recipe_resale(tier: int = 0):
     """原料全都買得到的配方:買料 → 製作 → 賣成品的利潤。
     回傳 [(profile_label, recipe_id, 原料買價, 賣給商店的收入, 賣給銷贓的收入, 每城每次補貨的期望利潤)](只列有利可圖者)。
     期望利潤 = 一次補貨買得到的原料做得出幾件(最缺的那種原料決定)× 每件利潤 —— 商店限量供貨,這才是實際賺得到的錢。
-    另外每做一件還要花一小時與體力(crafting.craft 付該技能的 practice 成本),這裡沒有折算。"""
+    另外每做一件還要花一小時與體力(crafting.craft 付該技能的 practice 成本),這裡沒有折算。
+    口徑(ops.md §15):單位 = 每城每次補貨(每期),不是每點擊;未折算製作成本 → 方向 = 高估(保守)。"""
     buyable = {i for lid in SHOP_LOCS for i in world.merchant_catalog(gd, lid)}
     out = []
     for label, kw in PROFILES:
