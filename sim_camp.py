@@ -7,7 +7,8 @@ k 該取多少、遭襲要有多痛?沒量過不能拍 k —— 這支工具只�
 在那個狀態遭襲(單隻在地敵人 = 與 world.travel 同一個 combat.random_encounter、地點生態、max_danger = 該處危險度 + 1)的後果,
 依「已睡幾小時」恢復後的狀態(rest_outcome 單一出處):死亡率、每次遭襲的損血(占最大生命 %)與耗藥(治療藥水件數)。
 比較(清完地城後怎麼回復):
-  今天   門口睡 24 小時:休息事件擲一次(camp_ambush 野狼);action_rest 先恢復、事件後結算 → 打的是睡飽的英雄
+  今天   門口睡 24 小時:休息事件擲一次(camp_ambush 野狼);R231 階段 1b 起事件發生在休息中途(第 hours // 2 小時)→ 打的是睡了 12 小時的英雄
+         (階段 1b 之前是先全部回復才擲事件 → 打的是睡飽的英雄,這個基線曾是 0%;使用者:「休息中途打的不該是完全恢復的英雄」)
   A1     門口睡 24 小時:三個 8 小時段各擲 p = k × encounter_chance(危險度);被襲只結算已睡時數(取段中 4 / 12 / 20 小時)
   走回   走回最近的旅店:每跳 p = encounter_chance(取兩端較險,R144),敵人上限 = 該跳「目的地」危險度 + 1(world.travel 實際行為);跳間不休息
   鄰地   先走一跳到最近的鄰地再紮營 24 小時(A1 的空間繞法;鄰地若是聚落 = 等於走回旅店)
@@ -154,8 +155,8 @@ def cell(task):
     out = {"build": build, "dkey": dkey, "danger": d, "n": n_runs, "clears": len(states),
            "hp": st(lambda c: c.health / c.max_health), "fat": st(lambda c: c.fatigue / max(1, c.max_fatigue)),
            "mag": st(lambda c: c.magicka / max(1, c.max_magicka))}
-    # 今天:休息事件先恢復再結算 → 打的是睡飽(24 小時)的英雄;敵人固定一頭野狼(camp_ambush)
-    wolf = [SD.fight(slept(c, 24), build, ["wolf"], 5000 + si * 7 + dd) == "dead" for si, c in enumerate(states) for dd in range(DRAWS)]
+    # 今天(R231 階段 1b 起):休息事件發生在休息中途 → 打的是睡了 12 小時(24 // 2)的英雄;敵人固定一頭野狼(camp_ambush)
+    wolf = [SD.fight(slept(c, 12), build, ["wolf"], 5000 + si * 7 + dd) == "dead" for si, c in enumerate(states) for dd in range(DRAWS)]
     out["today"] = S.mean(wolf) * CAMP_AMBUSH_PER_REST
     # A1:門口睡 24 小時,三個 8 小時段(單隻 / 敵群)
     p_enc, cap = world.encounter_chance(d, HOUR), d + 1

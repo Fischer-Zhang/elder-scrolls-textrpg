@@ -447,23 +447,41 @@ def rest_prompt(char, gamedata: GameData) -> str:
 
 
 def action_rest(state: GameState, gamedata: GameData) -> str | None:
+    """原地休息。R231:休息事件(營地襲擊 / 夜半竊手…)發生在休息「中途」(第 hours // 2 小時)——事件前只回復到那一刻,
+    被襲打的是半恢復的英雄(使用者:「休息中途打的不該是完全恢復的英雄」);活下來再睡完剩下的小時。沒有事件 = 與舊版逐位元組同。"""
     char = state.player
     hours = ui.ask_int(rest_prompt(char, gamedata), default=8, lo=1, hi=24)
     no_magicka_regen = char.birthsign == "atronach"
+    slept = [0]                                     # 已睡的小時(事件被擲出時先睡一半)
 
-    out = rest_outcome(char, gamedata, hours)
-    gained = _rest_gain_text(char, out)              # 先取回復量(新值 − 現值),再寫回
-    char.fatigue, char.health, char.magicka = out["fatigue"], out["health"], out["magicka"]
+    def _sleep(h: int) -> str:
+        """睡 h 小時:回復從「當下」的數值算(單一出處 rest_outcome)、同伴同步康復、推進時間。回回復量文字。"""
+        out = rest_outcome(char, gamedata, h)
+        gained = _rest_gain_text(char, out)          # 先取回復量(新值 − 現值),再寫回
+        char.fatigue, char.health, char.magicka = out["fatigue"], out["health"], out["magicka"]
+        party.heal(char, gamedata, h / 24)           # 同伴隨休息回復(負傷者康復後可再上陣)
+        state.time.advance(h)
+        slept[0] += h
+        return gained
 
-    party.heal(char, gamedata, hours / 24)   # 同伴隨休息回復(負傷者康復後可再上陣)
-    state.time.advance(hours)
-    ui.message(f"你休息了 {hours} 小時,神清氣爽。({gained})")
+    def _midway() -> None:                          # 事件被擲出 → 發生在休息中途:事件前只回復到中點
+        if hours // 2:
+            _sleep(hours // 2)
+
+    verdict = maybe_event(state, gamedata, "rest", on_fire=_midway)
+    if verdict == "dead":
+        return "dead"
+    rest_h = hours - slept[0]
+    gained = _sleep(rest_h)
+    if verdict == "fired":
+        ui.message(f"你重新躺下,把剩下的 {rest_h} 小時睡完。({gained})")
+    else:
+        ui.message(f"你休息了 {hours} 小時,神清氣爽。({gained})")
     if no_magicka_regen:
         ui.message("（巨魔像座:法力不會自然回復,需靠吸收魔法補充。)", style="grey70")
 
     _maybe_db_recruit(state, gamedata)   # 血債在身者,夜母使者入夢招募
-
-    return "dead" if maybe_event(state, gamedata, "rest") == "dead" else None
+    return None
 
 
 def _maybe_db_recruit(state: GameState, gamedata: GameData) -> None:
@@ -1979,13 +1997,16 @@ def run_event(state: GameState, gamedata: GameData, event_id: str) -> str | None
     return None
 
 
-def maybe_event(state: GameState, gamedata: GameData, context: str) -> str | None:
-    """按情境機率擲一次事件。回傳 'dead' / 'fired'(有事件發生)/ None(無)。"""
+def maybe_event(state: GameState, gamedata: GameData, context: str, on_fire=None) -> str | None:
+    """按情境機率擲一次事件。回傳 'dead' / 'fired'(有事件發生)/ None(無)。
+    on_fire(R231):事件確定要發生、尚未呈現前呼叫一次(休息用它先把回復套用到休息中點;無事件則不呼叫,擲骰順序不變)。"""
     if not state.rng.chance(events.CONTEXT_CHANCE.get(context, 0.0)):
         return None
     eid = events.pick_event(state, gamedata, context, state.rng)
     if eid is None:
         return None
+    if on_fire is not None:
+        on_fire()
     return "dead" if run_event(state, gamedata, eid) == "dead" else "fired"
 
 

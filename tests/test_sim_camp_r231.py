@@ -56,7 +56,7 @@ def test_formulas_match_an_independent_derivation_with_the_simulation_stubbed_ou
     finally:
         C.run_dungeon, C.lethality, C.slept = real_run, real_leth, real_slept
     assert C.run_dungeon is real_run and C.lethality is real_leth and C.slept is real_slept
-    assert seen and set(seen) == {24}, set(seen)                                      # 今天:action_rest 先恢復 24 小時、事件後結算 → 打的是睡飽的英雄
+    assert seen and set(seen) == {12}, set(seen)                                      # 今天(階段 1b 起):事件在休息中途(24 // 2 = 12 小時)→ 打的是睡了 12 小時的英雄,不是睡飽的
     L = 0.2
     d = int(gd.world["locations"][dk]["danger"])
     p = world.encounter_chance(d, 12)
@@ -95,7 +95,7 @@ def test_real_simulation_is_directional_k_up_is_riskier_and_sleeping_longer_is_s
     r = C.cell(("mid_warrior", dk, 80, path, nbr))
     assert r["clears"] >= 8, r["clears"]
     assert r["a1_0.25"] < r["a1_1.0"], (r["a1_0.25"], r["a1_1.0"])                    # 中階戰士:k 越大越危險(嚴格)
-    assert r["today"] <= 0.01                                                         # 今天:先恢復再結算 + 野狼,近乎零
+    assert r["today"] <= 0.01                                                         # 今天:只有一頭野狼(danger 2)× 約一成機率,近乎零
     states = [c for c in (C.run_dungeon("mid_warrior", dk, s) for s in range(40)) if c is not None][:10]
     loc = gd.world["locations"][dk]
     d0 = C.lethality(states, "mid_warrior", 0, int(loc["danger"]) + 1, loc.get("biome"), 77)[0]
