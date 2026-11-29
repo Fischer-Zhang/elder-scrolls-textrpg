@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+import math
+
 from tesrpg import formulas
 from tesrpg.gamedata import GameData
 from tesrpg.models import Character
@@ -672,19 +674,16 @@ _EMPTY_GEM_STOCK = ("empty_petty_soul_gem", "empty_lesser_soul_gem",
 _EMPTY_GEM_STOCK_MAJOR = ("empty_grand_soul_gem", "empty_black_soul_gem")  # 大城另售空大/黑魂石
 
 
-def merchant_catalog(gamedata: GameData, loc_id: str, tier: int = 0) -> list[str]:
+def merchant_catalog(gamedata: GameData, loc_id: str) -> list[str]:
     """該地商人「可能販售」的完整品項目錄:world.json 的 merchant_stock + 鍛造材料分級供給 + 法師城空魂石。
     每座 type=city 自動供應一般材料(_COMMON_MATERIALS);大城(MAJOR_CITIES)另供高級材料;法師城供空魂石(填充燃料)。
-    tier = 這家店的投資階數(R225 ②;char.shop_invest):第 2 階起比照大城,另供高級材料與(法師城)大型 / 黑色空魂石。
-    預設 0 = 原目錄(逐項同序同舊)。"""
+    只看地點本身,投資不改目錄(R228:R225 ② 原讓第 2 階的店比照大城,頂級小偷每點擊收入因此翻倍,已改為訂貨服務 → orderable_items)。"""
     loc = gamedata.location(loc_id)
     catalog = list(loc.get("merchant_stock", []))
-    major = loc_id in MAJOR_CITIES or tier >= SHOP_SUPPLY_TIER
+    major = loc_id in MAJOR_CITIES
     if loc.get("type") == "city":
         extra = list(_COMMON_MATERIALS) + (list(_HIGH_MATERIALS) if major else [])
         catalog += [iid for iid in extra if iid not in catalog]   # 去重:既有明列者不重複
-    elif tier >= SHOP_SUPPLY_TIER:                                # 投資後的鎮:只補高級材料(一般材料原本就不賣,不憑空多賣)
-        catalog += [iid for iid in _HIGH_MATERIALS if iid not in catalog]
     if "mages_guild" in loc.get("services", []):                  # 填充循環燃料:法師城供空魂石
         gems = list(_EMPTY_GEM_STOCK) + (list(_EMPTY_GEM_STOCK_MAJOR) if major else [])
         catalog += [iid for iid in gems if iid not in catalog]
@@ -693,14 +692,17 @@ def merchant_catalog(gamedata: GameData, loc_id: str, tier: int = 0) -> list[str
 
 # --- R225 ② 投資商店:在任一家商店付錢、永久升級那家店(兩階;存在 char.shop_invest[loc_id])---------------
 # 第 1 階「擴充貨架」:補貨量加倍,且每樣貨補貨時至少 1 件(原本高價貨常常補 0 件=缺貨)。
-# 第 2 階「大城貨源」:再開始賣大城才有的貨(高級錠材;法師城另有大型 / 黑色空魂石)。
+# 第 2 階「商會門路」(R228 改制;原「大城貨源」):可向商會訂貨(見下方 R228 區塊);不再改目錄,補貨量沿用第 1 階。
 # 刻意**不給賣價加成**(永久賣價加成 = 算得回本的理財商品);價錢吃 ① 的議價折抵(`service_price`)。
+ORDER_MARKUP = 0.25           # R228 訂貨價 = 下單當下的買價 × (1 + ORDER_MARKUP)
+ORDER_MAX_OPEN = 5            # R228 每家店最多同時 5 張未取貨訂單(到貨了還沒取也算)
+SHOP_ORDER_TIER = 2           # 達此階才能向商會訂貨
 SHOP_INVEST_TIERS = (
     {"name": "擴充貨架", "price": 1000, "desc": "補貨量加倍,每樣貨至少補兩件(不再缺貨)"},
-    {"name": "大城貨源", "price": 3000, "desc": "另賣大城才有的貨:高級錠材,法師城另有大型與黑色空魂石"},
+    {"name": "商會門路", "price": 3000,
+     "desc": f"可向商會訂貨:同省各店的特產(省城為全國),現買價 +{ORDER_MARKUP:.0%},下次補貨時到貨"},
 )
 SHOP_INVEST_RESTOCK_MULT = 2
-SHOP_SUPPLY_TIER = 2          # 達此階才擴大目錄
 
 
 def shop_tier(char: Character, loc_id: str) -> int:
@@ -714,9 +716,13 @@ def shop_tier(char: Character, loc_id: str) -> int:
 
 def shop_invest_next(char: Character, gamedata: GameData, loc_id: str) -> dict | None:
     """下一階的投資資訊 {tier, name, desc, price};價錢已吃議價折抵。已到頂 / 此地沒有商店 → None。
-    選單標籤、確認句與扣款共用這一個函式(預覽 = 實扣)。"""
+    選單標籤、確認句與扣款共用這一個函式(預覽 = 實扣)。
+    R228:商會門路(第 SHOP_ORDER_TIER 階)只賣給「真的有東西可訂」的店 —— 邊境四鎮的明列特產完全相同,
+    同省沒有任何本店沒有的貨 → 不開放(不讓人花 3,000 金買到空的)。"""
     t = shop_tier(char, loc_id)
     if t >= len(SHOP_INVEST_TIERS) or not merchant_catalog(gamedata, loc_id):
+        return None
+    if t + 1 >= SHOP_ORDER_TIER and not orderable_items(gamedata, loc_id):
         return None
     d = SHOP_INVEST_TIERS[t]
     return {"tier": t + 1, "name": d["name"], "desc": d["desc"],
@@ -753,12 +759,12 @@ def ensure_stock(char: Character, gamedata: GameData, loc_id: str, time, rng: RN
     from tesrpg.systems import mastery
     rmult = mastery.restock_mult(char, gamedata)                # 「行商人脈」補貨量倍率
     mats = _crafting_material_ids(gamedata)                     # 鍛造材料 → 足量補貨
-    tier = shop_tier(char, loc_id)                              # R225 ②:這家店的投資階數
+    tier = shop_tier(char, loc_id)                              # R225 ②:這家店的投資階數(只影響補貨量,不影響目錄;R228)
 
     def _qty(iid):
         q = _restock_qty(gamedata.item(iid)["value"], rng, material=iid in mats)
         return shop_qty(q, tier, rmult)                         # tier 0:保留「擲 0 = 缺貨」的稀缺性(反套利)
-    char.shop_stock[loc_id] = {iid: _qty(iid) for iid in merchant_catalog(gamedata, loc_id, tier)}
+    char.shop_stock[loc_id] = {iid: _qty(iid) for iid in merchant_catalog(gamedata, loc_id)}
     char.shop_restock_at[loc_id] = now + RESTOCK_HOURS
     if isinstance(char.shop_thefts, dict):
         char.shop_thefts.pop(loc_id, None)                      # R225 ④:店家重新上貨 → 戒心歸零(含投資落成的重補)
@@ -777,7 +783,147 @@ def take_stock(char: Character, loc_id: str, item_id: str, n: int = 1) -> None:
 
 def in_stock_items(char: Character, gamedata: GameData, loc_id: str) -> list[str]:
     """目錄中目前仍有貨(數量>0)的品項,維持目錄原順序。"""
-    return [iid for iid in merchant_catalog(gamedata, loc_id, shop_tier(char, loc_id)) if stock_qty(char, loc_id, iid) > 0]
+    return [iid for iid in merchant_catalog(gamedata, loc_id) if stock_qty(char, loc_id, iid) > 0]
+
+
+# --- R228 商會門路:第二階的訂貨服務 ---------------------------------------------------------------
+# 規則:① 一般店可訂「同省其他店明列的特產」,省城(MAJOR_CITIES)可訂「全國各店明列的特產」;本店目錄裡已有的不列(本來就買得到)。
+#       ② 價錢 = 下單當下的買價 × (1 + ORDER_MARKUP)(向上取整),下單時付清;不可取消、不退款。
+#       ③ 到貨 = 該店下次補貨的時間;到貨後回該店「取貨」(免費)。訂的貨存在 char.shop_orders,不上架 → 偷不到。
+#       ④ 每家店最多 ORDER_MAX_OPEN 張未取貨訂單(一張 = 一件)。
+# 存檔:char.shop_orders = {loc_id: [{"id": 物品, "ready_at": 到貨的絕對小時}, ...]}(舊檔缺欄 → 空;壞值於載入 / 讀取端丟棄)。
+def can_order(char: Character, loc_id: str) -> bool:
+    """這家店買過商會門路了嗎(shop_tier 已把存檔壞值夾回 0 ~ 2)。"""
+    return shop_tier(char, loc_id) >= SHOP_ORDER_TIER
+
+
+# 商會不代訂的貨:供應由城鎮規則決定的 一般材料 / 高級材料 / 空魂石(使用者拍板:一般材料幾乎每座城都有、高級材料只在大城)。
+# 就算某幾家店的 merchant_stock 碰巧明列了(帝都、馬卡斯就明列了高級錠材),也不代訂 —— 否則「高級材料只在大城」會因資料碰巧在兩個省破功、
+# 其餘七省卻訂不到,省與省不一致。省城本來就由規則供應這些貨,所以對省城也沒有損失。
+_SUPPLY_RULE_GOODS = (frozenset(_COMMON_MATERIALS) | frozenset(_HIGH_MATERIALS)
+                      | frozenset(_EMPTY_GEM_STOCK) | frozenset(_EMPTY_GEM_STOCK_MAJOR))
+
+
+def orderable_items(gamedata: GameData, loc_id: str) -> list[str]:
+    """這家店能向商會訂的貨(單一出處:訂貨選單、下單檢查、可否賣「商會門路」共用)。
+    只認各店 world.json 明列的特產,且扣掉由城鎮規則供應的材料 / 空魂石(_SUPPLY_RULE_GOODS);去重,順序 = 世界資料順序。"""
+    loc = gamedata.world["locations"].get(loc_id)
+    catalog = merchant_catalog(gamedata, loc_id) if loc else []
+    if not catalog:
+        return []
+    nationwide = loc_id in MAJOR_CITIES
+    province = loc.get("province")
+    own = set(catalog)
+    out: list[str] = []
+    for other_id, other in gamedata.world["locations"].items():
+        if other_id == loc_id or not other.get("merchant_stock"):
+            continue
+        if not nationwide and other.get("province") != province:
+            continue
+        for iid in other["merchant_stock"]:
+            if iid not in own and iid not in out and iid not in _SUPPLY_RULE_GOODS:
+                out.append(iid)
+    return out
+
+
+def order_price(char: Character, gamedata: GameData, item_id: str) -> int:
+    """訂貨價:下單當下的買價 × (1 + ORDER_MARKUP),向上取整(任何貨都比現買貴 ≥ 1 金)。選單標籤、確認句、扣款共用(預覽 = 實扣)。"""
+    return math.ceil(round(buy_price(char, gamedata, item_id) * (1 + ORDER_MARKUP), 6))
+
+
+def _orders_dict(char: Character) -> dict:
+    """char.shop_orders 的可寫本體:一律是 dict(載入夾限已保證;壞值只可能來自程式內直接賦值)。寫入前先過這裡,
+    免得 place_order 先扣了錢才在寫單時炸掉(R228 審查 nit)。"""
+    if not isinstance(char.shop_orders, dict):
+        char.shop_orders = {}
+    return char.shop_orders
+
+
+def _order_list(char: Character, loc_id: str) -> list[dict]:
+    """這家店的訂單(讀取端防禦:只留 {id: 字串, ready_at: 有限數字} 的項目,ready_at 轉整數;不改動存檔)。"""
+    raw = char.shop_orders.get(loc_id) if isinstance(char.shop_orders, dict) else None
+    out = []
+    for o in raw if isinstance(raw, list) else []:
+        if not isinstance(o, dict) or not isinstance(o.get("id"), str):
+            continue
+        at = o.get("ready_at")
+        if isinstance(at, bool) or not isinstance(at, (int, float)) or not math.isfinite(at):
+            continue
+        out.append({"id": o["id"], "ready_at": int(at)})
+    return out
+
+
+def order_eta(char: Character, loc_id: str, now: int) -> int:
+    """現在下的單何時到貨(絕對小時):該店下次補貨的時間。補貨時點不存在 / 已過(action_shop 一進門就補貨,
+    只有直接呼叫才會碰到)→ 一個補貨週期後,絕不即時到貨。"""
+    at = char.shop_restock_at.get(loc_id)
+    if isinstance(at, bool) or not isinstance(at, (int, float)) or not math.isfinite(at) or at <= now:
+        return now + RESTOCK_HOURS
+    return int(at)
+
+
+def order_status(char: Character, loc_id: str, now: int) -> dict:
+    """這家店的訂單概況 {open 未取貨張數(含已到貨未取), arrived 已到貨件數, pending 未到貨張數, next_in 最近一張還要幾小時 | None}。
+    選單標籤 / 標題 / 取貨共用。"""
+    orders = _order_list(char, loc_id)
+    pending = [o["ready_at"] for o in orders if o["ready_at"] > now]
+    return {"open": len(orders), "arrived": len(orders) - len(pending), "pending": len(pending),
+            "next_in": (min(pending) - now) if pending else None}
+
+
+def order_block(char: Character, gamedata: GameData, loc_id: str, item_id: str) -> str | None:
+    """不能下這張單的原因代碼:'tier' 沒買商會門路 / 'unlisted' 商會目錄沒有這樣貨 / 'full' 本店訂單已滿 / 'gold' 金幣不足;可以 → None。
+    place_order 與選單提示共用這一個函式。"""
+    if not can_order(char, loc_id):
+        return "tier"
+    if item_id not in orderable_items(gamedata, loc_id):
+        return "unlisted"
+    if len(_order_list(char, loc_id)) >= ORDER_MAX_OPEN:
+        return "full"
+    if char.gold < order_price(char, gamedata, item_id):
+        return "gold"
+    return None
+
+
+def place_order(char: Character, gamedata: GameData, loc_id: str, item_id: str, now: int) -> int | None:
+    """下一張訂單(一件)。成功回實付金額;不能下 → None(不動任何狀態)。"""
+    if order_block(char, gamedata, loc_id, item_id) is not None:
+        return None
+    book = _orders_dict(char)                       # 先確保單據欄位可寫,再扣款
+    price = order_price(char, gamedata, item_id)
+    char.gold -= price
+    orders = _order_list(char, loc_id)
+    orders.append({"id": item_id, "ready_at": order_eta(char, loc_id, now)})
+    book[loc_id] = orders
+    return price
+
+
+def collect_orders(char: Character, gamedata: GameData, loc_id: str, now: int) -> list[str]:
+    """取貨(免費):到貨(ready_at ≤ now)的訂單依序放進背包;背不下的留在單子上,沒到貨的不動。
+    資料裡已不存在的物品(舊單遇上改資料)直接丟掉。回實際拿到的物品 id 清單。"""
+    from tesrpg.systems import inventory
+    book = _orders_dict(char)
+    taken, keep = [], []
+    for o in _order_list(char, loc_id):
+        iid = o["id"]
+        if gamedata.item_or_none(iid) is None:
+            continue
+        if o["ready_at"] <= now and inventory.can_carry(char, gamedata, iid):
+            inventory.add_item(char, iid, 1)
+            taken.append(iid)
+        else:
+            keep.append(o)
+    if keep:
+        book[loc_id] = keep
+    else:
+        book.pop(loc_id, None)
+    return taken
+
+
+def order_lines(char: Character, gamedata: GameData, loc_id: str, now: int) -> list[str]:
+    """這家店目前訂單的逐條說明(「鋼劍 —— 已到貨」/「鋼錠 —— 還要 40 小時」);訂貨畫面開頭用。"""
+    return [f"{gamedata.item_name(o['id'])} —— " + ("已到貨" if o["ready_at"] <= now else f"還要 {o['ready_at'] - now} 小時")
+            for o in _order_list(char, loc_id)]
 
 
 # --- 訓練師 -------------------------------------------------------------

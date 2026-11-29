@@ -5,9 +5,30 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 from tesrpg import formulas
+
+
+def _clean_shop_orders(raw) -> dict:
+    """R228 商會訂單的載入夾限(R03):只留 {店 id 字串: [{"id": 字串, "ready_at": 有限數字}, ...]};壞型別整個丟、壞項目逐個丟、
+    ready_at 轉整數、空清單的店不留。物品是否仍存在資料裡由取貨端判斷(這裡沒有 gamedata)。"""
+    if not isinstance(raw, dict):
+        return {}
+    out: dict = {}
+    for loc_id, orders in raw.items():
+        if not isinstance(loc_id, str) or not isinstance(orders, list):
+            continue
+        kept = []
+        for o in orders:
+            at = o.get("ready_at") if isinstance(o, dict) else None
+            if (isinstance(o, dict) and isinstance(o.get("id"), str) and not isinstance(at, bool)
+                    and isinstance(at, (int, float)) and math.isfinite(at)):
+                kept.append({"id": o["id"], "ready_at": int(at)})
+        if kept:
+            out[loc_id] = kept
+    return out
 
 
 @dataclass
@@ -211,7 +232,8 @@ class Character:
     # 舊存檔缺此二欄 → dataclass 預設空 dict;首次造訪該商店即依目錄初始化。
     shop_stock: dict = field(default_factory=dict)        # loc_id -> {item_id: 剩餘數量}
     shop_restock_at: dict = field(default_factory=dict)   # loc_id -> 下次補貨的絕對小時
-    shop_invest: dict = field(default_factory=dict)       # R225 ② 投資商店:loc_id -> 階數(1 擴充貨架 / 2 大城貨源;缺 = 0)
+    shop_invest: dict = field(default_factory=dict)       # R225 ② 投資商店:loc_id -> 階數(1 擴充貨架 / 2 商會門路〔R228 前叫大城貨源〕;缺 = 0)
+    shop_orders: dict = field(default_factory=dict)       # R228 商會訂貨:loc_id -> [{"id": 物品, "ready_at": 到貨的絕對小時}](未取貨;舊檔缺欄 = 空)
     shop_thefts: dict = field(default_factory=dict)       # R225 ④ 行竊衰減:loc_id -> 本補貨期內在該店的行竊次數(含失手;店家重新補貨時歸零)
 
     # 領主區(宮廷)Phase 2:領主委託功勳 + 武士冊封(Thaneship)。詳見 systems/court.py。
@@ -379,7 +401,7 @@ class Character:
             "discovered_landmarks": self.discovered_landmarks,
             "power_last_day": self.power_last_day, "tower_key_charge": self.tower_key_charge,
             "shop_stock": self.shop_stock, "shop_restock_at": self.shop_restock_at,
-            "shop_invest": self.shop_invest, "shop_thefts": self.shop_thefts,
+            "shop_invest": self.shop_invest, "shop_thefts": self.shop_thefts, "shop_orders": self.shop_orders,
             "city_standing": self.city_standing, "thaneships": self.thaneships,
             "allegiance": self.allegiance, "faction_standing": self.faction_standing,
             "dialogue_done": self.dialogue_done,
@@ -418,6 +440,7 @@ class Character:
             d["shop_invest"] = {}
         if not isinstance(d.get("shop_thefts", {}), dict):   # R225 ④:壞型別 → 無記錄;次數於讀取端(crime.theft_count)再夾
             d["shop_thefts"] = {}
+        d["shop_orders"] = _clean_shop_orders(d.get("shop_orders"))   # R228 防禦夾限(R03):壞型別 / 壞項目丟棄(讀取端 world._order_list 再防一次)
         _tl = d.get("trainings_this_level", 0)
         if isinstance(_tl, bool) or not isinstance(_tl, int) or _tl < 0:   # R227 防禦夾限(R03):壞值 → 0(讀取端 world.trainings_left 再夾)
             d["trainings_this_level"] = 0

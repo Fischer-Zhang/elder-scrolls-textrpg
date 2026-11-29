@@ -1,14 +1,17 @@
-"""R225 ② 投資商店(付錢永久升級一家店;兩階:擴充貨架 1,000 / 大城貨源 3,000;不給賣價加成)。
+"""R225 ② 投資商店(付錢永久升級一家店;兩階:擴充貨架 1,000 / 商會門路 3,000;不給賣價加成)。
+R228 改制:第 2 階原「大城貨源」(目錄直接多出大城貨)改為「商會門路」(可向商會訂貨;訂貨本體見 test_shop_order_r228.py)——
+本檔守「投資只改補貨量、永不改目錄」與價目 / 存檔 / 真流程;凍結的舊式目錄仍是對帳基準(階數 0 與現在逐項同)。
 
 守衛:
   1. 階數 0 逐位元組同舊:目錄(全部 229 個地點)與補貨結果(多種子 × 行商人脈倍率)== 凍結在本檔的舊式;擲骰次數不變。
-  2. 第 1 階:每樣貨至少 1 件再 ×2(沒有缺貨;擲骰序列與第 0 階同、目錄同);第 2 階:目錄多出高級錠材(城與鎮皆然),
-     法師城另有大型 / 黑色空魂石;非法師店不憑空賣空魂石、鎮不憑空多賣一般材料;大城本來就有 → 不變。
-  3. 價錢:1,000 → 3,000;吃 ① 的議價折抵;到頂 / 無商店 → None;不夠錢 → 不動任何狀態;升級清掉補貨時點。
+  2. 第 1 階:每樣貨至少 1 件再 ×2(沒有缺貨;擲骰序列與第 0 階同、目錄同);第 2 階:補貨量與第 1 階完全相同、
+     目錄與階 0 完全相同(R228:不再多賣高級錠材 / 大型黑色空魂石,不論城或鎮、法師城或否)。
+  3. 價錢:1,000 → 3,000;吃 ① 的議價折抵;到頂 / 無商店 → None;不夠錢 → 不動任何狀態;升級清掉補貨時點;
+     同省沒有東西可訂的店(邊境四鎮)不賣第 2 階。
   4. 不給賣價加成:投資前後 buy_price / sell_price / fence / 黑市價逐項相同。
   5. 各家各記:升 A 店不影響 B 店;壞存檔值讀取端夾回 0 ~ 2;存讀檔往返;舊存檔缺欄 → 0。
-  6. 真流程(action_shop):選單標籤價 == 確認句價 == 實扣;落成即重新補貨(不缺貨 / 有大城貨);標題標店面;到頂後選項消失。
-  7. 突變下會紅(補貨倍數 / 擴目錄階數 / 價目 / 第 1 階仍缺貨)。
+  6. 真流程(action_shop):選單標籤價 == 確認句價 == 實扣;落成即重新補貨(不缺貨);標題標店面;到頂後投資選項消失。
+  7. 突變下會紅(補貨倍數 / 價目 / 第 1 階仍缺貨 / 目錄被投資改動)。
 """
 import io
 import random
@@ -69,10 +72,16 @@ def _stocked(c, loc, seed=3):
 
 
 # --- 1 階數 0 逐位元組同舊 ---------------------------------------------------
-def test_tier_zero_catalog_equals_frozen_old_for_every_location():
+def test_catalog_equals_frozen_old_for_every_location_and_investment_never_changes_it():
     for lid in gd.world["locations"]:
-        assert world.merchant_catalog(gd, lid) == _old_catalog(lid) == world.merchant_catalog(gd, lid, 0), lid
-        assert world.merchant_catalog(gd, lid, 1) == _old_catalog(lid), lid   # 第 1 階只改補貨量、不改目錄
+        assert world.merchant_catalog(gd, lid) == _old_catalog(lid), lid
+    for lid in _ALL_SHOPS:                                               # R228:任何階數的實際架上貨(同一家店 × 階 0 / 1 / 2)都是原目錄
+        for tier in (0, 1, 2):
+            c = _char()
+            c.shop_invest[lid] = tier
+            _stocked(c, lid, seed=11)
+            assert list(c.shop_stock[lid]) == _old_catalog(lid), (lid, tier)
+            assert set(world.in_stock_items(c, gd, lid)) <= set(_old_catalog(lid)), (lid, tier)
 
 
 def test_tier_zero_restock_equals_frozen_old_and_leaves_rng_in_step():
@@ -82,7 +91,7 @@ def test_tier_zero_restock_equals_frozen_old_and_leaves_rng_in_step():
                 a, b = RNG(seed=seed), RNG(seed=seed)
                 mats = world._crafting_material_ids(gd)
                 got = {iid: world.shop_qty(world._restock_qty(gd.item(iid)["value"], a, material=iid in mats), 0, rmult)
-                       for iid in world.merchant_catalog(gd, lid, 0)}
+                       for iid in world.merchant_catalog(gd, lid)}
                 assert got == _old_stock(lid, b, rmult), (lid, seed, rmult)
                 assert a.randint(0, 10 ** 9) == b.randint(0, 10 ** 9)
 
@@ -118,30 +127,22 @@ def test_tier_one_doubles_and_never_runs_out():
     assert zero_seen                                                              # 對照組(第 0 階)確實會缺貨 → 本測試不是空轉
 
 
-def test_tier_two_adds_high_materials_and_major_gems_where_they_belong():
+def test_tier_two_no_longer_adds_any_goods_and_restocks_exactly_like_tier_one():
+    """R228:第 2 階不再是「大城貨源」—— 法師城 / 一般城 / 鎮的高級錠材與大型 / 黑色空魂石一律不會因投資而上架;補貨量與第 1 階逐件相同。"""
     high, gems = set(world._HIGH_MATERIALS), set(world._EMPTY_GEM_STOCK_MAJOR)
-    assert not high & set(world.merchant_catalog(gd, _MAGE_CITY)) and not gems & set(world.merchant_catalog(gd, _MAGE_CITY))
-    cat = set(world.merchant_catalog(gd, _MAGE_CITY, 2))
-    assert high <= cat and gems <= cat                                  # 法師城:高級錠材 + 大型 / 黑色空魂石
-    plain = set(world.merchant_catalog(gd, _PLAIN_CITY, 2))
-    assert high <= plain and not gems & plain                           # 非法師城:不憑空賣空魂石
-    town0, town2 = set(world.merchant_catalog(gd, _TOWN)), set(world.merchant_catalog(gd, _TOWN, 2))
-    assert high <= town2 and not set(world._COMMON_MATERIALS) - town0 & town2   # 鎮:只多高級錠材,不憑空多賣一般材料
-    assert town2 - town0 == high
-    assert world.merchant_catalog(gd, _MAJOR, 2) == world.merchant_catalog(gd, _MAJOR, 0)   # 大城本來就有 → 不變
-    for lid in _ALL_SHOPS:                                              # 目錄只增不減、不重複
-        c0, c2 = world.merchant_catalog(gd, lid), world.merchant_catalog(gd, lid, 2)
-        assert set(c0) <= set(c2), lid                                              # 只增不減(原資料自帶的重複不管)
-        assert len(c2) - len(c0) == len(set(c2) - set(c0)), lid                    # 新增的品項不重複
-
-
-def test_tier_two_stock_really_contains_the_new_goods():
-    c = _char()
-    c.shop_invest[_MAGE_CITY] = 2
-    _stocked(c, _MAGE_CITY, 4)
-    for iid in list(world._HIGH_MATERIALS) + list(world._EMPTY_GEM_STOCK_MAJOR):
-        assert c.shop_stock[_MAGE_CITY][iid] >= 2, iid
-    assert set(world.in_stock_items(c, gd, _MAGE_CITY)) == set(world.merchant_catalog(gd, _MAGE_CITY, 2))
+    for lid, major in ((_MAGE_CITY, False), (_PLAIN_CITY, False), (_TOWN, False), (_MAJOR, True)):
+        for seed in (4, 9, 21):
+            one, two = _char(), _char()
+            one.shop_invest[lid], two.shop_invest[lid] = 1, 2
+            _stocked(one, lid, seed)
+            _stocked(two, lid, seed)
+            assert two.shop_stock[lid] == one.shop_stock[lid], (lid, seed)                   # 逐件逐量相同
+            if not major:
+                assert not (high | gems) & set(two.shop_stock[lid]) - set(gd.location(lid).get("merchant_stock", [])), lid
+    town = set(world.merchant_catalog(gd, _TOWN))
+    assert not (set(world._COMMON_MATERIALS) | gems) & town - set(gd.location(_TOWN).get("merchant_stock", []))   # 鎮仍不憑空賣材料 / 魂石
+    assert not gems & set(world.merchant_catalog(gd, _MAGE_CITY)) and not gems & set(world.merchant_catalog(gd, _PLAIN_CITY))
+    assert gems <= set(world.merchant_catalog(gd, _MAJOR))                                  # 省城本來就有的,維持
 
 
 # --- 3 價錢與狀態 ------------------------------------------------------------
@@ -150,7 +151,8 @@ def test_prices_follow_the_service_rebate_and_cap_out():
     nxt = world.shop_invest_next(plain, gd, _MAGE_CITY)
     assert (nxt["tier"], nxt["price"], nxt["name"]) == (1, 1000, "擴充貨架")
     plain.shop_invest[_MAGE_CITY] = 1
-    assert world.shop_invest_next(plain, gd, _MAGE_CITY)["price"] == 3000
+    nxt2 = world.shop_invest_next(plain, gd, _MAGE_CITY)
+    assert (nxt2["tier"], nxt2["price"], nxt2["name"]) == (2, 3000, "商會門路")        # R228 改名(原「大城貨源」)
     plain.shop_invest[_MAGE_CITY] = 2
     assert world.shop_invest_next(plain, gd, _MAGE_CITY) is None
     half = E.make_char(100, 40, nodes=True)                             # 溢出 0.20 → 服務價 −10%
@@ -164,6 +166,38 @@ def test_prices_follow_the_service_rebate_and_cap_out():
 
 def _first_without_shop():
     return next(l for l in gd.world["locations"] if not world.merchant_catalog(gd, l))
+
+
+def _barren_shops():
+    """獨立推導(不呼叫 world.orderable_items):同省其他店明列的特產,全都已經在本店目錄裡 → 沒東西可訂的店。
+    省城訂全國,不會是空的。"""
+    out = []
+    for lid in _ALL_SHOPS:
+        if lid in world.MAJOR_CITIES:
+            continue
+        prov = gd.location(lid)["province"]
+        theirs = {i for o, d in gd.world["locations"].items()
+                  if o != lid and d.get("province") == prov for i in d.get("merchant_stock", [])}
+        if not theirs - set(world.merchant_catalog(gd, lid)):
+            out.append(lid)
+    return out
+
+
+def test_tier_two_is_withheld_from_shops_with_nothing_to_order():
+    """邊境四鎮賣的貨完全相同 → 同省沒有任何本店缺的貨,花 3,000 金只會買到空的 → 第 1 階之後不再提供。其餘店照常提供。"""
+    barren = _barren_shops()
+    assert len(barren) >= 1 and all(gd.location(b)["province"] == "邊境" for b in barren), barren   # 非空轉:資料裡確有這種店
+    for lid in _ALL_SHOPS:
+        c = _char()
+        c.shop_invest[lid] = 1
+        nxt = world.shop_invest_next(c, gd, lid)
+        if lid in barren:
+            assert nxt is None, lid                                                        # 買到第 1 階就到頂
+            first = world.shop_invest_next(_char(), gd, lid)
+            assert first is not None and first["tier"] == 1, lid                           # 第 1 階照賣
+        else:
+            assert nxt is not None and nxt["name"] == "商會門路", lid
+    assert all(world.orderable_items(gd, b) == [] for b in barren)
 
 
 def test_invest_charges_sets_tier_and_clears_restock_clock():
@@ -199,7 +233,7 @@ def test_each_shop_keeps_its_own_tier():
     c = _char()
     world.invest_shop(c, gd, _MAGE_CITY)
     assert world.shop_tier(c, _MAGE_CITY) == 1 and world.shop_tier(c, _TOWN) == 0 and world.shop_tier(c, _PLAIN_CITY) == 0
-    assert world.merchant_catalog(gd, _TOWN, world.shop_tier(c, _TOWN)) == _old_catalog(_TOWN)
+    assert world.merchant_catalog(gd, _TOWN) == _old_catalog(_TOWN)
 
 
 def test_bad_saved_values_are_clamped_on_read():
@@ -232,6 +266,9 @@ def test_tier_descriptions_match_the_real_restock_numbers():
     assert floor == 2 == max(1, 0) * world.SHOP_INVEST_RESTOCK_MULT
     assert "至少補兩件" in world.SHOP_INVEST_TIERS[0]["desc"] and "加倍" in world.SHOP_INVEST_TIERS[0]["desc"]
     assert "一件" not in world.SHOP_INVEST_TIERS[0]["desc"]
+    d2 = world.SHOP_INVEST_TIERS[1]["desc"]                                             # R228:第 2 階說明由常數組出,不得與實際規則脫鉤
+    assert f"+{round(world.ORDER_MARKUP * 100)}%" in d2 and "訂貨" in d2 and "大城" not in d2
+    assert world.SHOP_ORDER_TIER == 2 and len(world.SHOP_INVEST_TIERS) == 2
 
 
 # --- 6 真流程 -----------------------------------------------------------------
@@ -273,12 +310,13 @@ def test_real_flow_label_confirm_and_charge_agree_and_restock_is_immediate():
         script = _shop(st, ["invest", "invest"])
         assert f"({price1} 金)" in _invest_label(script, 0), _invest_label(script, 0)
         assert f"({price2} 金)" in _invest_label(script, 1), _invest_label(script, 1)     # 升完立刻換成下一階
-        assert f"以 {price1} 金投資「擴充貨架」" in script.confirms[0] and f"以 {price2} 金投資「大城貨源」" in script.confirms[1]
+        assert f"以 {price1} 金投資「擴充貨架」" in script.confirms[0] and f"以 {price2} 金投資「商會門路」" in script.confirms[1]
         assert 500000 - c.gold == price1 + price2 and world.shop_tier(c, _MAGE_CITY) == 2
         assert all(v >= 2 for v in c.shop_stock[_MAGE_CITY].values())                    # 落成即補:不缺貨
-        assert c.shop_stock[_MAGE_CITY]["ebony_ingot"] >= 2                              # 大城貨已上架
-        assert "店面:大城貨源" in script.menus[-1][0]                                   # 標題標店面
-        assert "invest" not in [o[0] for o in script.menus[-1][1]]                       # 到頂後選項消失
+        assert "ebony_ingot" not in c.shop_stock[_MAGE_CITY]                             # R228:不再上架大城貨
+        assert "店面:商會門路" in script.menus[-1][0]                                   # 標題標店面
+        assert "invest" not in [o[0] for o in script.menus[-1][1]]                       # 到頂後投資選項消失
+        assert "order" in [o[0] for o in script.menus[-1][1]]                            # 取而代之的是訂貨選項
 
 
 def test_real_flow_declined_or_poor_changes_nothing():
@@ -317,9 +355,23 @@ def test_guards_fail_under_mutation():
     every = (test_tier_one_doubles_and_never_runs_out, test_shop_qty_table)
     assert not _mutation_survives("SHOP_INVEST_RESTOCK_MULT", 1, every)
     assert not _mutation_survives("SHOP_INVEST_RESTOCK_MULT", 3, every)
-    assert not _mutation_survives("SHOP_SUPPLY_TIER", 3, (test_tier_two_adds_high_materials_and_major_gems_where_they_belong,))
-    assert not _mutation_survives("SHOP_SUPPLY_TIER", 1, (test_tier_two_adds_high_materials_and_major_gems_where_they_belong,
-                                                          test_tier_zero_catalog_equals_frozen_old_for_every_location))
+    real_cat = world.merchant_catalog                                   # R228:投資不得改目錄(模擬舊的「第 2 階比照大城」)
+
+    def _invested_catalog(gamedata, loc_id):
+        base = real_cat(gamedata, loc_id)
+        return base + [i for i in world._HIGH_MATERIALS if i not in base]
+    world.merchant_catalog = _invested_catalog
+    try:
+        try:
+            test_catalog_equals_frozen_old_for_every_location_and_investment_never_changes_it()
+            survived = True
+        except AssertionError:
+            survived = False
+    finally:
+        world.merchant_catalog = real_cat
+    assert not survived
+    assert not _mutation_survives("SHOP_ORDER_TIER", 1, (test_tier_two_is_withheld_from_shops_with_nothing_to_order,
+                                                         test_tier_descriptions_match_the_real_restock_numbers))
     tiers = world.SHOP_INVEST_TIERS
     assert not _mutation_survives("SHOP_INVEST_TIERS", ({**tiers[0], "price": 1500}, tiers[1]), (test_prices_follow_the_service_rebate_and_cap_out,))
     assert not _mutation_survives("SHOP_INVEST_TIERS", (tiers[0], {**tiers[1], "price": 2000}), (test_invest_charges_sets_tier_and_clears_restock_clock,))

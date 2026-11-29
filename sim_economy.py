@@ -35,11 +35,14 @@ train_cost / spell_price / merchant_catalog / _restock_qty),地城收入用真�
      (world.fence_sell_price 夾在 world.min_buy_price − 1);亮了 = 全域「賣出價 < 買入價」規則破了。
   4. 配方轉賣:原料全都買得到的配方,買料製作再賣,受庫存限制後每城每次補貨的期望利潤 ≥ RESALE_FLAG(50 金)。
   5. 練習上限 ≥ 訓練師上限:免費練習就能到訓練師賣的等級 → 訓練師沒有獨有的區段(R224)。
-  6. 配方轉賣(商店投資後):全部商店投資到第 1 / 2 階(補貨加倍、不缺貨、另賣大城貨)時,守衛 4 的同一個門檻(R225 ②)。
+  6. 配方轉賣(商店投資後):全部商店投資到第 1 / 2 階(補貨加倍、不缺貨)時,守衛 4 的同一個門檻(R225 ②);
+     R228 起第 2 階不再擴大目錄(改為訂貨):每家店各階實際上架的品項(走真實 ensure_stock)必須逐家相同(投資不得改目錄)。
   7. 行情倒掛(R225 ③):所有脈動行情同時生效時,賣給商店的價錢仍須低於最低買價(R223 全域規則)。
   8. 盜賊加成抬高買價 / 贓物價越界 / 行竊衰減太鬆(R225 ④):第 7 段。
   9. 賞金封店線(R226):SHOP_REFUSE_BOUNTY 不得 ≤ 說退上限 / 武士放行線(否則小額賞金一碰就封店,說退與武士特權失去意義);
      同時印出「單筆失手罰金 ≥ 封店線的貨」佔架上價值的比例(階 0 / 階 2,那些貨一次失手就被轟出)。
+ 10. 訂貨(R228 商會門路):訂貨價必須高於同情境的買價、賣價與銷贓價(訂貨不得成為比現買更便宜的管道 / 不得倒掛);
+     全靠訂貨取料(每店每次補貨最多 ORDER_MAX_OPEN 件)買料製作再賣,每店每次補貨期望利潤不得 ≥ RESALE_FLAG;第 8 段。
 """
 import statistics as S
 import sys
@@ -48,6 +51,7 @@ from tesrpg import formulas
 from tesrpg.creation import build_character
 from tesrpg.gamedata import get_gamedata
 from tesrpg.rng import RNG
+from tesrpg.state import GameState
 from tesrpg.systems import dungeoncrawl, housing, loot, mastery, progression, spellfx, world
 
 gd = get_gamedata()
@@ -232,9 +236,21 @@ def quest_gold():
     return once, (S.median(repeat) if repeat else 0)
 
 
+def stocked_catalog(lid: str, tier: int) -> list:
+    """該店投資到第 tier 階後,真實 world.ensure_stock 實際上架的品項(R228 審查:原守衛只比 shelf_values,
+    而 shelf_values 不帶階數呼叫 merchant_catalog → 目錄被投資改動時旗標照樣相等 = 空轉;改走真實上架)。"""
+    c = make_char()
+    c.location_id = lid
+    if tier:
+        c.shop_invest[lid] = tier
+    st = GameState(player=c, rng=RNG(7), game_mode="adventure")
+    world.ensure_stock(c, gd, lid, st.time, st.rng)
+    return list(c.shop_stock[lid])
+
+
 def shelf_values(tier: int = 0):
     """各店一次補貨的期望架上貨底價(tier = 全部商店都投資到第幾階,R225)。"""
-    return [sum(expected_restock(i, tier) * gd.item(i)["value"] for i in world.merchant_catalog(gd, lid, tier))
+    return [sum(expected_restock(i, tier) * gd.item(i)["value"] for i in world.merchant_catalog(gd, lid))
             for lid in SHOP_LOCS]
 
 
@@ -305,7 +321,7 @@ def recipe_resale(tier: int = 0):
     回傳 [(profile_label, recipe_id, 原料買價, 賣給商店的收入, 賣給銷贓的收入, 每城每次補貨的期望利潤)](只列有利可圖者)。
     期望利潤 = 一次補貨買得到的原料做得出幾件(最缺的那種原料決定)× 每件利潤 —— 商店限量供貨,這才是實際賺得到的錢。
     另外每做一件還要花一小時與體力(crafting.craft 付該技能的 practice 成本),這裡沒有折算。"""
-    buyable = {i for lid in SHOP_LOCS for i in world.merchant_catalog(gd, lid, tier)}
+    buyable = {i for lid in SHOP_LOCS for i in world.merchant_catalog(gd, lid)}
     out = []
     for label, kw in PROFILES:
         c = make_char(**kw)
@@ -319,6 +335,39 @@ def recipe_resale(tier: int = 0):
                 crafts = min(expected_restock(i, tier) / q for i, q in r["inputs"].items())
                 out.append((label, rid, cost, shop, fence, crafts * (max(shop, fence) - cost)))
     return out
+
+
+# --- 8 訂貨(R228 商會門路)--------------------------------------------------------
+def order_scan():
+    """R228 商會訂貨量測(價格全走真實的 world.order_price / buy_price / sell_price / fence_sell_price;可訂範圍走 world.orderable_items)。
+    回傳 dict:
+      reach     {店: 可訂品項數}
+      barren    無貨可訂(world.shop_invest_next 不賣商會門路)的店
+      inverted  [(情境, 物品)] 訂貨價 ≤ 同情境的買價 / 賣價 / 銷贓價(訂貨變成比現買便宜或倒掛 = 反套利鐵則破了)
+      resale    [(情境, 配方, 每店每次補貨期望利潤)] 全靠訂貨取料買料製作再賣仍有賺的組合:
+                每店每次補貨期最多訂 ORDER_MAX_OPEN 件 → 最多做 ORDER_MAX_OPEN // 原料總件數 件成品(這是上界:本店架上的料另買價更低但限量,已在守衛 4 / 6 量過)。"""
+    reach = {lid: len(world.orderable_items(gd, lid)) for lid in SHOP_LOCS}
+    barren = [lid for lid, n in reach.items() if n == 0]
+    orderable = {i for lid in SHOP_LOCS for i in world.orderable_items(gd, lid)}
+    inverted, resale = [], []
+    for label, kw in PROFILES:
+        c = make_char(**kw)
+        for iid in sorted(orderable):
+            if gd.item(iid)["value"] <= 0:
+                continue
+            op = world.order_price(c, gd, iid)
+            if op <= max(world.buy_price(c, gd, iid), world.sell_price(c, gd, iid), world.fence_sell_price(c, gd, iid)):
+                inverted.append((label, iid))
+        for rid, r in gd.recipes.items():
+            if not all(i in orderable for i in r["inputs"]):
+                continue
+            cost = sum(world.order_price(c, gd, i) * q for i, q in r["inputs"].items())
+            o, n = r["output"], r.get("output_qty", 1)
+            gain = max(world.sell_price(c, gd, o) * n, world.fence_sell_price(c, gd, o) * n) - cost
+            crafts = world.ORDER_MAX_OPEN // max(1, sum(r["inputs"].values()))
+            if gain > 0 and crafts > 0:
+                resale.append((label, rid, crafts * gain))
+    return {"reach": reach, "barren": barren, "inverted": inverted, "resale": resale}
 
 
 # --- 6 行情(R225 ③)------------------------------------------------------------
@@ -457,6 +506,12 @@ def main() -> None:
         sv = shelf_values(t)
         print(f"  全部商店投資到第 {t} 階「{tdef['name']}」:中位數 {S.median(sv):.0f}"
               f"(×{S.median(sv) / S.median(shelves):.1f})、合計 {sum(sv):.0f}")
+    drift = [lid for lid in SHOP_LOCS
+             if len({tuple(stocked_catalog(lid, t)) for t in range(len(world.SHOP_INVEST_TIERS) + 1)}) != 1]
+    print(f"投資不改目錄(R228):{len(SHOP_LOCS)} 家店 × 階 0~{len(world.SHOP_INVEST_TIERS)} 的實際上架品項" + ("逐家相同" if not drift else f"有 {len(drift)} 家不同,見警示"))
+    if drift:
+        flags.append(f"⚠投資改了目錄:{len(drift)} 家店各階實際上架的品項不同(如 {gd.world['locations'][drift[0]]['name']});"
+                     "R228 起投資只改補貨量與訂貨權限,不得擴大目錄")
 
     print("\n== 4 去處 ==")
     base, cap = formulas.SKILL_BASE, formulas.TRAINER_CAP
@@ -558,7 +613,7 @@ def main() -> None:
     for tier in (0, 2):
         tot = hot = 0.0
         for lid in SHOP_LOCS:
-            for iid in world.merchant_catalog(gd, lid, tier):
+            for iid in world.merchant_catalog(gd, lid):
                 w = expected_restock(iid, tier) * gd.item(iid)["value"]
                 tot += w
                 hot += w * (crime.steal_fine(c0, gd, iid) >= T)
@@ -573,6 +628,24 @@ def main() -> None:
           + (f" → 滿加成構築可嘗試說退 {T}~{max_cap} 的賞金(機率有下限、失敗強制處置;R226 審查知情接受)" if T <= max_cap else ""))
     if T <= max(dialogue.TALK_DOWN_MAX, court.THANE_BOUNTY_FORGIVE):
         flags.append(f"⚠賞金封店線 {T} ≤ 說退上限 {dialogue.TALK_DOWN_MAX} / 武士放行線 {court.THANE_BOUNTY_FORGIVE}:小額賞金還沒機會化解就封店")
+
+    print("\n== 8 訂貨(R228 商會門路:第二階改為向商會訂貨;不再擴大目錄)==")
+    osc = order_scan()
+    major = [n for lid, n in osc["reach"].items() if lid in world.MAJOR_CITIES]
+    plain = [n for lid, n in osc["reach"].items() if lid not in world.MAJOR_CITIES and n]
+    print(f"可訂品項數(不含本店目錄已有的):省城 {min(major)}~{max(major)} 種(全國);一般店 {min(plain)}~{max(plain)} 種"
+          f"(同省,中位數 {S.median(plain):.0f});無貨可訂 → 不賣商會門路的店 {len(osc['barren'])} 家:"
+          + ("、".join(gd.world["locations"][lid]["name"] for lid in osc["barren"]) or "無"))
+    print(f"價錢 = 下單當下買價 ×{1 + world.ORDER_MARKUP:g}(向上取整);每家店最多 {world.ORDER_MAX_OPEN} 張未取貨;"
+          f"下次補貨(每 {world.RESTOCK_HOURS // 24} 天一輪)時到貨;{' + '.join(str(d['price']) for d in world.SHOP_INVEST_TIERS)} 金的投資門檻在第 4 段")
+    for label, iid in osc["inverted"][:3]:
+        flags.append(f"⚠訂貨價倒掛 {label}:{gd.item_name(iid)} 的訂貨價 ≤ 同情境的買價 / 賣價 / 銷贓價(訂貨不得比現買便宜)")
+    print("訂貨價高於同情境的買價、賣價與銷贓價:" + ("全部成立" if not osc["inverted"] else f"有 {len(osc['inverted'])} 組倒掛,見警示"))
+    best = max(osc["resale"], key=lambda x: x[2], default=None)
+    print(f"全靠訂貨取料的配方轉賣(每店每次補貨最多訂 {world.ORDER_MAX_OPEN} 件):有賺的組合 {len(osc['resale'])} 組"
+          + (f",每店每次補貨最多賺 {best[2]:.0f}({best[0]} 的 {best[1]})" if best else ""))
+    if best and best[2] >= RESALE_FLAG:
+        flags.append(f"⚠訂貨配方轉賣:每店每次補貨期望利潤 {best[2]:.0f} ≥ {RESALE_FLAG} 金({best[0]} 的 {best[1]})")
 
     if flags:                                    # 只有真的有警示才印「⚠ 守衛警示」(check.sh 以此行 grep)
         print("\n⚠ 守衛警示:\n  " + "\n  ".join(flags))

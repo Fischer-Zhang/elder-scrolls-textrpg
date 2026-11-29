@@ -130,7 +130,7 @@ def long_run(job):
     c = thief_char(arch, loc, tier)
     prov = crime.province_of(c, gd)
     rng = RNG(seed)
-    cat = world.merchant_catalog(gd, loc, tier)
+    cat = world.merchant_catalog(gd, loc)
     vals = {i: gd.item(i)["value"] for i in cat}
     p0 = {i: crime.steal_chance(c, gd, i) for i in cat}
     clock, clicks, pocket, stash, lost, dead, arrests, locks = 0, 0, 0, 0, 0, False, 0, 0
@@ -296,7 +296,7 @@ def fence_ratio(arch="top"):
     c = thief_char(arch, "whiterun", 0)
     num = den = 0.0
     for lid in E.SHOP_LOCS:
-        for i in world.merchant_catalog(gd, lid, 2):
+        for i in world.merchant_catalog(gd, lid):
             q = E.expected_restock(i, 2)
             num += q * world.fence_stolen_price(c, gd, i)
             den += q * gd.item(i)["value"]

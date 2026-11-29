@@ -3162,6 +3162,7 @@ DESTROY_CONFIRM_VALUE = 150
 
 
 _STEAL_KEY = "steal:"    # 行竊選單 key 命名空間(見 action_shop 行竊分支)
+_ORDER_KEY = "order:"    # 商會訂貨選單 key 命名空間(R228;理由同 _STEAL_KEY:裸物品 id 會被殘留的買貨 / 賣貨面板列接管)
 
 
 def _steal_option_label(char, gamedata: GameData, iid: str, qty: int) -> str:
@@ -3211,6 +3212,64 @@ def action_surrender(state: GameState, gamedata: GameData) -> str | None:
     return "dead" if guard_confrontation(state, gamedata, context="surrender") == "dead" else None
 
 
+def _shop_order(state: GameState, gamedata: GameData) -> None:
+    """R228 向商會訂貨:選貨 → 確認(價錢 / 到貨時間 / 不退款)→ 付清下單;可連續下單,直到本店訂單滿了或按返回。
+    價錢、可訂清單、能不能下單全走 world.order_price / orderable_items / order_block(預覽 = 實扣)。"""
+    char = state.player
+    loc_id = char.location_id
+    shown = False
+    while True:
+        now = state.time.absolute_hours()
+        ost = world.order_status(char, loc_id, now)
+        items = world.orderable_items(gamedata, loc_id)
+        if not items:
+            ui.message("商會目錄上沒有這家店能代訂的貨。", style="grey70")
+            return
+        if ost["open"] >= world.ORDER_MAX_OPEN:
+            ui.message(f"這家店的訂單已滿({world.ORDER_MAX_OPEN} 張未取貨);先取貨再訂。", style="yellow")
+            return
+        if ost["open"] and not shown:           # 進訂貨畫面先交代已下的單(只講一次)
+            ui.message("已下的訂單:" + "、".join(world.order_lines(char, gamedata, loc_id, now)), style="grey70")
+        shown = True
+        wait = world.order_eta(char, loc_id, now) - now
+        opts = [(f"{_ORDER_KEY}{iid}",
+                 f"{ui.item_label(gamedata, char, iid, tags=False)} — {world.order_price(char, gamedata, iid)} 金") for iid in items]
+        choice = ui.menu(f"向商會訂哪樣貨?(你有 {char.gold} 金 · 現買價 +{world.ORDER_MARKUP:.0%} · 約 {wait} 小時後到貨"
+                         f" · 本店未取貨 {ost['open']}/{world.ORDER_MAX_OPEN} 張)", opts, allow_back=True)
+        if choice is None:
+            return
+        iid = choice.removeprefix(_ORDER_KEY)
+        name, price = gamedata.item_name(iid), world.order_price(char, gamedata, iid)
+        block = world.order_block(char, gamedata, loc_id, iid)
+        if block == "gold":
+            ui.message(f"向商會訂{name}要 {price} 金,你的金幣不足。", style="red")
+            continue
+        if block:                                # tier / unlisted / full:選單剛畫完不該發生(防禦:狀態在兩步之間被改)
+            ui.message("這張單現在下不了(商會門路 / 品項 / 訂單額度有變)。", style="red")
+            continue
+        if not ui.confirm(f"以 {price} 金向商會訂{name}嗎?(約 {wait} 小時後、這家店下次補貨時到貨,回來免費取貨;"
+                          "訂單付清後不可取消、不退款)"):
+            continue
+        paid = world.place_order(char, gamedata, loc_id, iid, now)
+        ui.message(f"你向商會訂了{name}(付 {paid} 金)—— 約 {wait} 小時後到貨,記得回這家店取貨。", style="green")
+
+
+def _shop_collect(state: GameState, gamedata: GameData) -> None:
+    """R228 取貨(免費):已到貨的訂單放進背包;背不下的留在單子上。"""
+    char = state.player
+    taken = world.collect_orders(char, gamedata, char.location_id, state.time.absolute_hours())
+    if taken:
+        tally: dict = {}
+        for iid in taken:
+            tally[iid] = tally.get(iid, 0) + 1
+        ui.message("取回了訂的貨:" + "、".join(f"{gamedata.item_name(i)} ×{n}" for i, n in tally.items()) + "。", style="bold green")
+    left = world.order_status(char, char.location_id, state.time.absolute_hours())["arrived"]
+    if left:
+        ui.message(f"還有 {left} 件已到貨,但背負不下 —— 騰出空間再來取。", style="red")
+    elif not taken:
+        ui.message("目前沒有已到貨的訂單。", style="grey70")
+
+
 def action_shop(state: GameState, gamedata: GameData) -> str | None:
     char = state.player
     loc_id = char.location_id
@@ -3223,17 +3282,31 @@ def action_shop(state: GameState, gamedata: GameData) -> str | None:
     if _ml:
         ui.message(_ml, style="yellow")
     while True:
-        # R225 ②:投資商店 —— 付錢永久升級這家店(補貨加倍不缺貨 / 另賣大城貨);價錢吃 ① 的議價折抵
+        # R225 ②:投資商店 —— 付錢永久升級這家店(補貨加倍不缺貨 / R228 起第二階=商會門路:可向商會訂貨);價錢吃 ① 的議價折抵
         nxt = world.shop_invest_next(char, gamedata, loc_id)
         tier = world.shop_tier(char, loc_id)
         modes = [("buy", "購買"), ("sell", "出售"), ("steal", "行竊(觸法)")]
         if nxt:
             modes.append(("invest", f"投資這家店:{nxt['name']}({nxt['price']} 金)—— {nxt['desc']}"))
+        # R228 商會門路:訂貨 + 取貨(到貨了才出現取貨選項;未到貨的張數與最近一張的等候時數寫在標題)
+        ost = world.order_status(char, loc_id, state.time.absolute_hours())
+        if world.can_order(char, loc_id) and world.orderable_items(gamedata, loc_id):
+            modes.append(("order", f"向商會訂貨(本店未取貨 {ost['open']}/{world.ORDER_MAX_OPEN} 張)"
+                                   f"—— 現買價 +{world.ORDER_MARKUP:.0%},下次補貨時到貨"))
+        if ost["arrived"]:
+            modes.append(("collect", f"取貨({ost['arrived']} 件已到)"))
         mode = ui.menu(f"商店(你有 {char.gold} 金幣 · {ui.barter_line(char, gamedata)})"   # R222:議價看得見
-                       + (f" · 店面:{world.SHOP_INVEST_TIERS[tier - 1]['name']}" if tier else ""),
+                       + (f" · 店面:{world.SHOP_INVEST_TIERS[tier - 1]['name']}" if tier else "")
+                       + (f" · 訂單 {ost['pending']} 張未到貨(最近一張約 {ost['next_in']} 小時後)" if ost["pending"] else ""),
                        modes, allow_back=True)
         if mode is None:
             return
+        if mode == "order":
+            _shop_order(state, gamedata)
+            continue
+        if mode == "collect":
+            _shop_collect(state, gamedata)
+            continue
         if mode == "invest":
             if nxt is None:
                 continue

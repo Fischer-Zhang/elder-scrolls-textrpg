@@ -2693,17 +2693,20 @@ def location_panel(char: Character, gamedata: GameData, brief: bool = False) -> 
               f"（{LOC_TYPE_NAME.get(loc['type'], loc['type'])}）{dtag}"))
 
 
-def item_label(gamedata: GameData, char: Character, item_id: str, qty: int = 1) -> str:
+def item_label(gamedata: GameData, char: Character, item_id: str, qty: int = 1, tags: bool = True) -> str:
+    """物品一行標籤。tags=False 不標手持 / 穿戴 / 贓物(R228:商會訂貨清單是「還沒擁有的貨」,
+    標上身上同款的贓物記號會讓人誤以為訂來的也是贓物);預設 True = 逐字同舊。"""
     d = gamedata.item(item_id)
     tag = ""
-    if char.weapon == item_id:
-        tag = " [yellow](手持)[/]"
-    elif item_id in char.equipped.values():
-        tag = " [green](穿戴)[/]"
-    from tesrpg.systems import inventory as _inv
-    hot = _inv.stolen_on_person(char, item_id)        # R223:身上算作贓物的件數(一般商店不收、被捕會沒收)
-    if hot:
-        tag += " [red](贓物)[/]" if hot >= qty else f" [red](其中贓物 ×{hot})[/]"
+    if tags:
+        if char.weapon == item_id:
+            tag = " [yellow](手持)[/]"
+        elif item_id in char.equipped.values():
+            tag = " [green](穿戴)[/]"
+        from tesrpg.systems import inventory as _inv
+        hot = _inv.stolen_on_person(char, item_id)        # R223:身上算作贓物的件數(一般商店不收、被捕會沒收)
+        if hot:
+            tag += " [red](贓物)[/]" if hot >= qty else f" [red](其中贓物 ×{hot})[/]"
     extra = ""
     if d["kind"] == "weapon":
         arch = _ARCHETYPE_CN.get(d.get("archetype"), "")

@@ -121,18 +121,38 @@ def test_restock_and_investment_numbers_equal_the_real_constants():
     one, two = world.SHOP_INVEST_TIERS
     assert f"『{one['name']}』{one['price']:,} 金" in t and f"『{two['name']}』{two['price']:,} 金" in t
     assert world.SHOP_INVEST_RESTOCK_MULT == 2 and "補貨量加倍" in t and "至少補兩件" in t
-    assert world.SHOP_SUPPLY_TIER == 2                                                # 第二階才擴大目錄
+    assert world.SHOP_ORDER_TIER == 2 and two["name"] == "商會門路"                    # R228:第二階 = 訂貨門路(不再擴大目錄)
+    assert "大城貨源" not in t and "另賣大城" not in t and "不會多出新貨" not in t       # R228 之前的舊說法不得殘留
     # 「每樣貨至少補兩件」:第一階 tier 1 最少 2 件
     assert min(world.shop_qty(q, 1, 1.0) for q in range(0, 8)) >= 2
 
 
-def test_investing_tier_two_adds_nothing_in_the_province_capitals_and_names_match():
-    """文字說「各省的省城本來就是大城,在那裡投資第二階不會多出新貨」—— 資料層守住這句話;空魂石用遊戲內名稱。"""
-    for city in world.MAJOR_CITIES:
-        assert world.merchant_catalog(gd, city, 2) == world.merchant_catalog(gd, city, 0), city
+def test_commerce_order_text_equals_the_constants_and_the_data():
+    """R228 商會訂貨的每個數字 / 條件都從常數與資料算出來比對:加價、張數上限、到貨時間、訂貨範圍、邊境例外。"""
     t = _topic_text()
-    assert f"{gd.item_name('empty_grand_soul_gem')}與{gd.item_name('empty_black_soul_gem').split('(')[0]}" in t
-    assert "省城本來就是大城" in t
+    assert f"買價的 +{_pct(world.ORDER_MARKUP)}" in t and "向上取整" in t              # 加價 25%,訂貨價 = ceil
+    assert f"最多同時 {world.ORDER_MAX_OPEN} 張未取貨訂單" in t and "到了還沒取的也算" in t
+    assert f"約 {world.RESTOCK_HOURS // 24} 天內" in t and "下次補貨時到" in t         # 到貨 = 該店下次補貨
+    for phrase in ("不可取消、不退款", "訂的貨不上架,別人偷不到", "回來選『取貨』免費領取", "背不下的留在單子上",
+                   "同省其他商店賣的貨", "省城可以訂全國各店賣的貨", "本店本來就賣的不列",
+                   ):
+        assert phrase in t, phrase
+    # 「不代訂」的清單逐項點名(R228 審查 nit:原寫「礦錠」過度概括,金錠其實可訂)—— 名稱取自資料,集合與 world._SUPPLY_RULE_GOODS 逐一對帳
+    named = ("iron_ingot", "steel_ingot", "moonstone_ingot", "dwarven_ingot", "malachite_ingot", "ebony_ingot", "bolt_of_cloth", "wolf_pelt")
+    gems = tuple(world._EMPTY_GEM_STOCK) + tuple(world._EMPTY_GEM_STOCK_MAJOR)
+    assert set(named) | set(gems) == set(world._SUPPLY_RULE_GOODS) and len(gems) == 6          # 新增一種規則供應的貨 → 這裡與文字都要改
+    assert f"{'、'.join(gd.item_name(i) for i in named)}與六級空魂石照城鎮規則供應,商會不代訂" in t
+    assert "礦錠" not in t and "獸皮" not in t                                                  # 舊的過度概括說法不得殘留
+    assert "gold_ingot" in {i for lid in gd.world["locations"] for i in world.orderable_items(gd, lid)}   # 其他錠(金錠)確實可訂 → 為什麼文字要逐項點名
+    assert not set(world._SUPPLY_RULE_GOODS) & {i for lid in gd.world["locations"] for i in world.orderable_items(gd, lid)}   # 「商會不代訂」= 全國沒有任何店訂得到
+    # 「同省沒有任何本店缺的貨時不賣第二階(邊境的四座鎮賣的貨完全相同)」—— 資料層守住這句話
+    border = [lid for lid, d in gd.world["locations"].items() if d.get("province") == "邊境" and d.get("merchant_stock")]
+    assert f"邊境的{'一二三四五六七八九'[len(border) - 1]}座鎮賣的貨完全相同" in t, len(border)
+    assert len({tuple(sorted(gd.location(b)["merchant_stock"])) for b in border}) == 1          # 真的完全相同
+    assert all(world.orderable_items(gd, b) == [] for b in border)                              # 所以沒東西可訂
+    assert all(world.orderable_items(gd, city) for city in world.MAJOR_CITIES)                  # 省城(全國)一定有得訂
+    other = [lid for lid in gd.world["locations"] if world.merchant_catalog(gd, lid) and lid not in border]
+    assert all(world.orderable_items(gd, lid) for lid in other)                                  # 其餘店都有得訂 → 都賣第二階
 
 
 def test_service_rebate_numbers_equal_the_real_constants():
@@ -150,6 +170,7 @@ def test_readme_trade_bullet_matches_the_constants():
     assert f"最高 −{_pct(b.SERVICE_REBATE_CAP)}" in r
     one, two = b.SHOP_INVEST_TIERS
     assert f"{one['price']:,} / {two['price']:,} 金" in r
+    assert f"價錢加 {_pct(b.ORDER_MARKUP)}" in r and "可向商會訂貨" in r and "另賣大城貨" not in r   # R228
     assert f"+{_pct(b.MARKET_FAVORED_MULT - 1)} / −{_pct(1 - b.MARKET_GLUTTED_MULT)}" in r
     assert "買賣、議價與行情" in r
     assert "四方傳聞" in r and "脈動時另有" not in r                                    # 玩家看到的名稱是「四方傳聞」,不是「脈動」
