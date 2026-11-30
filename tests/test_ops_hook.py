@@ -36,6 +36,7 @@ def _mod():
     # R175 審查 #3:SLG_OPS_BIGDOC=off 是使用者環境,in-process 測試的結果不得隨它變(否則使用者照文件把它關掉,run_all 閘門就紅)
     os.environ.pop("SLG_OPS_BIGDOC", None)
     os.environ.pop("SLG_OPS_GATE", None)   # R192:同理,派工閘開關是使用者環境,不得左右測試
+    os.environ.pop("SLG_OPS_WAITLINT", None)   # R234:同理
     spec = importlib.util.spec_from_file_location("ops_ledger_under_test", HOOK)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -60,6 +61,7 @@ def _run(cmd, payload, ledger, raw=None, env_remove=(), hook=HOOK, env_set=None)
     env["SLG_OPS_LEDGER"] = ledger
     env.pop("SLG_OPS_BIGDOC", None)   # R175 kill switch:預設關閉狀態由各測試明確指定,不被外部環境汙染
     env.pop("SLG_OPS_GATE", None)     # R192 派工閘開關:同理
+    env.pop("SLG_OPS_WAITLINT", None)   # R234 W1 開關:同理
     for k in env_remove:
         env.pop(k, None)
     env.update(env_set or {})
@@ -1718,6 +1720,115 @@ def test_ops_md_gate_section_matches_the_hook_constants():
     chk = ops.split("## 14. 重型代理派工前自檢", 1)[1]
     for needle in ("紙面", "共用", "預設", "同意"):   # 四題自檢的四個要點
         assert needle in chk, f"ops.md §14 自檢清單缺要點:{needle}"
+
+
+# ── R234 W1:`pgrep -f` / `pkill -f` 自我比對偵測 ─────────────────────────────────────────────
+# 事故:`until ! pgrep -f "腳本名"; do sleep 5; done` 比對到執行它的 shell 自己(命令列含該字串)→ 永不結束且靜默(R232 掛 132 分鐘),
+# 狀態檢查永遠回「還在跑」;同一個錯在一個 session 內犯了 7 次。hook 只在指令跑完當下提醒(additionalContext),永不阻擋、不入帳。
+W1_SELF = [
+    ("等待迴圈", 'until ! pgrep -f "sim_diff3.sh" >/dev/null; do sleep 5; done; cat "$S/log" | cut -c1-120'),
+    ("狀態檢查", 'pgrep -f "sim_diff3.sh" >/dev/null && echo "還在跑" || echo "已結束"'),
+    ("pkill", "pkill -f mutate_overload.py"),
+    ("pgrep -af 交替", 'pgrep -af "mutate_overload|unittest|test_overload" | head'),
+    ("命令替換內", 'n=$(pgrep -f "sim_diff3.sh" | wc -l); echo $n'),
+    ("絕對路徑與旗標", '/usr/bin/pgrep -lf foo_bar_job'),
+]
+W1_LOOP = [
+    ("迴圈 + 變數 pattern", 'until ! pgrep -f "$name"; do sleep 1; done'),
+    ("迴圈 + [x] 技巧", 'until ! pgrep -f "[s]im_x"; do sleep 1; done'),
+]
+W1_CLEAN = [
+    ("[x] 技巧(無迴圈)", 'pgrep -f "[s]im_diff3\\.sh"'),
+    ("括號交替不比對自己", 'pgrep -f "sim_(builds|monk|camp)\\.py" | wc -l'),
+    ("echo 字串", 'echo "until ! pgrep -f foo; do sleep 1; done"'),
+    ("heredoc 本體(資料不是指令)", "python3 - <<'EOF'\nprint('until ! pgrep -f 腳本名')\npgrep -f foo\nEOF\n"),
+    ("無 -f", "pgrep -x bash"),
+    ("kill -0", "kill -0 123 && echo ok"),
+    ("grep 提到 pgrep", "grep -c pgrep file.txt"),
+    ("python -c 字串", "python3 -c \"print('pgrep -f x')\""),
+    ("等 log 結尾標記", "until grep -q DONE log; do sleep 1; done"),
+    ("ps | grep 引號內", "ps -eww -o pid,args | grep -F 'until ! pgrep' | grep -v grep"),
+    ("引號不成對(不猜)", 'pgrep -f "abc'),
+]
+
+
+def _w1(cmd, **kw):
+    """跑一次 post;回 (rc, 解析後的輸出或 None, ledger 目錄是否有帳本)。"""
+    with tempfile.TemporaryDirectory() as d:
+        led = os.path.join(d, "l.jsonl")
+        rc, out, err = _run("post", _bash(cmd, **kw.pop("bash", {})), led, **kw)
+        assert rc == 0 and not err.strip(), err
+        return rc, (json.loads(out) if out.strip() else None), os.path.exists(led)
+
+
+def test_wait_lint_flags_a_pgrep_pattern_that_matches_the_command_itself():
+    for name, cmd in W1_SELF:
+        rc, out, has_ledger = _w1(cmd)
+        assert out, name
+        hs = out["hookSpecificOutput"]
+        assert hs["hookEventName"] == "PostToolUse" and set(out) == {"hookSpecificOutput"}, (name, out)   # 只給模型,不發 systemMessage
+        assert "W1" in hs["additionalContext"] and "會比對到指令自己" in hs["additionalContext"], (name, hs)
+        assert "wait $pid" in hs["additionalContext"] and "timeout" in hs["additionalContext"], name       # 給出替代做法
+        assert not has_ledger, f"{name}:W1 只提醒、不入帳"
+    assert "殺掉自己的 shell" in _w1("pkill -f mutate_overload.py")[1]["hookSpecificOutput"]["additionalContext"]
+
+
+def test_wait_lint_flags_name_based_waiting_in_a_loop_even_without_a_self_match():
+    for name, cmd in W1_LOOP:
+        out = _w1(cmd)[1]
+        assert out, name
+        ctx = out["hookSpecificOutput"]["additionalContext"]
+        assert "W1" in ctx and "until/while 迴圈" in ctx and "會比對到指令自己" not in ctx, (name, ctx)
+
+
+def test_wait_lint_stays_silent_for_quoted_text_heredocs_and_non_matching_patterns():
+    for name, cmd in W1_CLEAN:
+        assert _w1(cmd)[1] is None, name
+
+
+def test_wait_lint_covers_failed_bash_but_never_subagents_and_obeys_the_off_switch():
+    out = _w1('pgrep -f "sim_diff3.sh"', bash={"event": "PostToolUseFailure"})[1]
+    assert out and out["hookSpecificOutput"]["hookEventName"] == "PostToolUseFailure"       # 非零 exit 走 PostToolUseFailure,一樣提醒
+    assert _w1('pgrep -f "sim_diff3.sh"', bash={"agent_type": "general-purpose"})[1] is None   # 子代理 Bash:同 H2,不記不提醒
+    assert _w1('pgrep -f "sim_diff3.sh"', env_set={"SLG_OPS_WAITLINT": "off"})[1] is None      # 一鍵關掉
+    assert _w1('pgrep -f "sim_diff3.sh"', env_set={"SLG_OPS_WAITLINT": "0"})[1] is None
+
+
+def test_wait_lint_merges_with_the_bigdoc_warning_instead_of_replacing_it():
+    with tempfile.TemporaryDirectory() as d:
+        led = os.path.join(d, "l.jsonl")
+        _feed(led, [("prompt", _prompt())])
+        rc, out, err = _run("post", _bash('pgrep -f "handoff.md" | wc -l', stdout=_prose(200)), led)   # 指令提到大文本 + 印出 200 字長行 → H2;pgrep 比對自己 → W1
+        assert rc == 0, err
+        ctx = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        assert "H2" in ctx and "W1" in ctx, ctx
+        assert [r["lvl"] for r in _records(led) if r["ev"] == "BDWarn"] == [1]               # H2 照常記帳
+
+
+def test_wait_lint_internal_errors_never_break_the_hook():
+    mod = _mod()
+    assert mod._waitlint_feedback({"command": 12345}, "PostToolUse") is None                 # 非字串指令
+    assert mod._waitlint_feedback({}, "PostToolUse") is None
+
+    def boom(_cmd):
+        raise RuntimeError("x")
+    mod.waitlint_text = boom
+    assert mod._waitlint_feedback({"command": 'pgrep -f "abc"'}, "PostToolUse") is None      # lint 例外 → 吞掉,不影響 H2 那條路
+    h2 = {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": "H2"}, "systemMessage": "m"}
+    assert mod._merge_feedback(h2, None) is h2 and mod._merge_feedback(None, None) is None
+    merged = mod._merge_feedback(dict(h2, hookSpecificOutput=dict(h2["hookSpecificOutput"])),
+                                 {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": "W1"}})
+    assert merged["hookSpecificOutput"]["additionalContext"] == "H2\nW1" and merged["systemMessage"] == "m"
+
+
+def test_ops_md_wait_lint_section_matches_the_hook():
+    mod = _mod()
+    ops = open(os.path.join(ROOT, "ops.md"), encoding="utf-8").read()
+    assert "### 等待與狀態檢查的 pgrep -f 自我比對提醒(R234 W1)" in ops
+    sec = ops.split("### 等待與狀態檢查的 pgrep -f 自我比對提醒(R234 W1)", 1)[1].split("\n## ", 1)[0].split("\n### ", 1)[0]
+    needles = [mod.ENV_WAITLINT, "additionalContext", "不阻擋", "不入帳", "wait $pid", "kill -0", "timeout", "[x]", "子代理", "已知缺口"]
+    missing = [n for n in needles if n not in sec]
+    assert not missing, f"ops.md「R234 W1」缺 {missing}(hook 已改但文件沒跟上?)"
 
 
 def run():

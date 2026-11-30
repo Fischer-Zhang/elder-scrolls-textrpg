@@ -211,6 +211,20 @@ PostToolUse 記帳,Stop 補「代理檢查」的實測數字。R175 起另偵測
 - **試跑要確認(尚未驗)**:(e) `ask` 在**互動 session**(VS Code)與 **auto 模式**下是否真的跳出給使用者——auto 模式若由分類器代為決定,這道閘形同虛設;若確認如此,退路是改走 `additionalContext` 提醒或「deny 加使用者同意旗標」,須另開里程碑。(f) 同一則訊息平行派出的多個 Agent,PreToolUse 是否各自獨立觸發(程式已假設會、並以先記後數兜底)。(g) hook 與 settings 的變動要重啟 session 才載入。
 - **已知缺口(2026-11-19 counsel 審查指出,屬實)**:① 派工時**不指定 `model`**、而主對話本身跑在 Fable/Opus → 代理沿用重型模型,閘看不到(只剩 `isolation` 那條,且要同輪第 2 個才問)。目前主對話跑 Sonnet,此條不成立;換主模型時要重審。是否把「省略 model + 重型主模型」也算重型,待使用者定(須先查 hook payload 帶不帶得到主模型)。② 閘擋的是「派工參數」不是「成本本身」:被問後若模型改掉 `model`/`isolation` 再派,閘不再出聲;只靠 §14 自檢與使用者看得到的派工內容把關。③ `SendMessage` 續用既有重型代理不在 matcher(與 counsel 的缺口同源,見「已知限制」);其他可能派代理的工具名也不在。④ 「本輪」以使用者每次發話切:跨輪逐一派單一 worktree 代理永遠不會被問(單一審查代理放行的取捨);被使用者拒絕的派工已記 `PreAgent`,同輪重試會多算一次。⑤ hook 逾時或讀帳本失敗一律 fail-open 且無聲。
 
+### 等待與狀態檢查的 pgrep -f 自我比對提醒(R234 W1)
+
+**事故**(2026-11-30,R232 / R233):`until ! pgrep -f "腳本名"; do sleep 5; done` 永不結束 —— `pgrep -f` 比對**完整命令列**,而執行這條指令的 shell 的命令列就含這串字,所以永遠比對到自己:背景等待任務掛了 132 分鐘、狀態檢查永遠回「還在跑」。同一個錯在一個 session 內犯了 7 次(3 個等待迴圈 + 4 次診斷 / 狀態檢查);失敗**靜默**(沒輸出、沒錯誤,「沒收到完成通知」與「還沒跑完」看起來一樣),使用者從畫面抓到。軟規則(記憶 `background-waiters-never-pgrep-f`)擋不住,所以在指令跑完的當下提醒。
+
+**行為**(`handle_post` 的 Bash 分支,`waitlint_text`):
+- 只認「指令位置」且在引號外的 `pgrep` / `pkill` 帶 `-f`(`-af` `-lf` `--full` 等);echo 字串、heredoc 本體、grep 的引數裡提到它不算。
+- **自我比對**:pattern 當 regex 吃得到**整條指令文字** → 警語「會比對到指令自己」(`pkill -f` 另註「會殺掉自己的 shell」)。`[x]` 技巧(`"[s]im_x"`)與括號交替(`sim_(a|b)\.py`)本身不比對自己,不警告。
+- **迴圈**:沒有自我比對但出現在 `until` / `while` 迴圈裡(依名稱等待本身就脆弱)→ 較輕的警語。
+- 警語附替代做法:`wait $pid` / `kill -0 PID` / 等 log 結尾標記,並包 `timeout`(Bash 工具的 timeout 參數對背景任務不保證生效);與 H2 同時成立時兩段 `additionalContext` 串接。
+- 只提醒給模型(`additionalContext`),**不阻擋**、不發 `systemMessage`、**不入帳**(不存指令文字);lint 內部例外一律吞掉,不影響 H2。PostToolUseFailure(Bash 非零 exit)同樣提醒;**子代理**的 Bash 不提醒(同 H2,agent_type 非空)。
+- 關閉:`SLG_OPS_WAITLINT=off`(也認 `0` / `false` / `no`)。不需改接線(PostToolUse 的 Bash matcher 本來就含 `post`)。
+
+**已知缺口**:`ps | grep 名稱` 的自我比對(grep 自己的命令列含名稱)不在偵測範圍;pattern 來自變數展開(`"$name"`)讀不出內容 → 只在迴圈裡才提醒;引號不成對或極端的 shell 語法解析失敗 → 不猜、不提醒;heredoc 本體被當資料剔除(把腳本寫進 heredoc 再執行的情形看不到);假設執行指令的 shell 命令列含整條指令文字(本環境實測如此)。
+
 ### 接線(試跑放 `.claude/settings.local.json`,已 gitignore)
 
 接線 JSON 的唯一來源是腳本內的 `WIRING`。`python3 .claude/hooks/ops_ledger.py wiring` 把它印到 stdout,不寫任何檔;`… wiring > .claude/settings.local.json` 會整檔覆寫,檔內已有其他設定就手動合併。下列區塊須與 `WIRING` 一致(測試鎖死)。

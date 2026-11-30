@@ -38,6 +38,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -66,6 +67,12 @@ BIGDOC_WARN = 150         # 本輪累計中文長行字數跨過 → 當場 addi
 BIGDOC_ALARM = 600        # 再跨過 → 另發 systemMessage(使用者看得到)
 ENV_BIGDOC = "SLG_OPS_BIGDOC"   # 設 off:不當場提醒、Stop 不納入(仍記帳);一鍵關掉誤報
 ENV_GATE = "SLG_OPS_GATE"       # R192:設 off 就關掉重型代理派工閘(仍記 PreAgent);一鍵關掉打擾
+ENV_WAITLINT = "SLG_OPS_WAITLINT"   # R234:設 off 就關掉「pgrep -f 自我比對」提醒(W1);一鍵關掉誤報
+PGREP_VALUE_FLAGS = frozenset({"-d", "-g", "-G", "-P", "-s", "-t", "-u", "-U", "-F", "--signal"})   # R234:帶值的旗標(下一個 token 是值,不是 pattern)
+HEREDOC_RE = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?\n[ \t]*\2[ \t]*(?:\n|$)", re.S)   # R234:heredoc 本體是資料不是指令,掃描前先剔除
+LOOP_KW_RE = re.compile(r"(?<![\w-])(?:until|while)(?![\w-])")
+CMD_POS_RE = re.compile(r"(?:^|[;&|(){}`\n]|(?<![\w-])(?:then|do|else|elif|if|until|while)(?![\w-])|\$\()\s*(?:!\s*)?"
+                        r"(?:(?:sudo|env|command|time|nohup|exec)\s+)*((?:\S*/)?(?:pgrep|pkill))(?=\s)")   # R234:pgrep/pkill 出現在「指令位置」(不是字串內的字)
 GATE_CAP = 2                    # R192:同輪第 N 個重型代理起請使用者確認(ops.md §14)
 HEAVY_MODELS = ("fable", "opus")   # R192:派工時指定這些模型 → 一律先問(counsel 豁免;fork 忽略 model 覆寫)
 HEAVY_ISOLATIONS = frozenset({"worktree", "remote"})   # R192:隔離執行的代理算重型(各自複製一份工作樹/雲端環境)
@@ -236,6 +243,10 @@ def _read_counts(tr) -> tuple[int, int | None]:
 
 def bigdoc_enabled() -> bool:
     return os.environ.get(ENV_BIGDOC, "").strip().lower() not in ENV_OFF_VALUES
+
+
+def waitlint_enabled() -> bool:
+    return os.environ.get(ENV_WAITLINT, "").strip().lower() not in ENV_OFF_VALUES
 
 
 def _cjk_prose(text) -> int:
@@ -634,6 +645,132 @@ def _record_bigdoc_output(payload: dict, tool: str, ti: dict, tr, event: str, ba
     return None
 
 
+# ── R234 W1:等待 / 狀態檢查的 `pgrep -f` 自我比對偵測 ──────────────────────────────────────────
+# 事故(2026-11-30,R232/R233):`until ! pgrep -f "腳本名"; do sleep 5; done` 永不結束 —— pgrep -f 比對「完整命令列」,而執行這條指令的
+# shell 的命令列就含這串字,所以永遠比對到自己:背景等待任務掛了 132 分鐘、狀態檢查永遠回「還在跑」;同一個錯在一個 session 內犯了 7 次,
+# 失敗是靜默的(沒輸出、沒錯誤),使用者從畫面抓到。軟規則(記憶)擋不住,所以在指令跑完的當下提醒(只提醒、永不阻擋)。
+def _outside_quotes(text: str, pos: int) -> bool:
+    """text[pos] 是否在引號之外(單 / 雙引號、反斜線跳脫的簡化掃描;不求完整 shell 語法,只用來略過字串裡的字)。"""
+    q = None
+    i = 0
+    while i < pos:
+        ch = text[i]
+        if q is None:
+            if ch == "\\":
+                i += 1
+            elif ch in ("'", '"'):
+                q = ch
+        elif q == '"':
+            if ch == "\\":
+                i += 1
+            elif ch == '"':
+                q = None
+        elif ch == "'":
+            q = None
+        i += 1
+    return q is None
+
+
+def _pgrep_f_calls(cmd: str) -> list[tuple[str, str | None]]:
+    """指令裡「pgrep/pkill 帶 -f」的呼叫 → [(程式名, pattern 或 None)]。只認「指令位置」且在引號外的 pgrep/pkill(echo 字串、
+    heredoc 本體、grep 的引數裡提到它不算);pattern 讀不出來(變數展開、解析失敗)→ None。"""
+    text = HEREDOC_RE.sub("\n", cmd[:CMD_SCAN_MAX])
+    out = []
+    for m in CMD_POS_RE.finditer(text):
+        if not _outside_quotes(text, m.start(1)):
+            continue
+        prog = m.group(1).rsplit("/", 1)[-1]
+        rest = text[m.end(1):]
+        try:
+            lex = shlex.shlex(rest, posix=True, punctuation_chars=True)
+            lex.whitespace_split = True
+            toks = []
+            for t in lex:
+                if t and all(ch in "();<>|&" for ch in t):
+                    break   # 控制運算子:這個指令到此為止
+                toks.append(t)
+                if len(toks) >= 24:
+                    break
+        except ValueError:
+            toks = []   # 引號不成對等:不猜
+        flags, pat, i = [], None, 0
+        while i < len(toks):
+            t = toks[i]
+            if t.startswith("-") and len(t) > 1:
+                flags.append(t)
+                if t in PGREP_VALUE_FLAGS:
+                    i += 1
+            else:
+                pat = t
+                break
+            i += 1
+        if any(f == "--full" or (not f.startswith("--") and "f" in f[1:]) for f in flags):
+            out.append((prog, pat))
+    return out
+
+
+def waitlint_text(cmd) -> str | None:
+    """這條 Bash 指令的 `pgrep -f` / `pkill -f` 會比對到自己(pattern 的 regex 吃得到整條指令文字)→ 警語;
+    或它出現在 until/while 迴圈裡(依名稱等待本身就脆弱)→ 較輕的警語;否則 None。"""
+    if not isinstance(cmd, str) or ("pgrep" not in cmd and "pkill" not in cmd):
+        return None
+    calls = _pgrep_f_calls(cmd)
+    if not calls:
+        return None
+    looped = bool(LOOP_KW_RE.search(HEREDOC_RE.sub("\n", cmd[:CMD_SCAN_MAX])))
+    selfhit = None
+    for prog, pat in calls:
+        if not pat:
+            continue
+        try:
+            hit = re.search(pat, cmd[:CMD_SCAN_MAX]) is not None
+        except re.error:
+            hit = pat in cmd
+        if hit:
+            selfhit = (prog, pat)
+            break
+    how = ("改用 `wait $pid` / `kill -0 PID` / 等 log 結尾標記,並包 `timeout`(Bash 工具的 timeout 參數對背景任務不保證生效);"
+           "或用 `[x]` 技巧且指令內不要再出現該字面。規則見記憶 background-waiters-never-pgrep-f。")
+    if selfhit:
+        prog, pat = selfhit
+        shown = pat if len(pat) <= 40 else pat[:37] + "…"
+        kill = "`pkill -f` 會殺掉自己的 shell;" if prog == "pkill" else ""
+        return (f"⚠ [ops-hook] W1:這條指令的 `{prog} -f {shown!r}` 會比對到指令自己 —— {prog} -f 比對完整命令列,而執行這條指令的 shell "
+                f"的命令列就含這串字。後果:等待迴圈(`until ! pgrep -f …`)永不結束且靜默(2026-11-30 R232 掛了 132 分鐘)、"
+                f"狀態檢查永遠回「還在跑」、{kill}同一個錯在一個 session 內犯了 7 次。{how}")
+    if looped:
+        return ("⚠ [ops-hook] W1:`pgrep -f` / `pkill -f` 出現在 until/while 迴圈裡 —— 依名稱比對行程的等待容易誤中自己或別的行程,"
+                f"失敗時靜默(殭屍等待任務,2026-11-30)。{how}")
+    return None
+
+
+def _merge_feedback(a, b):
+    """合併兩份 hook 輸出(H2 與 W1 可能同時有):additionalContext 串接,systemMessage 沿用有的那份。"""
+    if not a:
+        return b
+    if not b:
+        return a
+    ha, hb = a.get("hookSpecificOutput") or {}, b.get("hookSpecificOutput") or {}
+    ha["additionalContext"] = "\n".join(x for x in (ha.get("additionalContext"), hb.get("additionalContext")) if x)
+    a["hookSpecificOutput"] = ha
+    if "systemMessage" not in a and "systemMessage" in b:
+        a["systemMessage"] = b["systemMessage"]
+    return a
+
+
+def _waitlint_feedback(ti: dict, event: str):
+    """W1 的 hook 輸出(只給模型的 additionalContext;永不阻擋);關閉 / 無問題 / 內部錯誤 → None(lint 絕不能弄壞 H2 那條路)。"""
+    try:
+        if not waitlint_enabled():
+            return None
+        msg = waitlint_text(ti.get("command"))
+    except Exception:
+        return None
+    if not msg:
+        return None
+    return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": msg}}
+
+
 def handle_post(payload: dict):
     tool = payload.get("tool_name")
     event = payload.get("hook_event_name") if isinstance(payload.get("hook_event_name"), str) else "PostToolUse"
@@ -645,7 +782,10 @@ def handle_post(payload: dict):
     if tool in ("Bash", "Grep"):
         if rec.get("at"):
             return None   # 子代理(scout 讀大文本是本職)的 Bash/Grep:不記、不提醒
-        return _record_bigdoc_output(payload, tool, ti, tr, event, rec)
+        fb = _record_bigdoc_output(payload, tool, ti, tr, event, rec)
+        if tool == "Bash":
+            fb = _merge_feedback(fb, _waitlint_feedback(ti, event))   # R234 W1:pgrep -f 自我比對(不入帳、只當場提醒)
+        return fb
     if tool == "Read":
         n, tot = _read_counts(tr)
         path = _norm_path(ti.get("file_path"))
