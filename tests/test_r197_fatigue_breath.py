@@ -11,6 +11,9 @@
   ③ 二次呼吸標籤與 second_breath_ready 共用本場已用記帳(second_breath_spent);未選 → 不顯示。
   ④ 只給玩家本人:敵方 / 同伴卡片不帶此類標籤;不受影響的構築(滿體力、未選里程碑)標籤逐位元組同舊;
      純近戰角色不被「法效−N%」洗版(只有會施法者才標法效)。
+  ⑤ R235:減成改「過半才開始 + 凸曲線」(`formulas.fatigue_curve`),閃避併入同一條曲線(`combat.player_evasion` 單一出處)。
+     本檔原先鎖著的「線性」斷言改為門檻 / 曲線版(兩端點仍逐位元組同舊);預覽 = 實擲的對帳邏輯不變;
+     曲線本身與閃避預覽對帳的新守衛見 test_fatigue_curve_r235.py。
 """
 import copy
 import re
@@ -73,7 +76,9 @@ def _old_hit_chance(atk_skill, atk_agility, def_agility, fr, blocking=False, eva
     return max(formulas.HIT_CHANCE_FLOOR, min(formulas.HIT_CHANCE_CEIL, chance))
 
 
-def test_hit_chance_is_bytewise_identical_to_the_pre_r197_formula():
+def test_hit_chance_matches_the_pre_r197_formula_at_the_endpoints_and_follows_the_curve_between():
+    """R197「逐位元組同舊」在 R235 後只剩兩端成立:空體(r ≤ 0)與滿體(r ≥ 1)完全同舊;過半體力 = 無懲罰(同滿體);
+    中間(0 < r < 0.5)= 同一條鏈、體力懲罰換成 0.25 · fatigue_curve(r)(不再是線性)。"""
     n = 0
     for skill in (0, 25, 50, 75, 100):
         for d_agi in (-40, 0, 40):
@@ -81,10 +86,16 @@ def test_hit_chance_is_bytewise_identical_to_the_pre_r197_formula():
                 for blocking in (False, True):
                     for evasion in (0.0, 0.1, 0.5):
                         new = formulas.hit_chance(skill, 40 + d_agi, 40, fr, blocking, evasion)
-                        assert new == _old_hit_chance(skill, 40 + d_agi, 40, fr, blocking, evasion), (skill, d_agi, fr)
+                        if fr <= 0.0 or fr >= 1.0:
+                            assert new == _old_hit_chance(skill, 40 + d_agi, 40, fr, blocking, evasion), (skill, d_agi, fr)   # 兩端逐位元組同舊
+                        elif fr >= formulas.FATIGUE_PENALTY_KNEE:
+                            assert new == _old_hit_chance(skill, 40 + d_agi, 40, 1.0, blocking, evasion), (skill, d_agi, fr)   # 過半 = 滿體力
+                        else:                                              # 中間:舊式線性公式在「等價比例 1 − c(r)」上求值
+                            eq = 1.0 - formulas.fatigue_curve(fr)
+                            assert abs(new - _old_hit_chance(skill, 40 + d_agi, 40, eq, blocking, evasion)) < 1e-12, (skill, d_agi, fr)
                         n += 1
     assert n == 5 * 3 * 8 * 2 * 3
-    assert formulas.FATIGUE_HIT_PENALTY == 0.25                           # 值不變(改值 = 動戰鬥常數,須先問使用者 + 重跑 sim)
+    assert formulas.FATIGUE_HIT_PENALTY == 0.25                           # 空體終點不變(改值 = 動戰鬥常數,須先問使用者 + 重跑 sim)
 
 
 def test_penalty_functions_describe_the_real_formulas():
@@ -170,7 +181,7 @@ def test_plain_attack_hit_preview_equals_the_chance_really_rolled():
                     assert preview == real, (label, status, enemy_name, ratio, preview, real)   # 逐位元組:同一條鏈
                     n += 1
                 full = combat.plain_attack_hit_chance(c, enemy, gd, 1.0)
-                low = combat.plain_attack_hit_chance(c, enemy, gd, 0.3)
+                low = combat.plain_attack_hit_chance(c, enemy, gd, 0.1)     # R235:低於一半才有減成;取 0.1(17.9pp)保持原本分辨飽和 / 未飽和的餘裕
                 saturated += (full - low) < 1e-9
                 unsaturated += (full - low) > 0.05
     assert n == len(_BUILDS) * 6 * 2 * 5
@@ -231,23 +242,25 @@ def test_hit_chain_is_bytewise_identical_to_the_pre_r197_inline_chain():
 
 def test_fatigue_view_hit_is_the_real_loss_not_the_nominal_formula():
     foe = _foe("bandit")
-    # 飽和構築:命中本就頂著 0.95 → 公式上 −N% 但實際無損 → 非力竭時完全不出標籤(非施法者)
+    # 飽和構築:命中本就頂著 0.95 → 公式上 −N% 但實際無損 → 命中那一段不謊報(R235:閃避另算,標籤仍可能因閃避出現 → 這裡只看 hit 欄)
     sat = _BUILDS["劍士 100 + 敏捷 + 精準里程碑(飽和)"]()
-    _set_swing_ratio(sat, 0.4)
-    assert formulas.fatigue_hit_penalty(0.4) > 0.14                        # 名目折減確實很大…
-    assert combat.fatigue_penalty_view(sat, gd, [foe]) is None             # …但實際無損 → 不亮警告
+    _set_swing_ratio(sat, 0.1)                                             # R235:低於一半才有減成;0.1 → 名目 17.9pp
+    assert formulas.fatigue_hit_penalty(0.1) > 0.14                        # 名目折減確實很大…
+    v = combat.fatigue_penalty_view(sat, gd, [foe])
+    assert v is not None and v["hit"] < 0.01 and v["hit_nominal"] > 0.14   # …但實際無損 → 命中數字不謊報(此時標籤只可能因閃避出現)
     assert combat.fatigue_penalty_view(sat, gd) is not None                # (無敵人 → 退回名目值;僅供 gamedata/敵人缺席時)
-    # 力竭:仍要標(閃避減半、姿態暫停、盾牆落下),但不謊稱命中損失
+    # 力竭:仍要標(姿態暫停、盾牆落下),但不謊稱命中損失
     sat.fatigue = 0
     v = combat.fatigue_penalty_view(sat, gd, [foe])
     assert v["exhausted"] is True and v["hit"] < 0.01 and v["hit_nominal"] == formulas.FATIGUE_HIT_PENALTY and v["caster"] is False
     # 未飽和構築:實際損失 ≈ 名目折減
     low = _BUILDS["劍士(未飽和)"]()
-    _set_swing_ratio(low, 0.4)
+    _set_swing_ratio(low, 0.1)
     v = combat.fatigue_penalty_view(low, gd, [foe])
     assert v is not None and abs(v["hit"] - v["hit_nominal"]) < 0.03 and v["hit"] >= 0.12
     # 實際損失 = 真實命中鏈對「滿體力 vs 出招後」的差(對在場敵人取最大)
-    assert v["hit"] == max(combat.plain_attack_hit_chance(low, e, gd, 1.0) - combat.plain_attack_hit_chance(low, e, gd, 0.4)
+    swing = max(0.0, low.fatigue - combat.attack_fatigue_cost(low, gd)) / low.max_fatigue
+    assert v["hit"] == max(combat.plain_attack_hit_chance(low, e, gd, 1.0) - combat.plain_attack_hit_chance(low, e, gd, swing)
                            for e in [foe])
     # 無在場敵人(都倒了)→ 退回名目值,不崩
     foe.health = 0
@@ -257,12 +270,14 @@ def test_fatigue_view_hit_is_the_real_loss_not_the_nominal_formula():
 # --- ② 標籤用的純讀 view:邊界 / 玩家限定 -------------------------------------
 def test_fatigue_penalty_view_threshold_and_player_only():
     c = _char(spells=True)
-    assert combat.fatigue_penalty_view(c, gd) is None                      # 滿體力:出招後 ≈ −0.8 個百分點 < 5% → 不標
-    _set_swing_ratio(c, 0.81)
-    assert combat.fatigue_penalty_view(c, gd) is None                      # 4.75% < 5% 門檻
-    _set_swing_ratio(c, 0.79)
+    assert combat.fatigue_penalty_view(c, gd) is None                      # 滿體力:不標
+    _set_swing_ratio(c, 0.5)
+    assert combat.fatigue_penalty_view(c, gd) is None                      # R235:過半體力完全不受影響 → 不標(線性時代 82% 體力就亮)
+    _set_swing_ratio(c, 0.45)
+    assert combat.fatigue_penalty_view(c, gd) is None                      # 命中減成 0.79pp < 1pp 門檻(法效 / 閃避同理)
+    _set_swing_ratio(c, 0.42)
     v = combat.fatigue_penalty_view(c, gd)
-    assert v is not None and v["exhausted"] is False and 0.05 <= v["hit"] < 0.06
+    assert v is not None and v["exhausted"] is False and 0.01 <= v["hit"] < 0.02   # 0.25·c(0.42) = 1.6pp:剛過 1pp 門檻
     assert combat.fatigue_penalty_view(_foe(), gd) is None                 # 非玩家(敵人恆無體力懲罰)
     c.fatigue = 0
     v = combat.fatigue_penalty_view(c, gd)
@@ -281,14 +296,17 @@ def test_power_part_exists_only_for_spell_casters():
     # 法效折減單獨就能讓施法者出標籤(命中實際無損的飽和施法者)
     sat = _BUILDS["劍士 100 + 敏捷 + 精準里程碑(飽和)"]()
     sat.spells = ["flames"]
-    _set_swing_ratio(sat, 0.4)
+    _set_swing_ratio(sat, 0.1)                                             # R235:低於一半才有減成
     v = combat.fatigue_penalty_view(sat, gd, [_foe("bandit")])
     assert v is not None and v["hit"] < 0.01 and v["power"] >= 0.14
 
 
 def test_view_power_equals_what_magic_cast_really_uses():
     c = _char(spells=True)
-    for ratio in (0.1, 0.4, 0.6, 0.79):
+    _set_swing_ratio(c, 0.6)
+    assert combat.fatigue_penalty_view(c, gd) is None                      # R235:過半體力 → 法效不折減 → 無標籤
+    assert formulas.cast_fatigue_power_factor(c.fatigue / c.max_fatigue) == 1.0
+    for ratio in (0.05, 0.1, 0.25, 0.4):
         _set_swing_ratio(c, ratio)
         v = combat.fatigue_penalty_view(c, gd)
         assert v["power"] == formulas.fatigue_power_penalty(c.fatigue / c.max_fatigue), ratio   # 出招前比例(fatigue_before)
@@ -328,20 +346,26 @@ def test_combat_card_tags_fatigue_penalty_with_numbers_matching_the_view():
     c = _BUILDS["劍士(未飽和)"]()
     c.spells = ["flames"]                                                  # 會施法 → 標籤同時帶命中與法效
     _set_swing_ratio(c, 0.6)
+    assert _fatigue_tags(_view(c, enemies=[foe])["me"]["tags"]) == []      # R235:過半體力完全不受影響 → 沒有標籤
+    _set_swing_ratio(c, 0.3)
     v = combat.fatigue_penalty_view(c, gd, [foe])
     [t] = _fatigue_tags(_view(c, enemies=[foe])["me"]["tags"])
-    assert t["s"] == f"體力不足 命中−{ui.pct(v['hit'])}% 法效−{ui.pct(v['power'])}%"
-    assert re.fullmatch(r"體力不足 命中−\d+% 法效−\d+%", t["s"])
-    assert t["good"] is None                                               # < 15%:中性色
+    expect = (["體力不足", f"命中−{ui.pct(v['hit'])}%"]
+              + ([f"閃避−{ui.pct(v['evasion'])}%"] if ui.pct(v["evasion"]) >= 1 else [])      # R235:閃避 ≥ 1pp 才多一段(取實際損失)
+              + [f"法效−{ui.pct(v['power'])}%"])
+    assert t["s"] == " ".join(expect)
+    assert re.fullmatch(r"體力不足 命中−\d+%( 閃避−\d+%)? 法效−\d+%", t["s"])
+    assert t["good"] is None                                               # < 10%:中性色
     assert "個百分點" in t["tip"] and "出招後" in t["tip"] and "出招前" in t["tip"] and "95% 命中上限" in t["tip"]
     assert "閃避減半" not in t["tip"] and "體力恢復後消失" in t["tip"]
-    _set_swing_ratio(c, 0.3)                                               # ≥ 15% → 紅
+    _set_swing_ratio(c, 0.1)                                               # ≥ 10% → 紅(R235:原 15% 太晚)
     [t] = _fatigue_tags(_view(c, enemies=[foe])["me"]["tags"])
     assert t["good"] is False and t["s"].startswith("體力不足")
     c.fatigue = 0                                                          # 力竭
     [t] = _fatigue_tags(_view(c, enemies=[foe])["me"]["tags"])
     assert t["s"].startswith("力竭") and t["good"] is False
-    assert "閃避減半" in t["tip"] and "盾牆會落下" in t["tip"] and "盾牆暫停" not in t["tip"]   # 審查:盾牆是「落下須重立」非「暫停」
+    assert "盾牆會落下" in t["tip"] and "盾牆暫停" not in t["tip"]          # 審查:盾牆是「落下須重立」非「暫停」
+    assert "閃避減半" not in t["tip"]                                      # R235:閃避不再是「歸零才減半」的懸崖,併入曲線(歸零終點仍 ×0.50 見 tip 的閃避段)
 
 
 def test_combat_card_tag_for_saturated_fighter_says_so_instead_of_warning():
@@ -350,15 +374,15 @@ def test_combat_card_tag_for_saturated_fighter_says_so_instead_of_warning():
     c.spells = ["flames"]                                                  # 讓標籤因「法效」出現,才能檢視命中那一段的說明
     _set_swing_ratio(c, 0.4)
     [t] = _fatigue_tags(_view(c, enemies=[foe])["me"]["tags"])
-    assert "命中" not in t["s"] and t["s"].startswith("體力不足 法效−")        # 不亮「命中−N%」
+    assert "命中" not in t["s"] and t["s"].startswith("體力不足") and "法效−" in t["s"]   # 不亮「命中−N%」
     assert "頂著上限" in t["tip"] and "幾乎無損" in t["tip"]
-    # 純近戰飽和角色:非力竭 → 完全沒有體力標籤;力竭 → 只有「力竭」二字(不含謊稱的百分比)
+    # 純近戰飽和角色:非力竭 → 完全沒有體力標籤;力竭 → 不含謊稱的「命中−N%」(R235:閃避損失是真的,可以有「閃避−N%」)
     f = _BUILDS["劍士 100 + 敏捷 + 精準里程碑(飽和)"]()
     _set_swing_ratio(f, 0.4)
     assert _fatigue_tags(_view(f, enemies=[foe])["me"]["tags"]) == []
     f.fatigue = 0
     [t] = _fatigue_tags(_view(f, enemies=[foe])["me"]["tags"])
-    assert t["s"] == "力竭" and "閃避減半" in t["tip"]
+    assert t["s"].startswith("力竭") and "命中" not in t["s"] and "法效" not in t["s"] and "閃避減半" not in t["tip"]
 
 
 def test_combat_card_second_breath_tag_states():

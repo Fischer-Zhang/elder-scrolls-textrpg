@@ -18,7 +18,7 @@ shopt -s globstar; python3 -m py_compile tesrpg/**/*.py tesrpg/*.py tests/*.py .
 PYTHONPATH=. python3 sim_assassin.py      # 平衡回歸模擬(改戰鬥常數後必跑)
 PYTHONPATH=. python3 sim_reckless.py      # 搏命連斬群戰/終王牆守衛(R191;改戰鬥常數或搏命參數後跑,約 3 分鐘,⚠ 即警示)
 PYTHONPATH=. python3 sim_monk.py          # 徒手 100 崩勁釋放/鐵布衫群戰/終王牆守衛(R193;改徒手/失衡/崩勁參數後跑,約 1 分鐘,⚠ 即警示)
-PYTHONPATH=. python3 sim_dungeon.py       # 整趟地城全清+boss 與終王牆守衛(R194;改一氣呵成/殺勢回體/體力公式後跑,約 30 秒,⚠ 即警示;單場 sim 看不到體力壓力)
+PYTHONPATH=. python3 sim_dungeon.py       # 整趟地城全清+boss 與終王牆守衛(R194;改一氣呵成/殺勢回體/體力公式後跑,約 30 秒,⚠ 即警示;單場 sim 看不到體力壓力;`python3 sim_dungeon.py dist [n]` = 體力分布量測〔R235;只印不改邏輯,約 20 秒·4 進程,體力曲線改版前後各量一次對照〕)
 PYTHONPATH=. python3 sim_flee.py          # 運動 50 健步如飛脫身加成守衛(R195;整趟地城最後一搏逃跑政策,量死亡/逃走/通關 vs 節氣,約 1 分鐘,⚠ 即警示;逃跑原不在其他 sim 路徑)
 PYTHONPATH=. CMP_N=120 python3 sim_conj_sides.py   # 召喚系三節點「兩側」分情境對照(R203 後;手動工具·print-only·不接 check.sh·約 8 分鐘):確認每節點兩個選項差距不大、各有選擇理由(被支配 = 沒有理由);須在倉庫根目錄跑
 PYTHONPATH=. python3 sim_camp.py          # 紮營風險基線(R231 階段 1;手動工具·print-only·不接 check.sh·約 25 秒):整趟地城清完後的終態 × 遭襲死亡率 / 損血 / 耗藥,對照 今天 / A1 各 k / 走回旅店 / 鄰地紮營;改休息 / 遭遇相關規則或 `camp.py` 的 K_AMBUSH / 安頓期 / 段長後跑;`sim_camp.py meal`(R231 階段 3:旅店飽食 ×F 對 A1 的影響表,約 1 分鐘)= 改 `meals.REST_MULT` / `MEAL_HOURS` 後跑
@@ -314,6 +314,7 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 | R232 | 超載懲罰(使用者「負重後續需要有超重懲罰」「非線性」「影響命中與閃避」):`systems/encumbrance.py` 單一出處,o = (總重 − 上限) ÷ 上限,u = min(o,1)^1.5(凸);u=1 時 旅行 +100% / 耗體 ×3 / 逃跑·潛行撤退 −0.60 / 命中 −0.30 / 閃避 ×0.40;🔴 全部**後夾**(命中後減同踉蹌·遲緩·凍麻、夾 0.05、在偷襲下限之前;閃避先夾 `EVASION_TOTAL_CAP` 再乘;逃跑·撤退夾限後再減、不低於既有下限;旅行夾 floor 後再乘)·不改任何上限·沒超載恆等 → sim 基準不動(sim 構築僅佔容量 2~20%,test 鎖死);戰利品仍無上限入袋、倉庫 / 同伴裝備不計重;`player_vanish_cost(player, gamedata)` 呼叫端要帶 gamedata;`is_overencumbered` 與一切超載判斷只走 `encumbrance.overload`(含浮點容差 `EPS`);長途趕路每跳起點收所有到期限時效果並於每跳後提醒;招式的固定耗體〔R233 已補〕;量測 `sim_overload.py`(走真實管道);4 路平行審查修正與成本見 handoff R232 | re-sim |
 | R233 | 固定耗體乘超載(R232 後續;使用者「為什麼其他不乘?」→ Fable 評估 → 「照建議」):`encumbrance.scaled_fatigue(char, gamedata, base)` 單一出處,乘在**成本計算端**(閘 / 標籤 / 扣除同一個整數;沒超載原樣回傳 → 逐位元組同舊);乘 9 個:搏命連斬 / 崩勁釋放 / 借風騰挪 / 盾牆維持 / 致命烙印 / 戰旗 / 號令 / 魅惑凝視 / 恫嚇之嚎;不乘(有理由):盾反耗體(被動,另案)· 變回人形 · 非戰鬥耗體 · 鐵布衫體力化傷 · 死碼 `player_block_cost`;🔴 新增任何「扣體力」的位置必須在 `tests/test_fixed_fatigue_r233.py` 的 AST 登記表登記「已乘 / 豁免 + 理由」·main.py 內固定耗體常數不可裸用(須包 `_fx` / `scaled_fatigue`)·`mastery.*` getter 不動(測試鎖字典相等);詳 handoff R233 | re-sim |
 | R234 | 等待 / 狀態檢查的 `pgrep -f` 自我比對提醒(ops hook W1;事故:`until ! pgrep -f "腳本名"` 比對到執行它的 shell 自己 → 背景等待任務永不結束〔R232 掛 132 分鐘〕、狀態檢查永遠回「還在跑」,一個 session 犯 7 次且靜默):`ops_ledger.py post` 的 Bash 分支 `waitlint_text` —— 只認指令位置且在引號外的 `pgrep/pkill -f`,pattern 的 regex 吃得到整條指令文字 → 當場提醒(出現在 until/while 迴圈裡較輕);🔴 只提醒給模型(`additionalContext`)·不阻擋·不入帳·子代理不提醒·lint 例外一律吞掉·`SLG_OPS_WAITLINT=off` 關閉·不需改接線;替代做法 `wait $pid` / `kill -0 PID` / 等 log 結尾標記 + `timeout`;已知缺口見 ops.md §13「R234 W1」;等待背景工作的規則見記憶 background-waiters-never-pgrep-f | |
+| R235 | 體力不足減成改「過半才開始 + 凸曲線」(命中 / 法效 / 閃避共用 `fatigue_curve`·空體終點不動·閃避取代 R141 歸零砍半,`combat.player_evasion` 單一出處);`sim_dungeon dist` 量體力分布;🔴 使用者裁示照收,知情接受:刺客二次呼吸 −18pp〔預設政策〕·sim_reckless 新 ⚠ 2 項·戰法師達貢真身上升(詳 handoff R235) | re-sim |
 
 ## 自動提交閘門 / 換 session 前檢查表
 

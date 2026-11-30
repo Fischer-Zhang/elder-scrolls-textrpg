@@ -439,6 +439,15 @@ def _fatigue_ratio(actor) -> float:
     return 1.0
 
 
+def _evasion_fatigue_ratio(actor) -> float:
+    """閃避用的體力比例(純讀):夾 [0, 1];無體力池 / 力竭 → 0.0。
+    不沿用 _fatigue_ratio:它在 max_fatigue ≤ 0 時回 1.0(= 無懲罰),會悄悄改變舊「fatigue ≤ 0 → 閃避減半」的語意(R235 顧問審)。"""
+    max_f = getattr(actor, "max_fatigue", 0)
+    if max_f <= 0:
+        return 0.0
+    return max(0.0, min(1.0, actor.fatigue / max_f))
+
+
 def _get_hp(actor) -> float:
     return actor.health
 
@@ -728,6 +737,32 @@ def _ride_evasion(char) -> float:
                if e.get("kind") == "ride_evasion" and e.get("turns", 0) > 0)
 
 
+def player_evasion(defender, gamedata: GameData, fatigue_ratio: float | None = None) -> float:
+    """玩家當防守方的最終閃避值(R235 單一出處:resolve_attack 與戰鬥卡片「閃避−N%」標籤共用 → 預覽 = 實擲)。純讀、零 rng。
+    次序(與 R141 / R191 / R232 原內嵌次序逐項相同):
+      1. 總和 = 雜技 + 里程碑 + 敏捷 + 騎射(未夾限)
+      2. 體力不足折減 × fatigue_evasion_factor(原 R141「fatigue ≤ 0 → ×0.5」一步砍半;現過半 ×1.0、空體 ×0.5、中間走曲線)
+      3. R191 搏命連斬「來不及閃」→ 歸零
+      4. R232 超載:先夾 EVASION_TOTAL_CAP 再乘 evasion_mult(沒超載乘數 1.0 → 不動)
+    fatigue_ratio:None = 防守方當下體力;預覽可傳「出招後」的比例(敵方在玩家出手之後才攻擊)。非玩家恆 0.0。"""
+    if not _is_player(defender):
+        return 0.0
+    evasion = (formulas.dodge_evasion(defender.skill("acrobatics"))
+               + mastery.evasion_bonus(defender, gamedata)
+               + formulas.agility_evasion(_agility(defender))   # R63 敏捷第二段:過 100 漸近 +0.12(命中下夾 0.05 仍在)
+               + _ride_evasion(defender))                        # 騎射閃避:聚合相加,不遮蔽
+    if evasion:
+        ratio = _evasion_fatigue_ratio(defender) if fatigue_ratio is None else max(0.0, min(1.0, fatigue_ratio))
+        evasion *= formulas.fatigue_evasion_factor(ratio)
+    if _overextended(defender):
+        evasion = 0.0    # 來不及閃(只歸零玩家自己的閃避;命中上下限不動)
+    if evasion:          # R232 超載:閃避總和先夾 EVASION_TOTAL_CAP 再乘 (1 − 閃避項)(後夾 → 不被上限遮蔽);沒超載乘數 1.0 → 不動
+        _em = encumbrance.evasion_mult(defender, gamedata)
+        if _em != 1.0:
+            evasion = min(formulas.EVASION_TOTAL_CAP, evasion) * _em
+    return evasion
+
+
 def _player_counter_damage(player, gamedata: GameData, rng: RNG) -> float:
     """玩家反擊基礎傷害(輕甲「迴身反打」/盾牌「完美格擋」):以當前武器一記普通攻擊估算,
     不吃偷襲倍率/流派加成 → 純基礎反擊,不觸碰 solo 紅線。"""
@@ -852,22 +887,33 @@ def second_breath_status(player, gamedata: GameData) -> str | None:
     return "spent" if any(e.get("kind") == "second_breath_spent" for e in player.active_effects) else "available"
 
 
-# R197 低體力標籤的顯示門檻:命中折減 ≥ 5 個百分點(體力比 ≤ 80%)才標,滿體力附近不洗版。
-FATIGUE_TAG_MIN = 0.05
+# 低體力標籤的顯示門檻:某項減成 ≥ 1 個百分點才標。R235 前是 5%(線性時代體力 ≤ 80% 就亮,82% 體力掛「體力不足」被使用者指為雜訊);
+# 減成改「過半才開始 + 凸曲線」後,1% ↔ 體力約 44%:有提示但不洗版。
+FATIGUE_TAG_MIN = 0.01
+# 標籤轉紅的門檻:命中 / 法效 / 閃避任一項減成 ≥ 10 個百分點(R235 顧問審:原 15% 太晚;改「任一項」否則閃避流構築沒有紅字警示)。
+FATIGUE_TAG_RED = 0.10
 
 
 def fatigue_penalty_view(player, gamedata: GameData | None = None, enemies=()) -> dict | None:
     """R197 戰鬥卡片「體力不足 / 力竭」標籤用(純讀、零 rng、不改狀態)。非玩家 / 無任何可標內容 → None。
 
     🔴 預覽 = 實擲(審查發現:公式層的 −N% 會被武器速度 / 里程碑命中 / 0.95 二次夾限吸收,高階近戰、弓、徒手
-    本來就頂著命中上限 → 標籤紅字「命中−25%」實際幾乎無損)。所以兩個數字各自對齊「真正會發生的事」:
+    本來就頂著命中上限 → 標籤紅字「命中−25%」實際幾乎無損)。所以三個數字各自對齊「真正會發生的事」:
       · hit   = 下一次**普通攻擊**的「實際」命中損失(對在場敵人取最大):以真實命中鏈 plain_attack_hit_chance
                 (resolve_attack 同一個 _hit_chain)比「滿體力」與「出招後體力」兩種比例的差。main 是先
                 player_attack_cost 扣體力、再 resolve_attack 擲命中 → 命中用「出招後」的體力比例。
                 `hit_nominal` = 公式層名目折減(上限前;說明文字用)。無 gamedata 或無在場敵人 → hit 退回名目值。
       · power = 法效折減;magic.cast 以「出招前」比例(fatigue_before)計。只有會施法(有已學法術)的角色才算,
                 純近戰角色不被一個與己無關的「法效−N%」洗版。
-    出現條件:力竭 / 命中實際損失 ≥ FATIGUE_TAG_MIN / (會施法且法效折減 ≥ FATIGUE_TAG_MIN)。"""
+      · evasion(R235)= 敵方攻擊命中你的機率「最多增加幾個百分點」(上界)= 閃避被體力折減後少扣的命中:
+                min(上限, 滿體力的最終閃避) − min(上限, 出招後體力的最終閃避)。最終閃避走 player_evasion(resolve_attack
+                同一個函式:總和 → 體力曲線 → R191 歸零 → R232 超載);敵方在玩家出手之後才攻擊 → 用「出招後」的體力比例;
+                被 EVASION_TOTAL_CAP 吸收的損失不算。🔴 與 hit 不同,這裡**不逐敵走命中鏈**:敵方自身的最終命中率還會被
+                HIT_CHANCE_FLOOR / CEIL 夾住,夾限對差值只會縮小(1-Lipschitz)→ 此數字**永不低估**,對「命中率本來就貼著
+                下限的弱敵」(mudcrab / giant_rat 等)實際增幅較小(R235 審查 F1:12,000 組逐位元對帳,低估 0 次、高估只出現在
+                這類弱敵)。故顯示文字寫「最多 +N」;逐敵精算需知道敵方本回合選哪一招(R43 多攻擊模式),不做。
+                需要 gamedata,沒有 → 0。`evasion_mult` = 出招後體力下的閃避倍率(說明文字用)。
+    出現條件:力竭 / 命中實際損失 ≥ FATIGUE_TAG_MIN / (會施法且法效折減 ≥ FATIGUE_TAG_MIN) / 閃避實際損失 ≥ FATIGUE_TAG_MIN。"""
     if not _is_player(player) or player.max_fatigue <= 0:
         return None
     ratio_now = _fatigue_ratio(player)
@@ -881,10 +927,15 @@ def fatigue_penalty_view(player, gamedata: GameData | None = None, enemies=()) -
         hit = hit_nominal
     caster = bool(getattr(player, "spells", None))
     power = formulas.fatigue_power_penalty(ratio_now) if caster else 0.0
+    evasion, evasion_mult = 0.0, formulas.fatigue_evasion_factor(ratio_swing)
+    if gamedata is not None:
+        cap = formulas.EVASION_TOTAL_CAP
+        evasion = max(0.0, min(cap, player_evasion(player, gamedata, 1.0)) - min(cap, player_evasion(player, gamedata, ratio_swing)))
     exhausted = player.fatigue <= 0
-    if not (exhausted or hit >= FATIGUE_TAG_MIN or (caster and power >= FATIGUE_TAG_MIN)):
+    if not (exhausted or hit >= FATIGUE_TAG_MIN or (caster and power >= FATIGUE_TAG_MIN) or evasion >= FATIGUE_TAG_MIN):
         return None
-    return {"hit": hit, "hit_nominal": hit_nominal, "power": power, "caster": caster, "exhausted": exhausted}
+    return {"hit": hit, "hit_nominal": hit_nominal, "power": power, "caster": caster, "exhausted": exhausted,
+            "evasion": evasion, "evasion_mult": evasion_mult}
 
 
 def fatigue_on_kill(player, enemy, gamedata: GameData) -> None:
@@ -1222,19 +1273,9 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
     archetype = (bound.get("archetype") if bound else (wdef.get("archetype") if wdef else None))
     speed = _swing_speed(wdef)
     fr = _fatigue_ratio(attacker)
-    evasion = (formulas.dodge_evasion(defender.skill("acrobatics"))
-               + mastery.evasion_bonus(defender, gamedata)
-               + formulas.agility_evasion(_agility(defender))   # R63 敏捷第二段:過 100 漸近 +0.12(命中下夾 0.05 仍在)
-               + _ride_evasion(defender)) if _is_player(defender) else 0.0   # 騎射閃避:聚合相加,不遮蔽
-    if evasion and defender.fatigue <= 0:
-        evasion *= 0.5   # R141 現實邏輯:力竭懲罰也打防端 —— 腿軟閃不動(原只罰攻/施法)
-    _ovx = _is_player(defender) and _overextended(defender)   # R191 搏命連斬:還擊期間門戶大開(純讀;無效果 → False)
-    if _ovx:
-        evasion = 0.0    # 來不及閃(只歸零玩家自己的閃避;命中上下限不動)
-    if evasion and _is_player(defender):   # R232 超載:閃避總和先夾 EVASION_TOTAL_CAP 再乘 (1 − 閃避項)(後夾 → 不被上限遮蔽);沒超載乘數 1.0 → 不動
-        _em = encumbrance.evasion_mult(defender, gamedata)
-        if _em != 1.0:
-            evasion = min(formulas.EVASION_TOTAL_CAP, evasion) * _em
+    # R235:閃避單一出處(總和 → 體力曲線〔原 R141「力竭 ×0.5」〕→ R191 歸零 → R232 超載);戰鬥卡片「閃避−N%」預覽共用同一函式
+    evasion = player_evasion(defender, gamedata)
+    _ovx = _is_player(defender) and _overextended(defender)   # R191 搏命連斬:還擊期間門戶大開(純讀;無效果 → False;下方反制 / 練功閘仍讀它)
     block_pen = mastery.block_hit_penalty(defender, gamedata) if defender_blocking else formulas.BLOCK_HIT_PENALTY
     wmod = mastery.weapon_mod(attacker, gamedata, wpn_skill_id) if _is_player(attacker) else {}
     # 最終命中率:原樣搬到 _hit_chain(R197;與戰鬥卡片「命中−N%」預覽共用 → 預覽 = 實擲;含 0.95 二次夾限)

@@ -398,7 +398,7 @@ def _player_state_tags(player, gamedata, enemies=()) -> list:
     out = []
     fv = _combat.fatigue_penalty_view(player, gamedata, enemies)
     if fv:
-        hit, power = pct(fv["hit"]), pct(fv["power"])
+        hit, power, evasion = pct(fv["hit"]), pct(fv["power"]), pct(fv["evasion"])
         parts, tips = [], []
         if hit >= 1:
             parts.append(f"命中−{hit}%")
@@ -406,12 +406,19 @@ def _player_state_tags(player, gamedata, enemies=()) -> list:
                         f"出招會先耗體力再擲命中,故以出招後的體力計)")
         elif fv["hit_nominal"] >= _combat.FATIGUE_TAG_MIN:
             tips.append(f"你的普通攻擊命中已頂著上限,體力不足(公式上 −{pct(fv['hit_nominal'])} 個百分點)對命中幾乎無損")
+        if evasion >= 1:                                   # R235:閃避併入體力曲線(不再是歸零才砍半的懸崖)
+            parts.append(f"閃避−{evasion}%")
+            tips.append(f"閃避值 ×{fv['evasion_mult']:.2f}:敵方攻擊命中你的機率最多 +{evasion} 個百分點"
+                        f"(已計入 {pct(formulas.EVASION_TOTAL_CAP)}% 閃避上限與超載;敵方在你出手之後才攻擊,故以出招後的體力計;"
+                        f"命中率本來就很低的弱敵,實際增幅較小)")
         if fv["caster"] and power >= 1:
             parts.append(f"法效−{power}%")
             tips.append(f"法術效果 −{power}%(以出招前的體力計)")
         tip = ("體力偏低的懲罰:" + ";".join(tips) + "。") if tips else ""
-        tip += ("力竭時另有:閃避減半、格擋姿態暫停、盾牆會落下(須重立)。" if fv["exhausted"] else "體力恢復後消失。")
-        red = fv["exhausted"] or fv["hit"] >= 0.15 or (fv["caster"] and fv["power"] >= 0.15)
+        tip += ("力竭時另有:格擋姿態暫停、盾牆會落下(須重立)。" if fv["exhausted"] else "體力恢復後消失。")
+        red_pct = pct(_combat.FATIGUE_TAG_RED)             # 紅字看「畫面上顯示的數字」(四捨五入後)≥ 門檻,與 chip 同口徑(R235 審查 N4:原用原始值 →
+        red = (fv["exhausted"] or hit >= red_pct or evasion >= red_pct                   # 原始 9.6% 顯示「命中−10%」卻不紅)
+               or (fv["caster"] and power >= red_pct))
         out.append({"s": " ".join(["力竭" if fv["exhausted"] else "體力不足"] + parts),
                     "good": False if red else None, "tip": tip})
     status = _combat.second_breath_status(player, gamedata) if gamedata is not None else None

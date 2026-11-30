@@ -15,7 +15,8 @@
              (閘 / 標籤 / 扣除同一個整數);盾反耗體 / 變回人形 / 非戰鬥耗體不乘(`tests/test_fixed_fatigue_r233.py` 登記表有理由);
       逃跑 / 撤退   `combat.flee_probability` / `combat.stealth_retreat_chance` 在各自夾限之後再減,不低於既有下限;
       命中   `combat._hit_chain` 後減(同踉蹌 / 遲緩 / 凍麻的先例:夾 0.05,放在偷襲下限之前 → 偷襲先機不被吃掉);
-      閃避   `combat.resolve_attack` 的閃避總和先夾 EVASION_TOTAL_CAP 再乘 (1 − 閃避項)(R141 力竭 ×0.5 是同型先例,但那個先乘後夾)。
+      閃避   `combat.player_evasion`(R235 起單一出處,resolve_attack 取用)的閃避總和先夾 EVASION_TOTAL_CAP 再乘 (1 − 閃避項)
+             (體力折減〔原 R141 力竭 ×0.5,R235 併入凸曲線〕是同型先例,但那個先乘後夾;超載是先夾後乘)。
   ‧ 沒超載 = 每個讀取端拿到恆等值(×1.0 / −0.0)→ 呼叫端逐位元組同舊。sim 構築只佔容量 2%~20% → 所有 sim 基準不動。
   ‧ 只有玩家;戰利品仍無上限入袋(靠懲罰自限);房產倉庫與同伴裝備不計重(玩家的減重出口)。
 

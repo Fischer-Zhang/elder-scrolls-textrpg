@@ -682,7 +682,7 @@ def test_hit_ceiling_tip_follows_the_constant():
     from tests import test_r197_fatigue_breath as R
     foe = R._foe("bandit")
     c = R._BUILDS["劍士(未飽和)"]()
-    R._set_swing_ratio(c, 0.6)
+    R._set_swing_ratio(c, 0.3)       # R235:過半體力不受影響(沒有標籤);低於一半才有「命中−N%」與其說明
     saved = formulas.HIT_CHANCE_CEIL
     formulas.HIT_CHANCE_CEIL = 0.99
     try:

@@ -85,10 +85,12 @@ def test_node_data_option_id_stable_per_kill_rider_kept_and_getter_only_when_sel
 
 # --- ② 重構不改既有復生(黃金值;對 HEAD 原樹 52 場景差分逐位元組同,見 handoff R203d)-------------------
 def test_reanimate_spell_unchanged_after_extracting_pick_and_raise_helpers_golden_values():
+    # R235:體力係數改「過半才開始 + 凸曲線」→ 體力比 0.1 / 0.5 兩筆的 max_health 隨之變(29→31、43→49;0.1 的係數 0.775→0.8211、
+    # 0.5 的 0.875→1.0);其餘欄位不變。以舊線性係數重跑這三筆仍逐項 = 舊值(證明抽出 helper 後的管線沒被動到,只有體力係數換了)。
     golden = [  # (um, soul75, 體力比, 法術, 屍體模板) → (max_health, summon_power, summon_turns, token 餘量, 法力餘量, 體力餘量)
         (("undead_dominion", None, 1.0, "reanimate_thrall", "bandit"), (55, 1.56, 7, 38, 4974, 193.0)),
-        (("undead_dominion", None, 0.1, "reanimate_corpse", "draugr"), (29, 1.56, 5, 39, 4976, 14.0)),
-        (("lasting_summon", "soul_harvest", 0.5, "reanimate_thrall", "draugr"), (43, 1.3, 7, 38, 4974, 93.0)),
+        (("undead_dominion", None, 0.1, "reanimate_corpse", "draugr"), (31, 1.56, 5, 39, 4976, 14.0)),
+        (("lasting_summon", "soul_harvest", 0.5, "reanimate_thrall", "draugr"), (49, 1.3, 7, 38, 4974, 93.0)),
     ]
     for (um, sc, ff, sid, tid), want in golden:
         c = _mage(sc, um, ff)

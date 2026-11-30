@@ -520,16 +520,34 @@ def rest_fatigue_amount(athletics_skill: int) -> int:
     return int(REST_FATIGUE_BASE + max(0, athletics_skill) * REST_FATIGUE_PER_SKILL)
 
 
+# --- R235 體力不足的共用曲線(命中 / 法效 / 閃避三者共用)--------------------------------------------
+# 取代 R197 以前「從滿體力起算、線性」的減成:體力比例 r ≥ KNEE 完全不受影響(不累時能全力戰鬥);低於 KNEE 才開始變差,
+# 且非線性 —— c(r) = ((KNEE − r) / KNEE) ** EXP,EXP > 1:剛過門檻幾乎無感、越接近見底掉得越快(KNEE 處斜率 0,無折角)。
+# r = 0 時 c = 1 → 三條折減各到「空體終點」:命中 −FATIGUE_HIT_PENALTY、法效 ×(1 − CAST_FATIGUE_POWER_PENALTY)、
+# 閃避 ×(1 − FATIGUE_EVASION_PENALTY)。終點與 R141 / R197 的「力竭」數值完全相同(歸零那一點的數字不動),只改「走向歸零」的路。
+# 調 KNEE / EXP = 動戰鬥常數 → 必跑 sim_assassin + sim_dungeon(含 `dist`)(見 handoff R235);兩常數各自獨立,量完不對只改常數。
+FATIGUE_PENALTY_KNEE = 0.5
+FATIGUE_PENALTY_EXP = 1.5
+
+
+def fatigue_curve(fatigue_ratio: float) -> float:
+    """體力不足的共用曲線 c(r) ∈ [0, 1]:r ≥ KNEE → 0;r = 0 → 1;之間單調遞減。r 夾在 [0, 1]。"""
+    r = max(0.0, min(1.0, fatigue_ratio))
+    if r >= FATIGUE_PENALTY_KNEE:
+        return 0.0
+    return ((FATIGUE_PENALTY_KNEE - r) / FATIGUE_PENALTY_KNEE) ** FATIGUE_PENALTY_EXP
+
+
 # --- 施法體力(法師三系資源對稱:施法也耗體力、力竭則法效降)---------------
 CAST_FATIGUE_BASE = 3              # 固定底耗(低於近戰 6:便宜法術不該比揮劍更累)
 CAST_FATIGUE_PER_MAGICKA = 0.15   # 隨有效魔耗線性 → 大法術/過載更累
-CAST_FATIGUE_POWER_PENALTY = 0.25 # 力竭法效折減(鏡像近戰命中 −0.25:滿體×1.0、空體×0.75)
+CAST_FATIGUE_POWER_PENALTY = 0.25 # 力竭法效折減的空體終點(鏡像近戰命中 −0.25:空體×0.75;過半體力 ×1.0,中間走 fatigue_curve)
 
 
 def cast_fatigue_power_factor(fatigue_ratio: float) -> float:
-    """低體力削弱法效(damage/heal/shield/summon 一致):滿體×1.0、空體×0.75
+    """低體力削弱法效(damage/heal/shield/summon 一致):體力過半 ×1.0、空體 ×0.75,中間走 fatigue_curve(R235;原線性)
     (近戰低體力降命中、法術不擲命中,故改削威力 → 跨系統對稱)。"""
-    return 1.0 - (1.0 - max(0.0, min(1.0, fatigue_ratio))) * CAST_FATIGUE_POWER_PENALTY
+    return 1.0 - fatigue_curve(fatigue_ratio) * CAST_FATIGUE_POWER_PENALTY
 
 
 BLOCK_HIT_PENALTY = 0.15        # 對方格擋時攻擊命中率的基礎扣減
@@ -546,17 +564,29 @@ HIT_CHANCE_FLOOR = 0.03   # 命中下限(R71:0.05→0.03·提高閃避上限·�
 HIT_CHANCE_CEIL = 0.95    # 命中上限
 
 # R197:低體力懲罰的單一出處。`hit_chance`(命中判定)與戰鬥卡片「體力不足 / 力竭」標籤共用 → 預覽 = 實擲。
-# (原 hit_chance 內寫死的 0.25;值不變 → 既有行為逐位元組同。與 CAST_FATIGUE_POWER_PENALTY 鏡像:滿體 0、空體 −0.25。)
+# (原 hit_chance 內寫死的 0.25;值不變。與 CAST_FATIGUE_POWER_PENALTY 鏡像:空體終點 −0.25;R235:過半體力 0,中間走 fatigue_curve。)
 FATIGUE_HIT_PENALTY = 0.25
 
 
 def fatigue_hit_penalty(fatigue_ratio: float) -> float:
-    """低體力造成的命中折減(百分點 / 100):滿體 0、空體 FATIGUE_HIT_PENALTY。"""
-    return (1.0 - max(0.0, min(1.0, fatigue_ratio))) * FATIGUE_HIT_PENALTY
+    """低體力造成的命中折減(百分點 / 100):體力過半 0、空體 FATIGUE_HIT_PENALTY,中間走 fatigue_curve(R235;原線性)。"""
+    return fatigue_curve(fatigue_ratio) * FATIGUE_HIT_PENALTY
+
+
+# R235:閃避併入體力曲線。R141 原為「fatigue ≤ 0 → 閃避 ×0.5」一步砍半的懸崖(使用者:閃避率不該進懸崖)→ 改成同一條曲線:
+# 過半體力不受影響、空體終點仍 ×0.5(= 原值,歸零那一點的數字不動)、中間走 fatigue_curve。乘在閃避總和上、夾限 EVASION_TOTAL_CAP 之前
+# (與 R141 同位置;R232 超載乘數在夾限之後)。單一出處:combat.player_evasion(resolve_attack 與標籤預覽共用)。
+FATIGUE_EVASION_PENALTY = 0.5
+
+
+def fatigue_evasion_factor(fatigue_ratio: float) -> float:
+    """低體力造成的閃避倍率:體力過半 ×1.0、空體 ×(1 − FATIGUE_EVASION_PENALTY) = ×0.5,中間走 fatigue_curve。"""
+    return 1.0 - fatigue_curve(fatigue_ratio) * FATIGUE_EVASION_PENALTY
 
 
 def fatigue_power_penalty(fatigue_ratio: float) -> float:
-    """低體力造成的法效折減比例(= 1 − cast_fatigue_power_factor):滿體 0、空體 CAST_FATIGUE_POWER_PENALTY。"""
+    """低體力造成的法效折減比例(= 1 − cast_fatigue_power_factor):過半體力 0(R235 門檻)、空體 CAST_FATIGUE_POWER_PENALTY,
+    其間走 fatigue_curve 的凸曲線。"""
     return 1.0 - cast_fatigue_power_factor(fatigue_ratio)
 
 

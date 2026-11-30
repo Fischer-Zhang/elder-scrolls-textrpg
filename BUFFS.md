@@ -241,7 +241,8 @@
 ### 全域施法調變
 | 效果 | kind | 數值 |
 |---|---|---|
-| 力竭法效折減 cast_fatigue_power_factor | 傷害/續航/減傷 | 1.0−(1−fatigue_ratio)×0.25:滿體×1.0、空體×0.75;乘進 _power(damage/heal/shield/ward/imbue/empower/summon HP 一致削) |
+| 力竭法效折減 cast_fatigue_power_factor | 傷害/續航/減傷 | 〔R235 改曲線〕1.0−c(r)×0.25,c(r)=`fatigue_curve`=((0.5−r)/0.5)^1.5(r≥0.5 → 0):體力過半×1.0、空體×0.75,中間非線性(r=0.3→×0.937、0.1→×0.821);乘進 _power(damage/heal/shield/ward/imbue/empower/summon HP 一致削) |
+| 體力不足閃避折減 fatigue_evasion_factor(R235;取代 R141「fatigue≤0 → ×0.5」歸零一步砍半) | 命中(扣敵命中) | ×(1−c(r)×0.5):過半×1.0、空體×0.5(= R141 原值),中間走同一條 `fatigue_curve`(r=0.3→×0.87、0.1→×0.64);乘在閃避總和上、夾 EVASION_TOTAL_CAP 之前、R232 超載乘數之前(`combat.player_evasion` 單一出處,resolve_attack 與標籤「閃避−N%」預覽共用);R191「來不及閃」仍歸零;命中同曲線:−0.25·c(r)(`fatigue_hit_penalty`) |
 | ★法術威力 `magic._power` 組成(R67 曲線·**R214 屬性依學派**) | 傷害/續航/減傷 | (0.7+技能/150+里程碑+奧術連鎖)×**屬性威力**×(1+法袍套裝+法杖焦點+誓福)×力竭;屬性威力曲線:≤50 ×1.0、100 ×1.30、過 100 漸近 +45%;**屬性 = skills.json 該學派 `attr`**:毀滅 / 召喚=智力、恢復 / 變化 / 神秘=意志、幻術=魅力(幻術只有號令吃威力);智力另管魔力池(×2) | 不吃威力:凝神 / 聖化領域 / 束縛兵刃 / 控制類效果;亡者攻擊 `undead_attack_scale` 沿用智力(召喚系) |
 
 ---
