@@ -13,7 +13,7 @@ from tesrpg.gamedata import GameData, get_gamedata
 from tesrpg.rng import RNG, make_seed
 from tesrpg.state import GameState
 from tesrpg.systems import (achievements, aiwar, alchemy, boons, brotherhood, camp, combat, court, crafting, crime, dialogue, diseases, divines, dungeon,
-                            dungeoncrawl, enchanting, events, factions, freight, hall, housing, inventory, landmarks, legacy,
+                            dungeoncrawl, enchanting, encumbrance, events, factions, freight, hall, housing, inventory, landmarks, legacy,
                             lycanthropy, magic, mastery, meals, mounts, necromancy, party, politics, potion_buff, powers,
                             progression, quests, race_ability, saves, skooma, smithing, spellfx, stats, trials, undercover, vampirism, warband, world, worldpulse, worldstate)
 from tesrpg.ui import console as ui
@@ -468,6 +468,22 @@ def _expire_meal(state: GameState, gamedata: GameData) -> None:
     for ev in meals.update(state, gamedata):
         if ev["kind"] == "meal_expire":
             ui.message(f"飽足感過去了 —— 「{ev['name']}」的飽食效果消退。", style="grey70")
+
+
+def _warn_overload(state: GameState, gamedata: GameData) -> None:
+    """R232 超載提示:剛進入超載(撿太多 / 羽落術到期 / 下坐騎 / 力量被削)時當下報一次;回到上限內才重置。
+    暫態旗 `_overload_warned` 不入檔(比照九神 `_virtue_warned`)→ 讀檔後仍超載會再報一次;沒超載 = 什麼都不做(零訊息、零 rng)。"""
+    char = state.player
+    e = encumbrance.effects(char, gamedata)
+    if not e["u"]:
+        char._overload_warned = False
+        return
+    if getattr(char, "_overload_warned", False):
+        return
+    char._overload_warned = True
+    w, cap = inventory.total_weight(char, gamedata), inventory.max_weight(char, gamedata)
+    ui.message(f"⚖ 你背得超過上限了(負重 {w:g}/{cap},超載 {max(1, round(e['o'] * 100))}%·{e['stage']}):{encumbrance.effect_text(e)}。"
+               "丟棄、賣掉、存進房產倉庫或交給同伴,可以減輕負重。", style="yellow")
 
 
 def _expire_timed_effects(state: GameState, gamedata: GameData) -> None:
@@ -1561,7 +1577,7 @@ def run_battle(state: GameState, gamedata: GameData, enemies, companions=None,
                                         magnitude=formulas.CRIPPLING_WEAKEN, turns=formulas.CRIPPLING_TURNS)
                     _cmsg(f"{tgt.name}被牽制射壓制,攻勢一時削弱。", style="cyan")
                 if action["type"] == "skirmish":   # 射後遁走:複用既有 vanish 三道煞車(防無限風箏)
-                    combat.player_vanish_cost(player)
+                    combat.player_vanish_cost(player, gamedata)
                     attempt = vanishes_done
                     vanishes_done += 1
                     if combat.try_vanish(player, len(alive_e()), attempt, state.rng, gamedata):
@@ -1714,7 +1730,7 @@ def run_battle(state: GameState, gamedata: GameData, enemies, companions=None,
             else:
                 _cmsg("此刻無法標記該目標。", style="grey70")
         elif action["type"] == "vanish":
-            combat.player_vanish_cost(player)        # 隱遁耗大量體力(連續隱遁會耗竭)
+            combat.player_vanish_cost(player, gamedata)   # 隱遁耗大量體力(連續隱遁會耗竭;R232 超載再加重)
             attempt_used = vanishes_done
             vanishes_done += 1                       # 每次「嘗試」即遞增 → 成功率遞減真正生效
             if combat.try_vanish(player, len(alive_e()), attempt_used, state.rng, gamedata):
@@ -2434,7 +2450,7 @@ def _travel_hop(state: GameState, gamedata: GameData, dest: str) -> str:
     供 `_travel_to`(單跳)與 `_travel_route`(長途逐跳,遇戰中斷交還控制)共用。"""
     _b0 = getattr(state, "battles_fought", 0)   # R114D:本跳前的實戰數 → 末尾比對判「是否打過」
     interrupted = False   # R114D:遇到「懲罰類」敵意遭遇(即使逃/繳/服刑未開打)也中斷長途,不繞過處罰
-    _expire_meal(state, gamedata)   # R231 階段 3:長途逐跳之間沒有每圈 update → 每跳起點先收掉到期的飽食(腳程 / 抗疾病附帶才不會過期還生效)
+    _expire_timed_effects(state, gamedata)   # R231 階段 3 / R232:長途逐跳之間沒有每圈 update → 每跳起點先收掉到期的限時效果(飽食的腳程 / 抗疾病附帶、羽落術的 +50 負重、限時藥水都不會過期還生效;與手動逐跳等價 —— 審查發現原本只收飽食)
     res = world.travel(state.player, gamedata, dest, state.time, state.rng)
     foe = res["foe"]
     # 路途伏擊:R84 賞金獵人(通緝)優先,否則 R96 宿敵公會打手;觸發則「取代」本趟一般遭遇
@@ -2524,6 +2540,7 @@ def _travel_route(state: GameState, gamedata: GameData, dest_final: str) -> str 
         status = _travel_hop(state, gamedata, hop)
         if status == "dead":
             return "dead"
+        _warn_overload(state, gamedata)   # R232:途中撿戰利品 / 事件獎勵而超載 → 當下報(長途趕路中途沒有 game_loop 圈,原本要等到抵達;審查發現)
         if status == "fought" and hop != dest_final:   # 途中遇襲且未達終點 → 停下(可歇息後再續行)
             ui.message(f"途中的變故打斷了行程,你在{gamedata.location(hop)['name']}停下腳步 ——"
                        f" 歇息後可再啟程前往{name}。", style="yellow")
@@ -7075,6 +7092,9 @@ def game_loop(state: GameState, gamedata: GameData) -> None:
 
         # 房產「精神飽滿」:依到期刷新現行快取(progression.use_skill 讀;過期則本圈起 xp 回中性)
         housing.refresh_well_rested(state.player, state.time.absolute_hours())
+
+        # 超載(R232):剛超過上限 / 容量被動下降(羽落術到期、下坐騎、疾病)時當下報一次(撿戰利品後的下一圈也會報)
+        _warn_overload(state, gamedata)
 
         # 陣營大事件(動態政局):authored 時間軸觸發城邦易幟,廣播天下大勢
         for ev in worldstate.update(state, gamedata):

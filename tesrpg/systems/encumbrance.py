@@ -1,0 +1,123 @@
+"""R232 超載懲罰 —— 負重超過上限後,身體「很難正常發揮」。
+
+使用者 2026-11-30:「負重後續需要有超重懲罰」·「評估非線性,為了強化負重管理必須」·「應該影響命中與閃避(身背重物身體很難正常發揮)」;
+曲線與各管道最大值由 `sim_overload.py` / 評估量測定案(使用者「照建議」)。
+
+規格:
+  ‧ o = 超載比例 = (總重 − 上限) ÷ 上限(沒超 = 0)。上限 = `inventory.max_weight`(力量 ×5 + 羽落術 + 騎乘鞍袋)。
+  ‧ **非線性**:u = min(o, O_CAP) ** POWER(POWER = 1.5)。10% 內幾乎無感、25% 有感、50% 痛、75% 起癱瘓、100% 封頂。
+    (線性每多一斤代價固定 → 玩家只會「多囤一點、多忍一點」,沒有整理的壓力;凸函數讓輕微超載可容忍、重度超載是真的痛。)
+  ‧ 五個管道(u = 1 時的最大值):旅行時間 +100% / 戰鬥與施法體力消耗 ×3 / 逃跑與潛行撤退成功率 −0.60 / 命中 −0.30 / 閃避 ×0.40。
+  ‧ 掛法 —— 全部「後夾」:不被各自既有的上限遮蔽,也不改任何上限(使用者:命中 / 閃避夾限整體重議留待之後):
+      旅行   `world.travel_factor` 夾 floor 0.5 之後再 ×(1 + 旅行項);
+      耗體   `combat.attack_fatigue_cost` / `combat.player_vanish_cost` / `magic.spell_fatigue_cost` 乘上去;
+      逃跑 / 撤退   `combat.flee_probability` / `combat.stealth_retreat_chance` 在各自夾限之後再減,不低於既有下限;
+      命中   `combat._hit_chain` 後減(同踉蹌 / 遲緩 / 凍麻的先例:夾 0.05,放在偷襲下限之前 → 偷襲先機不被吃掉);
+      閃避   `combat.resolve_attack` 的閃避總和先夾 EVASION_TOTAL_CAP 再乘 (1 − 閃避項)(R141 力竭 ×0.5 是同型先例,但那個先乘後夾)。
+  ‧ 沒超載 = 每個讀取端拿到恆等值(×1.0 / −0.0)→ 呼叫端逐位元組同舊。sim 構築只佔容量 2%~20% → 所有 sim 基準不動。
+  ‧ 只有玩家;戰利品仍無上限入袋(靠懲罰自限);房產倉庫與同伴裝備不計重(玩家的減重出口)。
+
+零頂層依賴(`inventory` 在函式內區域匯入,免循環)。讀取端一律用本檔的存取函式,不要自己算 o / u。
+"""
+from __future__ import annotations
+
+POWER = 1.5          # 凸曲線指數
+O_CAP = 1.0          # 超載比例封頂(負重 = 2 × 上限 → u = 1)
+TRAVEL_MAX = 1.0     # u = 1:旅行時間 +100%
+FATIGUE_MAX = 2.0    # u = 1:戰鬥 / 施法體力消耗 ×(1 + 2) = ×3
+FLEE_MAX = 0.60      # u = 1:逃跑 / 潛行撤退成功率 −0.60(夾回既有下限)
+HIT_MAX = 0.30       # u = 1:命中 −0.30(後減,夾 HIT_FLOOR)
+EVASION_MAX = 0.60   # u = 1:閃避 ×(1 − 0.60) = ×0.40
+HIT_FLOOR = 0.05     # 與 `_hit_chain` 的踉蹌 / 遲緩 / 凍麻同一個後減下限
+RETREAT_FLOOR = 0.10 # 與 `formulas.stealth_retreat_chance` 的既有下限一致(test 鎖死)
+EPS = 1e-9           # 總重 ≤ 上限 + EPS 視為沒超載(浮點加總誤差:0.1 斤小件加起來恰好 250 常得 250.00000000000003 → 不可誤判超載 1%;審查發現)
+STAGES = ((0.25, "吃力"), (0.60, "沉重"), (float("inf"), "不堪重負"))   # 顯示用階段名(超載 ≤25% / ≤60% / 以上)
+
+
+def overload(char, gamedata) -> float:
+    """超載比例 o ≥ 0(沒超 = 0.0;容量 ≤ 0 而身上有東西 → 視為 O_CAP)。gamedata 為 None → 0.0(舊呼叫端 / 測試)。"""
+    if gamedata is None:
+        return 0.0
+    from tesrpg.systems import inventory
+    w = inventory.total_weight(char, gamedata)
+    cap = inventory.max_weight(char, gamedata)
+    if w <= cap + EPS:
+        return 0.0
+    if cap <= 0:
+        return O_CAP
+    return (w - cap) / cap
+
+
+def unit(o: float) -> float:
+    """非線性單位懲罰 u ∈ [0, 1]:min(o, O_CAP) ** POWER;o ≤ 0 → 0.0。"""
+    return min(o, O_CAP) ** POWER if o > 0 else 0.0
+
+
+def stage(o: float) -> str:
+    """階段名(吃力 / 沉重 / 不堪重負);沒超載 → ""。"""
+    if o <= 0:
+        return ""
+    return next(name for limit, name in STAGES if o <= limit)
+
+
+def effects(char, gamedata) -> dict:
+    """五個管道一次給齊(顯示與一次要多個值的呼叫端用):{o, u, stage, travel, fatigue, flee, hit, evasion}。
+    沒超載 = 恆等值(travel 0.0 / fatigue 1.0 / flee 0.0 / hit 0.0 / evasion 1.0)。"""
+    o = overload(char, gamedata)
+    u = unit(o)
+    if not u:
+        return {"o": 0.0, "u": 0.0, "stage": "", "travel": 0.0, "fatigue": 1.0, "flee": 0.0, "hit": 0.0, "evasion": 1.0}
+    return {"o": o, "u": u, "stage": stage(o), "travel": TRAVEL_MAX * u, "fatigue": 1.0 + FATIGUE_MAX * u,
+            "flee": FLEE_MAX * u, "hit": HIT_MAX * u, "evasion": 1.0 - EVASION_MAX * u}
+
+
+# --- 單值存取(熱路徑:沒超載就回恆等值,不建 dict)-----------------------------------------
+def travel_mult(char, gamedata) -> float:
+    """旅行耗時係數的乘數(`world.travel_factor` 夾 floor 之後再乘):沒超載 1.0。"""
+    u = unit(overload(char, gamedata))
+    return 1.0 + TRAVEL_MAX * u if u else 1.0
+
+
+def fatigue_mult(char, gamedata) -> float:
+    """戰鬥 / 施法體力消耗乘數:沒超載 1.0。"""
+    u = unit(overload(char, gamedata))
+    return 1.0 + FATIGUE_MAX * u if u else 1.0
+
+
+def flee_penalty(char, gamedata) -> float:
+    """逃跑 / 潛行撤退成功率的減項(各自夾限之後再減,不低於既有下限):沒超載 0.0。"""
+    u = unit(overload(char, gamedata))
+    return FLEE_MAX * u if u else 0.0
+
+
+def hit_penalty(char, gamedata) -> float:
+    """玩家攻擊命中的後減項(`combat._hit_chain`):沒超載 0.0。"""
+    u = unit(overload(char, gamedata))
+    return HIT_MAX * u if u else 0.0
+
+
+def evasion_mult(char, gamedata) -> float:
+    """玩家閃避乘數(先夾 EVASION_TOTAL_CAP 再乘):沒超載 1.0。"""
+    u = unit(overload(char, gamedata))
+    return 1.0 - EVASION_MAX * u if u else 1.0
+
+
+# --- 顯示 ----------------------------------------------------------------------------
+def effect_text(e: dict) -> str:
+    """一組 effects 的效果文字(HUD / 背包 / 角色卡 / 訊息共用;數字一律由常數算出,四捨五入)。
+    單位統一(審查發現原本混用):相對變化一律「×倍率」(旅行時間 / 耗體 / 閃避),絕對百分點一律「N 點」(命中 / 逃跑)。
+    ⚠ 旅行時間是**名目係數**:實際旅行是逐跳取整的整數小時(1 小時的短程要超載到六成以上才會變長),旅行選單顯示的才是實際時數。"""
+    segs = [("旅行時間 ×{:.2f}", round(1.0 + e["travel"], 2), 1.0), ("耗體 ×{:.2f}", round(e["fatigue"], 2), 1.0),
+            ("命中 −{} 點", round(e["hit"] * 100), 0), ("閃避 ×{:.2f}", round(e["evasion"], 2), 1.0),
+            ("逃跑 −{} 點", round(e["flee"] * 100), 0)]
+    parts = [fmt.format(v) for fmt, v, neutral in segs if v != neutral]   # 顯示值等於中性(×1.00 / −0 點)的項目不顯示;全中性 → 影響輕微
+    return " · ".join(parts) if parts else "影響輕微"
+
+
+def badge(char, gamedata):
+    """UI 用:超載 → {pct, stage, text, tip};沒超載 → None。pct 至少 1(超載就不顯示「0%」)。"""
+    e = effects(char, gamedata)
+    if not e["u"]:
+        return None
+    pct = max(1, round(e["o"] * 100))
+    return {"pct": pct, "stage": e["stage"], "text": f"超載 {pct}%·{e['stage']}", "tip": effect_text(e)}

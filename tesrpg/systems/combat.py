@@ -12,7 +12,7 @@ from tesrpg import formulas
 from tesrpg.gamedata import GameData
 from tesrpg.models import Character, Creature
 from tesrpg.rng import RNG
-from tesrpg.systems import divines, inventory, loot, magic, mastery, progression, race_ability, smithing, stats
+from tesrpg.systems import divines, encumbrance, inventory, loot, magic, mastery, progression, race_ability, smithing, stats
 
 
 # ======================================================================
@@ -1129,8 +1129,8 @@ def _swing_speed(wdef) -> float:
 
 
 def _hit_chain(attacker, defender, wpn_skill, speed, wmod, fr, defender_blocking, evasion, block_pen,
-               aimed: bool = False, sneaking: bool = False) -> float:
-    """一擊的最終命中率(純讀、零 rng):hit_chance → 武器速度 → 里程碑命中 → 瞄準射 → 踉蹌/遲緩/凍麻 → 偷襲下限。
+               aimed: bool = False, sneaking: bool = False, overload_hit: float = 0.0) -> float:
+    """一擊的最終命中率(純讀、零 rng):hit_chance → 武器速度 → 里程碑命中 → 瞄準射 → 踉蹌/遲緩/凍麻 → 超載後減(R232)→ 偷襲下限。
     自 resolve_attack 原樣搬出(逐位元組同舊);擲骰與戰鬥卡片預覽共用,二次夾限(上界 = formulas.HIT_CHANCE_CEIL〔R200 起引用常數,原為寫死 0.95〕;下界 0.05)也一併算入。"""
     chance = formulas.hit_chance(wpn_skill, _agility(attacker), _agility(defender),
                                  fr, defender_blocking, defender_evasion=evasion,
@@ -1147,6 +1147,8 @@ def _hit_chain(attacker, defender, wpn_skill, speed, wmod, fr, defender_blocking
         chance = max(0.05, chance - formulas.slow_hit_penalty(magic.slow_factor(attacker)))
     if (benumb := magic.benumb_hit_penalty(attacker)):   # 凍麻(冰系法術控場):純減命中(magnitude 驅動,各自夾 0.05)
         chance = max(0.05, chance - benumb)
+    if overload_hit:            # R232 超載:身背重物難以發揮 → 命中後減(同踉蹌 / 遲緩 / 凍麻:夾 0.05;放在偷襲下限之前 → 偷襲先機不被吃掉;呼叫端只對玩家攻擊方傳)
+        chance = min(chance, max(encumbrance.HIT_FLOOR, chance - overload_hit))   # 只減不增:本來就低於 0.05 的命中不會被地板「抬」上去(玩家端已先夾 ≥ 0.05,實際不可達;防呆)
     if sneaking:
         chance = max(chance, formulas.SNEAK_ATTACK_HIT_FLOOR)
     return chance
@@ -1161,7 +1163,8 @@ def plain_attack_hit_chance(player, enemy, gamedata: GameData, fatigue_ratio: fl
     _dmg, wpn_skill, wpn_skill_id = _weapon_profile(player, gamedata, None)
     wmod = mastery.weapon_mod(player, gamedata, wpn_skill_id)
     speed = _swing_speed(_swing_wdef(player, gamedata, beast, bound, great))
-    return _hit_chain(player, enemy, wpn_skill, speed, wmod, fatigue_ratio, False, 0.0, formulas.BLOCK_HIT_PENALTY)
+    return _hit_chain(player, enemy, wpn_skill, speed, wmod, fatigue_ratio, False, 0.0, formulas.BLOCK_HIT_PENALTY,
+                      overload_hit=encumbrance.hit_penalty(player, gamedata))   # R232 超載:預覽與 resolve_attack 同一個後減
 
 
 def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
@@ -1210,11 +1213,16 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
     _ovx = _is_player(defender) and _overextended(defender)   # R191 搏命連斬:還擊期間門戶大開(純讀;無效果 → False)
     if _ovx:
         evasion = 0.0    # 來不及閃(只歸零玩家自己的閃避;命中上下限不動)
+    if evasion and _is_player(defender):   # R232 超載:閃避總和先夾 EVASION_TOTAL_CAP 再乘 (1 − 閃避項)(後夾 → 不被上限遮蔽);沒超載乘數 1.0 → 不動
+        _em = encumbrance.evasion_mult(defender, gamedata)
+        if _em != 1.0:
+            evasion = min(formulas.EVASION_TOTAL_CAP, evasion) * _em
     block_pen = mastery.block_hit_penalty(defender, gamedata) if defender_blocking else formulas.BLOCK_HIT_PENALTY
     wmod = mastery.weapon_mod(attacker, gamedata, wpn_skill_id) if _is_player(attacker) else {}
     # 最終命中率:原樣搬到 _hit_chain(R197;與戰鬥卡片「命中−N%」預覽共用 → 預覽 = 實擲;含 0.95 二次夾限)
     chance = _hit_chain(attacker, defender, wpn_skill, speed, wmod, fr, defender_blocking, evasion, block_pen,
-                        aimed=aimed, sneaking=sneaking)
+                        aimed=aimed, sneaking=sneaking,
+                        overload_hit=(encumbrance.hit_penalty(attacker, gamedata) if _is_player(attacker) else 0.0))   # R232 超載
     skill_events: list[dict] = []
     hit = rng.chance(chance)
     _was_alive = is_alive(defender)   # R194 審查:擊殺 = 這一擊使目標『活→死』(對屍體再打不重複計、含同擊內附魔補的最後一刀)
@@ -1879,6 +1887,7 @@ def attack_fatigue_cost(player: Character, gamedata: GameData | None = None) -> 
         cost *= (1 - mastery.fatigue_cost_bonus(player, gamedata))   # 「不竭之軀」:戰鬥省體
         wsid = None if _bound_effect(player) is not None else gamedata.item(wid).get("skill")   # 獸形用獸爪技能(hand_to_hand),非裝備武器;R204 束縛兵刃不吃休眠武器的里程碑耗體(weapon_mod(None) 回空)
         cost += mastery.weapon_mod(player, gamedata, wsid).get("fatigue", 0)   # 「穿甲箭」draw_fatigue 代價
+        cost *= encumbrance.fatigue_mult(player, gamedata)   # R232 超載:身背重物更耗體(乘在最後,連同穿甲箭的加項一起;沒超載 ×1.0 → 逐位元組同舊)
     return cost
 
 
@@ -1888,9 +1897,12 @@ def player_block_cost(player: Character) -> None:
     player.fatigue = max(0, player.fatigue - cost)
 
 
-def player_vanish_cost(player: Character) -> None:
-    """隱遁消耗大量體力(運動越高越省);連續隱遁會耗竭體力,壓制無限風箏。"""
+def player_vanish_cost(player: Character, gamedata: GameData | None = None) -> None:
+    """隱遁消耗大量體力(運動越高越省);連續隱遁會耗竭體力,壓制無限風箏。
+    R232:給了 gamedata → 超載再乘 `encumbrance.fatigue_mult`(舊呼叫端 / sim 不帶 → 不動,逐位元組同舊)。"""
     cost = formulas.VANISH_FATIGUE_COST * formulas.fatigue_cost_factor(player.skill("athletics"))
+    if gamedata is not None:
+        cost *= encumbrance.fatigue_mult(player, gamedata)
     player.fatigue = max(0, player.fatigue - cost)
 
 
@@ -1899,7 +1911,12 @@ def flee_probability(player: Character, creature: Creature, gamedata: GameData |
     `mastery.escape_bonus` 加在緩肩之前;gamedata=None(舊呼叫端/測試)→ 0 加成 → 逐位元組同舊版。"""
     bonus = mastery.escape_bonus(player, gamedata) if gamedata is not None else 0.0
     chance = formulas.flee_chance(_speed(player), _agility(player), _speed(creature), bonus)
-    return min(0.95, chance + formulas.luck_fortune(player.attr("luck")))   # 幸運「時來運轉」
+    p = min(0.95, chance + formulas.luck_fortune(player.attr("luck")))   # 幸運「時來運轉」
+    if gamedata is not None:        # R232 超載:跑不快 → 夾限之後再減(不被緩肩 / 0.95 遮蔽),不低於既有下限;沒超載 0.0 → 不進分支
+        pen = encumbrance.flee_penalty(player, gamedata)
+        if pen:
+            p = max(formulas.FLEE_FLOOR, p - pen)
+    return p
 
 
 def try_flee(player: Character, creature: Creature, rng: RNG, gamedata: GameData | None = None) -> bool:
@@ -1939,8 +1956,13 @@ def vanish_cap(player: Character, gamedata: GameData | None = None) -> int:
 def stealth_retreat_chance(player: Character, enemies: list, gamedata: GameData | None = None) -> float:
     foe_speed = max((e.speed for e in enemies), default=0)
     bonus = mastery.escape_bonus(player, gamedata) if gamedata is not None else 0.0   # R195 健步如飛
-    return formulas.stealth_retreat_chance(player.skill("sneak"), _speed(player),
-                                           foe_speed, len(enemies), bonus)
+    p = formulas.stealth_retreat_chance(player.skill("sneak"), _speed(player),
+                                        foe_speed, len(enemies), bonus)
+    if gamedata is not None:        # R232 超載:身背重物難以悄悄脫身 → 夾限之後再減,不低於既有下限 0.10;沒超載 0.0 → 不進分支
+        pen = encumbrance.flee_penalty(player, gamedata)
+        if pen:
+            p = max(encumbrance.RETREAT_FLOOR, p - pen)
+    return p
 
 
 def try_stealth_retreat(player: Character, enemies: list, rng: RNG, gamedata: GameData | None = None) -> bool:

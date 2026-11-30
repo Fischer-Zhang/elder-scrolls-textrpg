@@ -116,7 +116,7 @@ def act_assassin(c, tgt, rng, st):
     if c.health < c.max_health * 0.45 and combat.can_vanish(c, gd) \
             and combat.try_vanish(c, len(st["enemies"]), st["vanish"], rng, gd):
         st["vanish"] += 1
-        combat.player_vanish_cost(c)
+        combat.player_vanish_cost(c, gd)
         st["opening"] = True
         return
     op = st["opening"]

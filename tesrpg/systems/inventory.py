@@ -221,7 +221,9 @@ def can_carry(char: Character, gamedata: GameData, item_id: str, qty: int = 1) -
 
 
 def is_overencumbered(char: Character, gamedata: GameData) -> bool:
-    return total_weight(char, gamedata) > max_weight(char, gamedata)
+    """是否超載(R232:單一出處 `encumbrance.overload`,含浮點容差 → 「剛好滿載」不算超載;HUD / 背包 / 商店的紅字與徽記共用)。"""
+    from tesrpg.systems import encumbrance
+    return encumbrance.overload(char, gamedata) > 0
 
 
 # --- 裝備 ---------------------------------------------------------------

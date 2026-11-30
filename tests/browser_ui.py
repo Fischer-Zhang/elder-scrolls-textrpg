@@ -776,6 +776,89 @@ class BrowserRegression(unittest.TestCase):
             "t => { const r = document.querySelector('.kv[title]'); return r && r.getAttribute('title') === t; }", arg=nasty)
         self.assertEqual(self.page.locator(".kv:has(> .lab:text-is('護甲'))").first.locator("b").count(), 0)
 
+    def test_overload_badge_reaches_hud_inventory_shop_and_sheet_with_escaped_tips_r232(self) -> None:
+        """R232:超載徽記走「真 view-model → 真前端」:HUD 紅 chip(有懲罰時取代「負重將滿」)、背包 / 商店負重條、角色卡負重列;
+        title 屬性須正確轉義(提示含引號 / 角括號不得破壞屬性或注入元素);沒超載回到「負重將滿」。"""
+        import tesrpg.ui.console as ui
+        from tesrpg.creation import build_character
+        from tesrpg.gamedata import get_gamedata
+        from tesrpg.systems import inventory
+
+        gd = get_gamedata()
+        char = build_character(gd, name="客", sex="male", race="nord", birthsign="warrior", class_id="warrior")
+        cap = inventory.max_weight(char, gd)
+        while inventory.total_weight(char, gd) < cap * 1.4:
+            inventory.add_item(char, "freight_crate_light", 1)
+        inv = ui._inventory_view(char, gd)
+        shop = ui._shop_view(char, gd, "whiterun", ["iron_sword"])
+        sheet = ui._sheet_view(char, gd)
+        badge = inv["overload"]
+        self.assertIsNotNone(badge)
+        self.assertEqual((shop["overload"], sheet["overload"]), (badge, badge))
+
+        def show(name: str, data: dict, hud: dict) -> None:
+            self.server.emit(
+                blocks=[{"kind": "view", "name": name, "data": data}],
+                prompt={"type": "menu", "title": "x", "options": [{"key": "__back__", "label": "返回"}],
+                        "extra_keys": [], "cta_keys": []},
+                hud=hud,
+            )
+
+        hud = dict(_hud(), encumbered=True, overload=badge)
+        show("inventory", inv, hud)
+        self._open(".inv-weight .iw-val")
+        chip = self.page.locator(".h-chip.red", has_text=badge["text"]).first
+        chip.wait_for(state="visible")
+        self.assertEqual(chip.get_attribute("title"), badge["tip"])
+        self.assertEqual(self.page.locator(".h-chip", has_text="負重將滿").count(), 0)            # 有懲罰時取代「將滿」
+        val = self.page.locator(".inv-weight .iw-val").first
+        self.assertIn(f"⚠超載 {badge['pct']}%·{badge['stage']}", val.inner_text())
+        self.assertEqual(val.get_attribute("title"), badge["tip"])
+        line = self.page.locator(".inv-overload").first                                            # 審查(D):效果直接印在負重條下(觸控沒有 hover)
+        line.wait_for(state="visible")
+        self.assertEqual(line.inner_text(), f"⚠ {badge['text']}:{badge['tip']}")
+
+        show("shop", shop, hud)
+        self.page.wait_for_function("() => (document.querySelector('.card-head') || {innerText: ''}).innerText.includes('商店')")
+        sval = self.page.locator(".inv-weight .iw-val").first
+        self.assertIn(f"⚠超載 {badge['pct']}%·{badge['stage']}", sval.inner_text())
+        self.assertEqual(sval.get_attribute("title"), badge["tip"])
+        self.assertEqual(self.page.locator(".inv-overload").first.inner_text(), f"⚠ {badge['text']}:{badge['tip']}")
+
+        show("sheet", sheet, hud)
+        self.page.wait_for_function("() => [...document.querySelectorAll('.kv .lab')].some(e => e.textContent === '負重')")
+        carry = self.page.locator("span[title]:has(> .lab:text-is('負重'))").first
+        self.assertIn(badge["text"], carry.inner_text())
+        self.assertEqual(carry.get_attribute("title"), sheet["encumbrance_tip"])
+        self.assertEqual(self.page.locator(".sheet-overload").first.inner_text(), f"⚠ {badge['tip']}")   # 效果文字直接可見
+
+        nasty = '超載 9%:"引號" <b>粗體</b> & 符號'
+        bad = dict(badge, tip=nasty)
+        show("inventory", dict(inv, overload=bad), dict(hud, overload=bad))
+        self.page.wait_for_function(
+            "t => { const e = document.querySelector('.inv-weight .iw-val'); return e && e.getAttribute('title') === t; }", arg=nasty)
+        self.page.wait_for_function(                                                                # HUD chip 的 title 也要整串原樣(沒轉義 → 屬性在第二個引號被截斷)
+            "t => { const c = [...document.querySelectorAll('.h-chip.red')].find(e => e.textContent.includes('超載')); "
+            "return !!c && c.getAttribute('title') === t; }", arg=nasty)
+        self.assertEqual(self.page.locator(".inv-weight b").count(), 0)
+        self.assertEqual(self.page.locator(".h-chip.red b").count(), 0)
+        self.assertEqual(self.page.locator(".inv-overload").first.inner_text(), f"⚠ {bad['text']}:{nasty}")   # 可見列文字原樣(含引號 / 角括號)
+        self.assertEqual(self.page.locator(".inv-overload b").count(), 0)
+        show("shop", dict(shop, overload=bad), dict(hud, overload=bad))
+        self.page.wait_for_function("() => (document.querySelector('.card-head') || {innerText: ''}).innerText.includes('商店')")
+        self.assertEqual(self.page.locator(".inv-overload").first.inner_text(), f"⚠ {bad['text']}:{nasty}")
+        self.assertEqual(self.page.locator(".inv-overload b").count(), 0)
+        show("sheet", dict(sheet, overload=bad), dict(hud, overload=bad))
+        self.page.wait_for_function("() => [...document.querySelectorAll('.kv .lab')].some(e => e.textContent === '負重')")
+        self.assertEqual(self.page.locator(".sheet-overload").first.inner_text(), f"⚠ {nasty}")
+        self.assertEqual(self.page.locator(".sheet-overload b").count(), 0)
+
+        show("inventory", dict(inv, over=False, overload=None), dict(_hud(), encumbered=True, overload=None))
+        self.page.locator(".h-chip", has_text="負重將滿").first.wait_for(state="visible")        # 沒超載:回到「負重將滿」
+        self.assertEqual(self.page.locator(".h-chip", has_text="超載").count(), 0)
+        self.assertNotIn("超載", self.page.locator(".inv-weight .iw-val").first.inner_text())
+        self.assertEqual(self.page.locator(".inv-overload").count(), 0)                            # 沒超載:可見列不存在
+
     def test_sheet_barter_row_shows_multipliers_with_breakdown_tip_r222(self) -> None:
         """R222:角色卡「議價」列顯示實際買賣倍率,hover 提示附來源分解(真 view-model → 真前端);
         值與 title 都須正確轉義(文字含引號 / 角括號時不得破壞屬性或注入元素)。"""

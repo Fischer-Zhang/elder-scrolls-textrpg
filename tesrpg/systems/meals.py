@@ -7,7 +7,7 @@
     (`boosted_hours`);預覽與實擲同走 `main.rest_outcome(..., now)`。旅店過夜本來就完全回復 → 飽食只在野外 / 短休有感。
   ‧ 附帶(每道至多一個,全在非戰鬥路徑):腳程(`world.travel_factor`)/ 休息法力回復(`main.rest_outcome`)/ 抗疾病(`magic.entity_resist` 的 disease 鍵;疊到總疾病抗 RESIST_CAP = 90 為止,不跨進免疫)。
     ⚠ 刻意不給屬性 / 技能 / 負重 —— 屬性 personality(魅力)經 `attr()` 會同時流進議價 / 幻術威力 / 安撫;
-    負重目前沒有超重懲罰(限時加成 = 永久多揹,還會鬆動押貨單載重門檻;使用者 2026-11-30 裁示後續補超重懲罰,屆時可重評)。
+    負重的超載懲罰已由 R232 補上(`systems/encumbrance.py`);飽食是否也附帶負重(限時加成 = 暫時多揹,會被超載懲罰折掉)仍待使用者裁示(handoff §6「超載後續」)。
   ‧ 吸血鬼與獸形不能吃(`cannot_eat`);其餘職業 / 種族不限。
 
 讀取端(`travel_bonus` / `resist` / `rest_magicka_extra`)與 divines 同模式:不查到期,剔除交每圈的 `update`(`main._expire_timed_effects`);

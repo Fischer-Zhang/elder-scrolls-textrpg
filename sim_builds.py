@@ -530,7 +530,7 @@ def _melee_sneak_act(c, boss, rng, st):
     if c.health < c.max_health * 0.45 and combat.can_vanish(c, gd) \
             and combat.try_vanish(c, 1, st["vanish"], rng, gd):
         # 保真:隱遁耗體力 + R71 隱遁不再無敵(對任何敵都不跳過攻擊)→ 純重置偷襲、照常挨打
-        st["vanish"] += 1; combat.player_vanish_cost(c); st["opening"] = True
+        st["vanish"] += 1; combat.player_vanish_cost(c, gd); st["opening"] = True
         st["skip_boss"] = False; return
     if not st["opening"] and _reckless_swing(c, boss, rng, st):   # R191 搏命連斬(偷襲先機在手時不用:連斬不吃偷襲)
         return                                                    # 戰技是獨立動作,不接 R136 連珠箭追加

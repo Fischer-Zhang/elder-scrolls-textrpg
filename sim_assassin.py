@@ -45,7 +45,7 @@ def _round(c, foes, rng, opening, used, stam=False):
     elif c.health < c.max_health * 0.45 and combat.can_vanish(c, gd) \
             and combat.try_vanish(c, len(alive), used[0], rng):
         used[0] += 1
-        combat.player_vanish_cost(c)         # 保真:隱遁耗體力(連續隱遁會耗竭→後續命中下降),對齊 main.py
+        combat.player_vanish_cost(c, gd)     # 保真:隱遁耗體力(連續隱遁會耗竭→後續命中下降),對齊 main.py(R232:帶 gamedata → 超載才吃得到;沒超載逐位元組同舊)
         vanished = True                      # R71:只重獲偷襲先機,不再讓敵人撲空
     else:
         tgt = min(alive, key=lambda e: e.health)
