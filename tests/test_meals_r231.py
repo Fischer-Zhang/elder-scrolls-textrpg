@@ -154,7 +154,7 @@ def test_every_inn_menu_is_common_plus_local_signatures():
 
 # --- 2 常數鎖 --------------------------------------------------------------------------
 def test_constants_are_locked():
-    assert (meals.MEAL_HOURS, meals.REST_MULT, meals.EAT_HOURS) == (24, 1.5, 1)
+    assert (meals.MEAL_HOURS, meals.REST_MULT, meals.EAT_HOURS, meals.RESIST_CAP) == (24, 1.5, 1, 90)
 
 
 # --- 3 槽位 ----------------------------------------------------------------------------
@@ -417,6 +417,89 @@ def test_disease_flavor_adds_only_the_disease_key_of_the_resist_table():
             assert got == base, mid
     assert hit == 7                                                                         # 1 道熟食 + 6 道名菜
     assert magic.entity_resist(c, None) is not None                                         # gamedata 為 None 的呼叫端不炸
+
+
+def _old_entity_resist(entity, gamedata):
+    """凍結的 R231 階段 3 之前的 `magic.entity_resist` 玩家分支(沒吃必須逐項同它,含鍵序)。"""
+    merged = dict(gamedata.races[entity.race].get("resist", {}))
+    for elem, val in gamedata.birthsigns.get(entity.birthsign, {}).get("resist", {}).items():
+        merged[elem] = merged.get(elem, 0) + val
+    for src in ("equip_resist", "vampire_resist", "mastery_resist", "werewolf_resist", "dagon_resist", "boon_resist",
+                "potion_resist", "divine_resist"):
+        for elem, val in getattr(entity, src, {}).items():
+            merged[elem] = merged.get(elem, 0) + val
+    merged["magic"] = merged.get("magic", 0) + formulas.willpower_magic_resist(entity.attr("willpower"))
+    return merged
+
+
+def test_without_a_disease_meal_entity_resist_is_identical_to_the_frozen_old_branch():
+    n = 0
+    for race in sorted(gd.races):
+        for sign in [s for s in ("warrior", "atronach", "mage") if s in gd.birthsigns]:
+            c = _char(race, sign)
+            c.equip_resist, c.potion_resist, c.divine_resist = {"fire": 10, "disease": 5}, {"disease": 12, "frost": 3}, {"disease": 20}
+            c.vampire_resist = {"disease": 100} if n % 2 else {}
+            for mid in [None] + [m for m, d in CAT.items() if d.get("flavor") != "disease"]:        # 沒吃 / 吃了非疾病菜
+                c.meal = {} if mid is None else {"id": mid, "expires_at": 1000}
+                assert list(magic.entity_resist(c, gd).items()) == list(_old_entity_resist(c, gd).items()), (race, sign, mid)
+                n += 1
+    assert n > 500
+
+
+def test_disease_flavor_stops_at_the_cap_and_never_pulls_a_higher_source_down():
+    """審查後使用者拍板 (b):飽食只能把總疾病抗推到 90,不跨進免疫;原本就 ≥ 90 的來源(吸血鬼 / 狼人的免疫)不被往下拉。"""
+    for base in range(-60, 161):                                                           # 純函式:任何原值 × 兩種附帶
+        for v in (15, 30):
+            out = meals._cap(base, v)
+            assert out >= base and out <= max(base, 90), (base, v, out)
+            assert out == (base + v if base + v <= 90 else max(base, 90)), (base, v, out)
+    for race in ("altmer", "bosmer", "redguard", "argonian"):                              # 真流程:疾病抗本來 75 的四個種族
+        c = _char(race)
+        assert magic.entity_resist(c, gd)["disease"] == 75
+        for mid in ("veg_stew", "horker_stew"):
+            _set_meal(c, 1000, mid, 24)
+            got = magic.entity_resist(c, gd)
+            assert got["disease"] == 90 and formulas.resist_multiplier(got, "disease") > 0, (race, mid)   # 不免疫
+    c = _char()                                                                            # 吸血鬼本身的免疫(100)不被拉到 90
+    c.vampire_resist = {"disease": 100}
+    _set_meal(c, 1000, "horker_stew", 24)
+    assert magic.entity_resist(c, gd)["disease"] == 100
+    c = _char()                                                                            # 上限是對「其餘來源的總和」算(飽食最後疊)
+    c.equip_resist, c.potion_resist = {"disease": 60}, {"disease": 20}
+    for mid in ("veg_stew", "horker_stew"):
+        _set_meal(c, 1000, mid, 24)
+        assert magic.entity_resist(c, gd)["disease"] == 90, mid
+    c.equip_resist = {"disease": 20}                                                       # 沒碰到上限 → 名目增量
+    _set_meal(c, 1000, "horker_stew", 24)
+    assert magic.entity_resist(c, gd)["disease"] == 20 + 20 + 30
+
+
+def test_effect_text_shows_the_real_gain_when_the_cap_bites():
+    """預覽 = 實擲:疾病抗本來就高的玩家看到的是受上限影響後的「實際 +N」(選單 chip / HUD / 吃的訊息同一段文字)。"""
+    nominal = "休息回復 ×1.5 · 抗疾病 +30"
+    assert meals.effect_text(gd, "horker_stew") == nominal == meals.effect_text(gd, "horker_stew", _char())    # 不給角色 / 沒碰上限 = 名目數字
+    for race in ("altmer", "bosmer", "redguard", "argonian"):
+        c = _char(race)
+        assert meals.effect_text(gd, "horker_stew", c) == nominal + "(上限 90,實際 +15)", race
+        assert meals.effect_text(gd, "veg_stew", c) == "休息回復 ×1.5 · 抗疾病 +15", race            # +15 剛好到 90,不用補註
+    c = _char()
+    c.equip_resist = {"disease": 85}
+    assert meals.effect_text(gd, "veg_stew", c).endswith("抗疾病 +15(上限 90,實際 +5)")
+    c.equip_resist = {"disease": 95}
+    assert meals.effect_text(gd, "veg_stew", c).endswith("(上限 90,實際 +0)")                    # 原值已超過上限:無加成,也不被拉低
+    c = _char("argonian")
+    assert meals.effect_text(gd, "skyrim_mead", c) == meals.effect_text(gd, "skyrim_mead")         # 非疾病菜不受影響
+    st = _state(c)
+    _set_meal(c, st, "horker_stew", 24)                                                            # 已經吃著:基準仍是「不含飽食」
+    assert "實際 +15" in meals.buff_label(c, gd)
+    assert any("實際 +15" in ch["text"] for ch in meals.chips(gd, "horker_stew", c))
+    c.meal = {}
+    seen, msgs, q = [], [], ["meal:horker_stew"]
+    with _Ui(menu=lambda title, opts, allow_back=False: (seen.append(list(opts)), q.pop(0) if q else None)[1],
+             message=lambda t, *a, **k: msgs.append(t)):
+        M._inn_meal(st, gd)
+    chips = next(o[2] for o in seen[0] if o[0] == "meal:horker_stew")
+    assert any("實際 +15" in ch["text"] for ch in chips) and any("實際 +15" in m for m in msgs)    # 選單 chip 與吃完的訊息
 
 
 # --- 6 不洩漏 --------------------------------------------------------------------------
@@ -686,7 +769,7 @@ def test_docs_state_the_shipped_numbers():
             f"法力 ×{meals.REST_MULT + fl['magicka']['dish']:g} / ×{meals.REST_MULT + fl['magicka']['signature']:g}",
             f"抗疾病(+{fl['disease']['dish']} / +{fl['disease']['signature']})",
             f"旅速係數減 {fl['travel']['dish']:.2f} / {fl['travel']['signature']:.2f}",           # 腳程的真義(審查補)
-            "吸血熱 / 狼人熱的感染機率"]                                                           # 抗疾病也擋詛咒感染(審查發現,文件如實寫)
+            "吸血熱 / 狼人熱的感染機率", f"最多只到 {meals.RESIST_CAP}"]                         # 抗疾病也擋詛咒感染、但有上限(審查發現 + 使用者裁示 (b))
     for s in must:
         assert s in text, s
     rest = _codex_text("休息與紮營")

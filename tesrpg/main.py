@@ -3745,7 +3745,7 @@ def _inn_meal(state: GameState, gamedata: GameData) -> None:
             p = meals.price(gamedata, mid)
             lbl = (f"{meals.name(gamedata, mid)}({meals.tier_label(gamedata, mid)}) — {p} 金"
                    + ("(金幣不足)" if char.gold < p else "") + f" · {meals.desc(gamedata, mid)}")
-            opts.append((f"meal:{mid}", lbl, meals.chips(gamedata, mid)))
+            opts.append((f"meal:{mid}", lbl, meals.chips(gamedata, mid, char)))
         choice = ui.menu(title, opts, allow_back=True)
         if choice is None:
             return
@@ -3757,7 +3757,7 @@ def _inn_meal(state: GameState, gamedata: GameData) -> None:
             ui.message(res["reason"], style="red")
             continue
         text = (f"你點了{meals.name(gamedata, mid)}({res['price']} 金),花 {meals.EAT_HOURS} 小時慢慢吃完。"
-                f"飽食 {meals.MEAL_HOURS} 小時:{meals.effect_text(gamedata, mid)}。")
+                f"飽食 {meals.MEAL_HOURS} 小時:{meals.effect_text(gamedata, mid, char)}。")
         if res["replaced"]:
             text += f"(取代了原有的「{meals.name(gamedata, res['replaced'])}」。)"
         ui.message(text, style="green")

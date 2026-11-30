@@ -1246,8 +1246,7 @@ def entity_resist(entity, gamedata) -> dict:
             merged[elem] = merged.get(elem, 0) + val
         for elem, val in getattr(entity, "divine_resist", {}).items():   # 九神祝福(R107;阿爾凱之佑疾病抗)
             merged[elem] = merged.get(elem, 0) + val
-        for elem, val in meals.resist(entity, gamedata).items():   # 旅店名菜的抗疾病附帶(R231 階段 3;只有 disease 鍵)
-            merged[elem] = merged.get(elem, 0) + val
+        meals.apply_resist(merged, entity, gamedata)   # 旅店名菜的抗疾病附帶(R231 階段 3;只有 disease 鍵,疊到 RESIST_CAP 為止 —— 審查後使用者拍板 (b))
         merged["magic"] = merged.get("magic", 0) + formulas.willpower_magic_resist(entity.attr("willpower"))  # R65 意志=精神壁壘
         return merged
     return getattr(entity, "resist", {}) or {}

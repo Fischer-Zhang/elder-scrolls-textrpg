@@ -5,7 +5,7 @@
   ‧ 單槽:`char.meal = {"id", "expires_at"}`(絕對遊戲小時;{} = 無)。新菜整包取代舊菜(同一道 = 刷新,不算取代)。
   ‧ 飽食 = 吃完 MEAL_HOURS 小時內,休息回復 ×REST_MULT(體力 / 生命 / 法力)。**時間感知**:休息的小時只有落在窗口內的部分才加成
     (`boosted_hours`);預覽與實擲同走 `main.rest_outcome(..., now)`。旅店過夜本來就完全回復 → 飽食只在野外 / 短休有感。
-  ‧ 附帶(每道至多一個,全在非戰鬥路徑):腳程(`world.travel_factor`)/ 休息法力回復(`main.rest_outcome`)/ 抗疾病(`magic.entity_resist` 的 disease 鍵)。
+  ‧ 附帶(每道至多一個,全在非戰鬥路徑):腳程(`world.travel_factor`)/ 休息法力回復(`main.rest_outcome`)/ 抗疾病(`magic.entity_resist` 的 disease 鍵;疊到總疾病抗 RESIST_CAP = 90 為止,不跨進免疫)。
     ⚠ 刻意不給屬性 / 技能 / 負重 —— 屬性 personality(魅力)經 `attr()` 會同時流進議價 / 幻術威力 / 安撫;
     負重目前沒有超重懲罰(限時加成 = 永久多揹,還會鬆動押貨單載重門檻;使用者 2026-11-30 裁示後續補超重懲罰,屆時可重評)。
   ‧ 吸血鬼與獸形不能吃(`cannot_eat`);其餘職業 / 種族不限。
@@ -19,6 +19,7 @@ from __future__ import annotations
 MEAL_HOURS = 24      # 飽食持續遊戲小時(吃完那一刻起算)
 REST_MULT = 1.5      # 飽食期間休息回復倍率(體力 / 生命 / 法力一起)
 EAT_HOURS = 1        # 用餐耗時(遊戲小時)
+RESIST_CAP = 90      # 抗性附帶「最多把該鍵推到這裡」(對抗審查後使用者拍板 (b):疾病抗本來 75 的種族吃了不跨進免疫;原本就 ≥ 此值的來源不被拉低)
 
 
 # --- 資料存取 -----------------------------------------------------------------------
@@ -120,9 +121,32 @@ def resist(char, gamedata) -> dict:
     return {"disease": fl[1]} if fl and fl[0] == "disease" else {}
 
 
+def _cap(base, val):
+    """疊上抗性附帶後的值 = max(原值, min(原值 + 附帶, RESIST_CAP)):附帶只能把該鍵推到上限,
+    原本就 ≥ 上限的來源(吸血鬼 / 狼人的免疫)不被往下拉。"""
+    return max(base, min(base + val, RESIST_CAP))
+
+
+def apply_resist(merged: dict, char, gamedata) -> None:
+    """`magic.entity_resist` 玩家分支最後一個疾病來源:把飽食的抗性附帶疊進 `merged`(就地,受 RESIST_CAP 限制)。無飽食 = 不動。
+    ⚠ 必須放在其他抗性來源之後,上限才是對「其餘來源的總和」算。"""
+    for elem, val in resist(char, gamedata).items():
+        merged[elem] = _cap(merged.get(elem, 0), val)
+
+
+def base_disease_resist(char, gamedata):
+    """玩家**不含飽食**的疾病抗性(選單 / HUD 顯示「實際增量」用;複製角色清掉飽食再問 entity_resist,不動本尊)。"""
+    import copy
+    from tesrpg.systems import magic
+    bare = copy.copy(char)
+    bare.meal = {}
+    return magic.entity_resist(bare, gamedata).get("disease", 0)
+
+
 # --- 顯示 ---------------------------------------------------------------------------
-def effect_text(gamedata, meal_id: str) -> str:
-    """一道菜的效果文字(選單 chip / HUD / 戰報共用;數字一律由常數與資料算出,不手寫)。"""
+def effect_text(gamedata, meal_id: str, char=None) -> str:
+    """一道菜的效果文字(選單 chip / HUD / 戰報共用;數字一律由常數與資料算出,不手寫)。
+    給了 `char` → 抗疾病會顯示受 RESIST_CAP 影響後的「實際 +N」(預覽 = 實擲);不給 = 名目數字。"""
     parts = [f"休息回復 ×{REST_MULT:g}"]
     fl = flavor(gamedata, meal_id)
     if fl:
@@ -133,14 +157,20 @@ def effect_text(gamedata, meal_id: str) -> str:
         elif kind == "magicka":
             parts.append(f"{label} ×{REST_MULT + v:g}")
         elif kind == "disease":
-            parts.append(f"{label} +{round(v)}")
+            text = f"{label} +{round(v)}"
+            if char is not None:
+                base = base_disease_resist(char, gamedata)
+                gain = _cap(base, v) - base
+                if gain < v:
+                    text += f"(上限 {RESIST_CAP},實際 +{round(gain)})"
+            parts.append(text)
     return " · ".join(parts)
 
 
-def chips(gamedata, meal_id: str) -> list[dict]:
-    """ui.menu 選項下的數值小標(R164 決策數字 chip)。"""
+def chips(gamedata, meal_id: str, char=None) -> list[dict]:
+    """ui.menu 選項下的數值小標(R164 決策數字 chip);給了 `char` → 抗疾病顯示實際增量。"""
     out = [{"text": f"休息回復 ×{REST_MULT:g}", "tone": "green"}]
-    text = effect_text(gamedata, meal_id).split(" · ")[1:]
+    text = effect_text(gamedata, meal_id, char).split(" · ")[1:]
     out += [{"text": t, "tone": "cyan"} for t in text]
     return out
 
@@ -150,7 +180,7 @@ def buff_label(char, gamedata):
     m = current(char, gamedata)
     if m is None:
         return None
-    return f"🍲 飽食·{name(gamedata, m['id'])}({effect_text(gamedata, m['id'])})"
+    return f"🍲 飽食·{name(gamedata, m['id'])}({effect_text(gamedata, m['id'], char)})"
 
 
 # --- 吃 / 每圈 / 載入 ----------------------------------------------------------------
