@@ -973,11 +973,12 @@ def misdirect_redirect(player, attacker, foes, gamedata: GameData, rng: RNG, ev:
     if not spec or not is_alive(attacker):
         return None
     others = [f for f in foes if f is not attacker and is_alive(f)]
-    if not others or player.fatigue < spec["fatigue_cost"]:
+    cost = encumbrance.scaled_fatigue(player, gamedata, spec["fatigue_cost"])   # R233:固定耗體乘超載(閘 = 扣除同一個整數)
+    if not others or player.fatigue < cost:
         return None
     if not rng.chance(spec["chance"]):
         return None
-    player.fatigue = max(0, player.fatigue - spec["fatigue_cost"])
+    player.fatigue = max(0, player.fatigue - cost)
     victim = rng.choice(others)
     return resolve_attack(attacker, victim, gamedata, rng, attack=atk, damage_factor=spec["factor"])
 
@@ -1009,11 +1010,26 @@ def _overextended(char) -> bool:
     return any(e.get("kind") == "overextended" and e.get("turns", 0) > 0 for e in getattr(char, "active_effects", []))
 
 
+def _spec_with_scaled_fatigue(spec: dict, key: str, player, gamedata: GameData) -> dict:
+    """R233:技能參數 dict 內的固定耗體乘超載(閘 / 扣除 / 選單標籤 / sim 政策都讀這份 spec → 同源)。
+    空 spec 或沒超載 → **原物返回**(不複製 → 與 mastery getter 的字典逐位元組同、測試鎖的字典相等不動);超載才複製後改值。"""
+    if not spec:
+        return spec
+    cost = encumbrance.scaled_fatigue(player, gamedata, spec[key])
+    if cost == spec[key]:
+        return spec
+    out = dict(spec)
+    out[key] = cost
+    return out
+
+
 def reckless_spec(player, gamedata: GameData) -> dict:
-    """當前實際武器(獸形=獸爪/束縛兵刃=None/重盾=block)對應的搏命連斬參數;不適用 → {}。"""
+    """當前實際武器(獸形=獸爪/束縛兵刃=None/重盾=block)對應的搏命連斬參數;不適用 → {}。
+    R233:額外耗體(`fatigue`)乘超載(`_spec_with_scaled_fatigue`);其餘欄位不動。"""
     if not _is_player(player):
         return {}
-    return mastery.reckless(player, gamedata, _weapon_profile(player, gamedata)[2])
+    return _spec_with_scaled_fatigue(mastery.reckless(player, gamedata, _weapon_profile(player, gamedata)[2]),
+                                     "fatigue", player, gamedata)
 
 
 def reckless_ready(player, gamedata: GameData) -> bool:
@@ -1057,10 +1073,12 @@ def reckless_flurry(player, target, gamedata: GameData, rng: RNG, damage_mult=1.
 # 落空 → 層數保留(閃避已罰一次,不雙重懲罰),仍耗體力與回合。🔴 純讀 getter:未選/非徒手/獸形/重甲/未解鎖失衡 →
 # release_ready False、零 rng,既有構築 byte-identical。
 def release_spec(player, gamedata: GameData) -> dict:
-    """當前武器(徒手)對應的崩勁釋放參數;不適用(未選/非徒手/獸形/束縛兵刃)→ {}。"""
+    """當前武器(徒手)對應的崩勁釋放參數;不適用(未選/非徒手/獸形/束縛兵刃)→ {}。
+    R233:額外耗體(`fatigue`)乘超載(`_spec_with_scaled_fatigue`);其餘欄位不動。"""
     if not _is_player(player) or _is_beast(player):
         return {}
-    return mastery.release(player, gamedata, _weapon_profile(player, gamedata)[2])
+    return _spec_with_scaled_fatigue(mastery.release(player, gamedata, _weapon_profile(player, gamedata)[2]),
+                                     "fatigue", player, gamedata)
 
 
 def release_ready(player, target, gamedata: GameData) -> bool:

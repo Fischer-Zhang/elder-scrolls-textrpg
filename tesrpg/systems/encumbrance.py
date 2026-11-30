@@ -11,6 +11,8 @@
   ‧ 掛法 —— 全部「後夾」:不被各自既有的上限遮蔽,也不改任何上限(使用者:命中 / 閃避夾限整體重議留待之後):
       旅行   `world.travel_factor` 夾 floor 0.5 之後再 ×(1 + 旅行項);
       耗體   `combat.attack_fatigue_cost` / `combat.player_vanish_cost` / `magic.spell_fatigue_cost` 乘上去;
+             R233:招式的固定耗體(搏命連斬 / 崩勁釋放 / 借風騰挪 / 盾牆維持 / 致命烙印 / 戰旗 / 號令 / 魅惑凝視 / 恫嚇之嚎)走 `scaled_fatigue`
+             (閘 / 標籤 / 扣除同一個整數);盾反耗體 / 變回人形 / 非戰鬥耗體不乘(`tests/test_fixed_fatigue_r233.py` 登記表有理由);
       逃跑 / 撤退   `combat.flee_probability` / `combat.stealth_retreat_chance` 在各自夾限之後再減,不低於既有下限;
       命中   `combat._hit_chain` 後減(同踉蹌 / 遲緩 / 凍麻的先例:夾 0.05,放在偷襲下限之前 → 偷襲先機不被吃掉);
       閃避   `combat.resolve_attack` 的閃避總和先夾 EVASION_TOTAL_CAP 再乘 (1 − 閃避項)(R141 力竭 ×0.5 是同型先例,但那個先乘後夾)。
@@ -82,6 +84,17 @@ def fatigue_mult(char, gamedata) -> float:
     """戰鬥 / 施法體力消耗乘數:沒超載 1.0。"""
     u = unit(overload(char, gamedata))
     return 1.0 + FATIGUE_MAX * u if u else 1.0
+
+
+def scaled_fatigue(char, gamedata, base):
+    """R233 固定耗體(招式額外耗體 / 盾牆維持 / 戰旗 / 號令 / 凝視 / 烙印 / 狼嚎…)乘超載的**單一出處**。
+    閘(`fatigue >= 成本`)、扣除、選單標籤一律用這同一個整數 → 預覽 = 實擲。
+    乘在**成本計算端**、不乘在扣除端:否則閘與標籤仍用舊值,短付被 `max(0, …)` 吞掉(R193 審查抓過同型)。
+    沒超載(乘數恰為 1.0)原樣回傳 base → 逐位元組同舊;超載 → `round(base × fatigue_mult)`(≥ base);
+    gamedata=None(舊呼叫端)→ 不乘。刻意不吃運動折扣(固定耗體本來就不吃,R233 評估:乘超載 = 只吃罰不吃減,維持「固定就是固定」)。
+    ⚠ 新增任何「扣體力」的位置都要在 `tests/test_fixed_fatigue_r233.py` 的登記表裡決定「已乘」或「豁免 + 理由」(AST 守衛會擋)。"""
+    m = fatigue_mult(char, gamedata)
+    return base if m == 1.0 else round(base * m)
 
 
 def flee_penalty(char, gamedata) -> float:

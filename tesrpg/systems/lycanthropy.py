@@ -198,10 +198,11 @@ def tier_progress(char: Character) -> dict:
 def howl(char: Character, state, gamedata: GameData, enemies) -> dict:
     """恫嚇之嚎:對所有存活敵人施加恐懼(耗體力)。回傳 {ok, affected}。
     🔴 solo boss 由「完全免疫」改機率減免(R44:嚎叫對 boss 偶爾有感,經集中 helper 統一管控)。"""
-    from tesrpg.systems import combat, magic
-    if char.fatigue < HOWL_FATIGUE:
+    from tesrpg.systems import combat, encumbrance, magic
+    cost = encumbrance.scaled_fatigue(char, gamedata, HOWL_FATIGUE)   # R233:固定耗體乘超載(閘 / 扣除 / 選單標籤同一個整數)
+    if char.fatigue < cost:
         return {"ok": False, "affected": 0}
-    char.fatigue = max(0, char.fatigue - HOWL_FATIGUE)
+    char.fatigue = max(0, char.fatigue - cost)
     n = 0
     for e in enemies:
         if combat.is_alive(e) and magic.apply_control(e, "fear", gamedata, state.rng,

@@ -909,6 +909,9 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
     """
     player = state.player
 
+    def _fx(base):   # R233:固定耗體乘超載(閘 / 標籤 / 扣除同一個整數;`encumbrance.scaled_fatigue` 單一出處)
+        return encumbrance.scaled_fatigue(player, gamedata, base)
+
     def _back():   # 目標選單「返回」→ 退回行動選單(保留 vanish/charm 等場內狀態)
         return _choose_combat_action(state, gamedata, enemies, allies, vanish_used,
                                      mounted, first_round, charm_used, mem)
@@ -917,8 +920,8 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
     ui.combat_status_group(player, allies, enemies, gamedata)
     if getattr(player, "beast_form", False):     # 獸形:爪擊 /(達階)恫嚇之嚎 / 變回人形 / 逃跑
         opts = [("attack", f"獸爪猛擊（{combat.effective_weapon_name(player, gamedata)})")]
-        if lycanthropy.can_howl(player, state) and player.fatigue >= lycanthropy.HOWL_FATIGUE:
-            opts.append(("howl", f"恫嚇之嚎（懼敵 · 耗 {lycanthropy.HOWL_FATIGUE} 體力)"))
+        if lycanthropy.can_howl(player, state) and player.fatigue >= _fx(lycanthropy.HOWL_FATIGUE):
+            opts.append(("howl", f"恫嚇之嚎（懼敵 · 耗 {_fx(lycanthropy.HOWL_FATIGUE)} 體力)"))
         opts += [("revert", "變回人形"), ("flee", "逃跑")]
         choice = ui.menu("你的回合(獸形)", opts)
         if choice == "attack":
@@ -1034,31 +1037,31 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
             and not inventory.is_two_handed(gamedata, player.weapon)):   # 雙手武器無盾 → 自然無盾牆(舊存檔保險)
         if combat.has_shield_wall(player):
             opts.append(("wall", "撤下盾牆"))
-        elif player.fatigue > SHIELD_WALL_UPKEEP:   # 須有體力維持 → 體力耗盡後不可免費再立(盾牆是有限防禦資源,堵 fatigue-0 永久免費坦)
+        elif player.fatigue > _fx(SHIELD_WALL_UPKEEP):   # 須有體力維持 → 體力耗盡後不可免費再立(盾牆是有限防禦資源,堵 fatigue-0 永久免費坦);R233:維持量乘超載
             opts.append(_combat_option("wall", "🛡 立盾牆（減傷·嘲諷·護同袍 · 每回合耗體)",
-                                       f"減傷·嘲諷·護同袍·每回合耗{SHIELD_WALL_UPKEEP}體"))
+                                       f"減傷·嘲諷·護同袍·每回合耗{_fx(SHIELD_WALL_UPKEEP)}體"))
     # 騎士「戰旗」:幻術達門檻 → 立戰旗(全隊不需重施的增傷光環 + 自身護甲);已立則不重複
     if (player.base_skill("illusion") >= STANDARD_ILLUSION_GATE and not _has_standard(player)
             and player.magicka >= STANDARD_COST_MAGICKA):
         opts.append(_combat_option("standard", "🚩 立戰旗（鼓舞全隊增傷 · 耗魔體)",
-                                   f"全隊增傷·耗{STANDARD_COST_MAGICKA}魔/{STANDARD_COST_FATIGUE}體"))
+                                   f"全隊增傷·耗{STANDARD_COST_MAGICKA}魔/{_fx(STANDARD_COST_FATIGUE)}體"))
     # 口才「戰陣號令」:選了里程碑 + 體力足 → 立號令(全隊增傷光環;純耗體不耗魔);已立則不重複
     if (mastery.has_rally(player, gamedata) and not _has_rally(player)
-            and player.fatigue >= RALLY_FATIGUE):
-        opts.append(_combat_option("rally", "📣 號令（鼓舞全隊增傷 · 耗體)", f"全隊增傷·耗{RALLY_FATIGUE}體"))
+            and player.fatigue >= _fx(RALLY_FATIGUE)):
+        opts.append(_combat_option("rally", "📣 號令（鼓舞全隊增傷 · 耗體)", f"全隊增傷·耗{_fx(RALLY_FATIGUE)}體"))
     # 吸血鬼「魅惑凝視」:轉化後 + 體力足 + 本場未用 → 迷惑一敵使其恐懼不進攻(每場一次;R56)
     if (vampirism.is_vampire(player) and not charm_used
-            and player.fatigue >= VAMPIRE_CHARM_FATIGUE
+            and player.fatigue >= _fx(VAMPIRE_CHARM_FATIGUE)
             and any(combat.is_alive(e) for e in enemies)):
-        opts.append(_combat_option("vampire_charm", f"🩸 魅惑凝視（迷惑一敵 · 使其恐懼不進攻 · 耗 {VAMPIRE_CHARM_FATIGUE} 體力)",
-                                   f"恐懼一敵·耗{VAMPIRE_CHARM_FATIGUE}體"))
+        opts.append(_combat_option("vampire_charm", f"🩸 魅惑凝視（迷惑一敵 · 使其恐懼不進攻 · 耗 {_fx(VAMPIRE_CHARM_FATIGUE)} 體力)",
+                                   f"恐懼一敵·耗{_fx(VAMPIRE_CHARM_FATIGUE)}體"))
     # 刺客「致命烙印」:選了里程碑 + 潛行達門檻 + 體力足 → 標記一敵(後續近戰破甲)
     _dm = mastery.deathmark(player, gamedata)
     if (_dm and player.base_skill("sneak") >= _dm.get("sneak_gate", 50)
-            and player.fatigue >= _dm.get("fatigue_cost", 15)
+            and player.fatigue >= _fx(_dm.get("fatigue_cost", 15))
             and any(combat.is_alive(e) and not combat._has_deathmark(e)
                     and not _on_deathmark_cd(e) for e in enemies)):
-        _deathmark_cost = _dm.get("fatigue_cost", 15)
+        _deathmark_cost = _fx(_dm.get("fatigue_cost", 15))
         opts.append(_combat_option("deathmark", f"🔪 致命烙印（標記一敵 · 耗 {_deathmark_cost} 體力)",
                                    f"標記一敵·耗{_deathmark_cost}體"))
     # R104 幻術安撫:全體存活敵皆被安撫 → 從容脫戰(免逃跑檢定)
@@ -1682,7 +1685,7 @@ def run_battle(state: GameState, gamedata: GameData, enemies, companions=None,
         elif action["type"] == "vampire_charm":   # 吸血鬼:魅惑凝視 → 迷惑一敵使其恐懼不進攻(每場一次;R56)
             tgt = action["target"]
             if combat.is_alive(tgt):
-                player.fatigue = max(0, player.fatigue - VAMPIRE_CHARM_FATIGUE)
+                player.fatigue = max(0, player.fatigue - encumbrance.scaled_fatigue(player, gamedata, VAMPIRE_CHARM_FATIGUE))   # R233
                 charm_used = True
                 res = magic.apply_control(tgt, "fear", gamedata, state.rng,   # R44:走集中 helper(solo BOSS 機率抵抗 + 去重)
                                           turns=VAMPIRE_CHARM_TURNS, source="vampire_charm")
@@ -1711,18 +1714,18 @@ def run_battle(state: GameState, gamedata: GameData, enemies, companions=None,
                 _cmsg("你舉盾結陣 —— 化身移動堡壘,敵火力盡向你而來。", style="bold cyan")
         elif action["type"] == "standard":        # 騎士:立戰旗(增傷光環 + 自身護甲,常駐)
             player.magicka = max(0, player.magicka - STANDARD_COST_MAGICKA)
-            player.fatigue = max(0, player.fatigue - STANDARD_COST_FATIGUE)
+            player.fatigue = max(0, player.fatigue - encumbrance.scaled_fatigue(player, gamedata, STANDARD_COST_FATIGUE))   # R233
             player.active_effects.append({"kind": "battle_standard", "turns": combat.PERSISTENT_TURNS})
             _cmsg("你將戰旗插上戰場 —— 旗影所及,同袍士氣大振、敵膽皆寒。", style="bold cyan")
         elif action["type"] == "rally":           # 口才:立戰陣號令(增傷光環,常駐;純耗體,鼓舞他人)
-            player.fatigue = max(0, player.fatigue - RALLY_FATIGUE)
+            player.fatigue = max(0, player.fatigue - encumbrance.scaled_fatigue(player, gamedata, RALLY_FATIGUE))   # R233
             player.active_effects.append({"kind": "rally_banner", "turns": combat.PERSISTENT_TURNS})
             _cmsg("你振臂高呼、鼓舞士氣 —— 號令所及,同袍鬥志昂揚、攻勢如潮。", style="bold cyan")
         elif action["type"] == "deathmark":       # 刺客:標記一敵(後續近戰破甲;開場偷襲不受惠)
             tgt = action["target"]
             dm = mastery.deathmark(player, gamedata)
             if dm and combat.is_alive(tgt) and not combat._has_deathmark(tgt) and not _on_deathmark_cd(tgt):
-                player.fatigue = max(0, player.fatigue - dm.get("fatigue_cost", 15))
+                player.fatigue = max(0, player.fatigue - encumbrance.scaled_fatigue(player, gamedata, dm.get("fatigue_cost", 15)))   # R233
                 tgt.active_effects.append({"kind": "deathmark", "turns": dm.get("turns", 4)})
                 tgt.active_effects.append({"kind": "deathmark_cd", "turns": dm.get("cooldown", 3)})
                 _cmsg(f"你以殺意鎖定{tgt.name},烙下無形的致命標記 —— 後續每擊直取要害。",
@@ -1880,7 +1883,7 @@ def run_battle(state: GameState, gamedata: GameData, enemies, companions=None,
         # 〔自身命中 −25% 懲罰〕+ 落架重立死迴圈 → sim 全滅 0%,故姿態成本只走攻擊稅;
         # 力竭時姿態效果〔減傷/反擊/稅〕由 fatigue>0 閘整組暫停,體力恢復自動續)。
         if combat.has_shield_wall(player):       # 戰士「盾牆」:上繳體力(歸 0 落陣)+ 護同袍護甲光環
-            player.fatigue = max(0, player.fatigue - SHIELD_WALL_UPKEEP)
+            player.fatigue = max(0, player.fatigue - encumbrance.scaled_fatigue(player, gamedata, SHIELD_WALL_UPKEEP))   # R233:維持量乘超載(立盾牆的閘與標籤同值)
             if player.fatigue <= 0:
                 player.active_effects[:] = [e for e in player.active_effects if e.get("kind") != "shield_wall"]
                 _cmsg("你力竭難支,盾牆隨之鬆動落下。", style="yellow")   # R167 方向1:回合末戰鬥狀態走本回合(對齊立盾)

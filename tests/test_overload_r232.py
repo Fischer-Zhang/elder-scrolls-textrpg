@@ -566,7 +566,7 @@ def _codex_text(heading):
 def test_docs_state_the_shipped_numbers_and_the_crate_text_is_corrected():
     text = _codex_text("負重與超載")
     assert text, "codex 缺「負重與超載」"
-    must = ["力量 ×5", "羽落術", "鞍袋", f"到超載 {round(E.O_CAP * 100)}%", "凸曲線", "沒有上限", "攻擊 / 隱遁 / 施法", "名目係數", "大多是武器護甲"]
+    must = ["力量 ×5", "羽落術", "鞍袋", f"到超載 {round(E.O_CAP * 100)}%", "凸曲線", "沒有上限", "攻擊、隱遁、施法與招式的固定耗體", "盾反", "名目係數", "大多是武器護甲"]
     for name, o in (("10%", 0.10), ("25%", 0.25), ("50%", 0.50), ("100%", 1.0)):         # 表格每一列都由常數算出
         with _over(o):
             must.append(f"{name}:{E.effect_text(E.effects(None, gd))}")
