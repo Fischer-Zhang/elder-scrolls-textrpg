@@ -11,7 +11,7 @@ from tesrpg import formulas
 from tesrpg.gamedata import GameData
 from tesrpg.models import Character
 from tesrpg.rng import RNG
-from tesrpg.systems import factions, mastery, progression, stats
+from tesrpg.systems import factions, mastery, meals, progression, stats
 
 CAST_XP = 0.5
 SOUL_GEM_BY_DANGER = {
@@ -1245,6 +1245,8 @@ def entity_resist(entity, gamedata) -> dict:
         for elem, val in getattr(entity, "potion_resist", {}).items():   # 限時抗元素藥水(R30)
             merged[elem] = merged.get(elem, 0) + val
         for elem, val in getattr(entity, "divine_resist", {}).items():   # 九神祝福(R107;阿爾凱之佑疾病抗)
+            merged[elem] = merged.get(elem, 0) + val
+        for elem, val in meals.resist(entity, gamedata).items():   # 旅店名菜的抗疾病附帶(R231 階段 3;只有 disease 鍵)
             merged[elem] = merged.get(elem, 0) + val
         merged["magic"] = merged.get("magic", 0) + formulas.willpower_magic_resist(entity.attr("willpower"))  # R65 意志=精神壁壘
         return merged

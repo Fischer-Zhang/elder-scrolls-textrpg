@@ -14,7 +14,7 @@ from tesrpg.rng import RNG, make_seed
 from tesrpg.state import GameState
 from tesrpg.systems import (achievements, aiwar, alchemy, boons, brotherhood, camp, combat, court, crafting, crime, dialogue, diseases, divines, dungeon,
                             dungeoncrawl, enchanting, events, factions, freight, hall, housing, inventory, landmarks, legacy,
-                            lycanthropy, magic, mastery, mounts, necromancy, party, politics, potion_buff, powers,
+                            lycanthropy, magic, mastery, meals, mounts, necromancy, party, politics, potion_buff, powers,
                             progression, quests, race_ability, saves, skooma, smithing, spellfx, stats, trials, undercover, vampirism, warband, world, worldpulse, worldstate)
 from tesrpg.ui import console as ui
 
@@ -412,17 +412,22 @@ def action_practice(state: GameState, gamedata: GameData) -> None:
 REST_PREVIEW_HOURS = (4, 8, 24)   # R202:休息提示列出的預估時數(小憩 / 預設 / 上限)
 
 
-def rest_outcome(char, gamedata: GameData, hours: int) -> dict:
+def rest_outcome(char, gamedata: GameData, hours: int, now: int | None = None) -> dict:
     """R202 原地休息 `hours` 小時後的 {fatigue, health, magicka} 新值(含上限夾限)。
     單一出處:`action_rest` 的實際回復與休息提示的「預估回復」共用,預覽不自己重算公式層。
     體力 = 最大體力 × 時數/8;生命 = 最大生命 × 時數/24 ×(1 + 亞龍癒膚 R61);法力(非巨魔像座)= 最大法力 × 時數/12 ×
-    意志「施法續航」係數(base-40 中性 ×1.0)× 高精靈高貴血脈係數(非高精靈 ×1)。"""
-    fatigue = min(char.max_fatigue, char.fatigue + char.max_fatigue * hours / 8)
+    意志「施法續航」係數(base-40 中性 ×1.0)× 高精靈高貴血脈係數(非高精靈 ×1)。
+    R231 階段 3:給 `now`(絕對遊戲小時)→ 旅店用餐的「飽食」窗口內的休息小時 ×meals.REST_MULT(法力另加料理附帶);窗口外 ×1
+    (時間感知:窗口剩 N 小時、休息 M 小時 → 只有 min(M, N) 小時加成)。沒給 now / 沒吃 = `h_eff` 就是原 `hours`,與舊版逐位元組同。"""
+    boost = meals.boost_left(char, gamedata, now) if now is not None else 0
+    h_eff = meals.boosted_hours(hours, boost) if boost else hours
+    fatigue = min(char.max_fatigue, char.fatigue + char.max_fatigue * h_eff / 8)
     health = min(char.max_health, char.health
-                 + char.max_health * hours / 24 * (1 + race_ability.histskin_factor(char, gamedata)))
+                 + char.max_health * h_eff / 24 * (1 + race_ability.histskin_factor(char, gamedata)))
     magicka = char.magicka
     if char.birthsign != "atronach":   # 巨魔像座:法力不會自然回復
-        rate = (hours / 12 * formulas.magicka_regen_rest_factor(char.attr("willpower"))
+        h_mag = meals.boosted_hours(hours, boost, meals.rest_magicka_extra(char, gamedata)) if boost else hours
+        rate = (h_mag / 12 * formulas.magicka_regen_rest_factor(char.attr("willpower"))
                 * race_ability.magicka_regen_factor(char, gamedata))
         magicka = min(char.max_magicka, char.magicka + char.max_magicka * rate)
     return {"fatigue": fatigue, "health": health, "magicka": magicka}
@@ -442,14 +447,27 @@ def _rest_gain_text(char, new: dict) -> str:
 
 def rest_prompt(char, gamedata: GameData, now: int | None = None) -> str:
     """R202 「休息幾小時?」提示:附 4 / 8 / 24 小時各自的預估回復(取自與實際休息同一個 `rest_outcome`)。
-    R231:此地不安全(野外 / 地城門口)且給了 now → 加一行紮營風險(取自與實際擲骰同一個 `camp.ambush_chance`)。"""
-    parts = [f"{h} 小時:{_rest_gain_text(char, rest_outcome(char, gamedata, h))}" for h in REST_PREVIEW_HOURS]
+    R231:此地不安全(野外 / 地城門口)且給了 now → 加一行紮營風險(取自與實際擲骰同一個 `camp.ambush_chance`)。
+    R231 階段 3:給了 now 且正在飽食 → 預估回復含加成(同一個 `rest_outcome(..., now)`),並標出窗口剩幾小時。"""
+    parts = [f"{h} 小時:{_rest_gain_text(char, rest_outcome(char, gamedata, h, now))}" for h in REST_PREVIEW_HOURS]
     text = "休息幾小時?(預估回復 — " + " ｜ ".join(parts) + ")"
+    left = meals.boost_left(char, gamedata, now) if now is not None else 0
+    if left:
+        text += f"　🍲 飽食加成中(還剩 {left} 小時,這段時間內休息回復 ×{meals.REST_MULT:g})"
     risk = camp.risk_line(char, gamedata, now) if now is not None else None
     if risk:
         p, settle = risk
         text += f"　⚠ 此地沒有旅店:接下來 8 小時約 {ui.pct(p)}% 遭襲" + (f"(安頓期還剩 {settle} 小時,風險減半)" if settle else "")
     return text
+
+
+def _expire_meal(state: GameState, gamedata: GameData) -> None:
+    """R231 階段 3:旅店飽食到期處理 + 報訊息。每圈(`_expire_timed_effects`)、長途逐跳(`_travel_hop` 起點)、休息逐段(`action_rest._sleep`)共用。
+    讀取端(腳程 / 抗疾病)不查到期、剔除交這裡,所以任何「一個動作跨很多小時」的流程都要在中途自己收(審查補:長途趕路原本過期還吃腳程)。
+    沒吃 = 什麼都不做(零 rng、零訊息)。"""
+    for ev in meals.update(state, gamedata):
+        if ev["kind"] == "meal_expire":
+            ui.message(f"飽足感過去了 —— 「{ev['name']}」的飽食效果消退。", style="grey70")
 
 
 def _expire_timed_effects(state: GameState, gamedata: GameData) -> None:
@@ -461,6 +479,7 @@ def _expire_timed_effects(state: GameState, gamedata: GameData) -> None:
     for ev in spellfx.update(state, gamedata):
         if ev["kind"] == "spellfx_expire":
             ui.message("法術的餘韻散去 —— 你身上的幻術/變換效果消退了。", style="grey70")
+    _expire_meal(state, gamedata)                     # R231 階段 3:旅店飽食到期(接在最後,既有訊息順序不動)
 
 
 def action_rest(state: GameState, gamedata: GameData) -> str | None:
@@ -479,7 +498,7 @@ def action_rest(state: GameState, gamedata: GameData) -> str | None:
 
     def _sleep(h: int) -> str:
         """睡 h 小時:回復從「當下」的數值算(單一出處 rest_outcome)、同伴同步康復、推進時間。回回復量文字。"""
-        out = rest_outcome(char, gamedata, h)
+        out = rest_outcome(char, gamedata, h, state.time.absolute_hours())   # R231 階段 3:給當下鐘點 → 飽食窗口逐段時間感知
         gained = _rest_gain_text(char, out)          # 先取回復量(新值 − 現值),再寫回
         char.fatigue, char.health, char.magicka = out["fatigue"], out["health"], out["magicka"]
         party.heal(char, gamedata, h / 24)           # 同伴隨休息回復(負傷者康復後可再上陣)
@@ -487,6 +506,8 @@ def action_rest(state: GameState, gamedata: GameData) -> str | None:
         slept[0] += h
         if unsafe:
             _expire_timed_effects(state, gamedata)   # 睡了這幾小時:到期的限時藥水 / 法術效果先收掉(襲擊戰鬥與下一段的檢查看到的是此刻的狀態)
+        else:
+            _expire_meal(state, gamedata)            # R231 階段 3:安全地點只收飽食(其餘限時增益維持舊行為),休息事件的戰鬥看到的才是此刻的抗性
         return gained
 
     # 時間線:(已睡幾小時, 順序, 種類, 內容)。休息事件先擲「會不會發生」(deferred),再和各段紮營襲擊的檢查依時間排序
@@ -2413,6 +2434,7 @@ def _travel_hop(state: GameState, gamedata: GameData, dest: str) -> str:
     供 `_travel_to`(單跳)與 `_travel_route`(長途逐跳,遇戰中斷交還控制)共用。"""
     _b0 = getattr(state, "battles_fought", 0)   # R114D:本跳前的實戰數 → 末尾比對判「是否打過」
     interrupted = False   # R114D:遇到「懲罰類」敵意遭遇(即使逃/繳/服刑未開打)也中斷長途,不繞過處罰
+    _expire_meal(state, gamedata)   # R231 階段 3:長途逐跳之間沒有每圈 update → 每跳起點先收掉到期的飽食(腳程 / 抗疾病附帶才不會過期還生效)
     res = world.travel(state.player, gamedata, dest, state.time, state.rng)
     foe = res["foe"]
     # 路途伏擊:R84 賞金獵人(通緝)優先,否則 R96 宿敵公會打手;觸發則「取代」本趟一般遭遇
@@ -3703,11 +3725,55 @@ def _inn_rest(state: GameState, gamedata: GameData) -> None:
     ui.message("一夜好眠,你與同伴皆氣力盡復。", style="green")
 
 
+def _inn_meal(state: GameState, gamedata: GameData) -> None:
+    """R231 階段 3:旅店用餐。菜單 = 通用菜 + 本省名菜(`meals.menu`);吃了 → 單槽「飽食」(取代舊菜會明說)。
+    選單 key 帶 `meal:` 前綴(R201:防殘留面板劫持);吸血鬼 / 獸形進不了菜單(`meals.cannot_eat`);被擋下(金幣不足)留在菜單可改點。"""
+    char = state.player
+    why = meals.cannot_eat(char)
+    if why:
+        ui.message(why, style="grey70")
+        return
+    while True:
+        now = state.time.absolute_hours()
+        cur = meals.active(char, gamedata, now)
+        title = f"旅店菜單(你有 {char.gold} 金"
+        if cur:
+            title += f";目前:{meals.name(gamedata, cur['id'])},餘 {cur['expires_at'] - now} 小時"
+        title += f";用餐耗 {meals.EAT_HOURS} 小時,飽食 {meals.MEAL_HOURS} 小時)"
+        opts = []
+        for mid in meals.menu(gamedata, char.location_id):
+            p = meals.price(gamedata, mid)
+            lbl = (f"{meals.name(gamedata, mid)}({meals.tier_label(gamedata, mid)}) — {p} 金"
+                   + ("(金幣不足)" if char.gold < p else "") + f" · {meals.desc(gamedata, mid)}")
+            opts.append((f"meal:{mid}", lbl, meals.chips(gamedata, mid)))
+        choice = ui.menu(title, opts, allow_back=True)
+        if choice is None:
+            return
+        if not (isinstance(choice, str) and choice.startswith("meal:")):
+            continue                                     # 殘留面板 / 他處的 key(R201)→ 忽略並重畫,不崩也不亂報「沒有這道菜」
+        mid = choice[len("meal:"):]
+        res = meals.eat(char, state, gamedata, mid)
+        if not res["ok"]:
+            ui.message(res["reason"], style="red")
+            continue
+        text = (f"你點了{meals.name(gamedata, mid)}({res['price']} 金),花 {meals.EAT_HOURS} 小時慢慢吃完。"
+                f"飽食 {meals.MEAL_HOURS} 小時:{meals.effect_text(gamedata, mid)}。")
+        if res["replaced"]:
+            text += f"(取代了原有的「{meals.name(gamedata, res['replaced'])}」。)"
+        ui.message(text, style="green")
+        return
+
+
 def action_inn(state: GameState, gamedata: GameData) -> None:
     char = state.player
     while True:
         roster_str = "、".join(_party_label(char, gamedata, c) for c in char.companions) or "無"
-        opts = [("rest", f"過夜({INN_REST_FEE} 金,完全回復)"), ("hire", "雇用傭兵同伴")]
+        now = state.time.absolute_hours()
+        cur = meals.active(char, gamedata, now)
+        meal_label = f"用餐(飽食 {meals.MEAL_HOURS} 小時:休息回復 ×{meals.REST_MULT:g})"
+        if cur:
+            meal_label += f"　目前:{meals.name(gamedata, cur['id'])}(餘 {cur['expires_at'] - now} 小時)"
+        opts = [("rest", f"過夜({INN_REST_FEE} 金,完全回復)"), ("meal", meal_label), ("hire", "雇用傭兵同伴")]
         if char.companions:
             opts.append(("dismiss", "解散傭兵"))
         choice = ui.menu(f"旅店(目前隊伍:{roster_str})", opts, allow_back=True)
@@ -3715,6 +3781,8 @@ def action_inn(state: GameState, gamedata: GameData) -> None:
             return
         if choice == "rest":
             _inn_rest(state, gamedata)
+        elif choice == "meal":
+            _inn_meal(state, gamedata)
         elif choice == "hire":
             _hire_mercenary(state, gamedata)
         elif choice == "dismiss":
@@ -7172,7 +7240,7 @@ def game_loop(state: GameState, gamedata: GameData) -> None:
             plaza.append(("house", "🏠 我的房產" if owned else "🏠 房產仲介(置產)"))
         if "inn" in services and not shunned:
             plaza.append(("inn_rest", f"🛏 宿一晚({INN_REST_FEE} 金,完全回復)"))   # R114C:過夜直達(9 成情境只過夜,免進旅店選單再退)
-            plaza.append(("inn", "旅店(雇用/解散傭兵)"))
+            plaza.append(("inn", "旅店(用餐 / 雇用 / 解散傭兵)"))
         if "trainer" in services and not shunned:
             plaza.append(("trainer", "訓練師"))
         if "task_board" in services:

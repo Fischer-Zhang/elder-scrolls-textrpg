@@ -99,7 +99,7 @@ def _timed_buffs(char: Character, now: int, gamedata: GameData, include_blessing
     """當前限時增益 [{label, remain, cls}]:藥水(potion_buffs)/實用幻術(spell_effects)/
     精神飽滿(well_rested)/(可選)九神祝福。remain=剩餘遊戲時(祝福 label 已內含 → None)。
     純讀,零 char 變動;各系統的到期剔除由 game_loop 各自 update 負責。"""
-    from tesrpg.systems import potion_buff, spellfx, divines
+    from tesrpg.systems import potion_buff, spellfx, divines, meals
     out = []
     for b in getattr(char, "potion_buffs", []) or []:
         if potion_buff._valid(b) and b["expires_at"] > now:
@@ -111,6 +111,9 @@ def _timed_buffs(char: Character, now: int, gamedata: GameData, include_blessing
                         "remain": e["expires_at"] - now, "cls": "good"})
     if getattr(char, "well_rested_until", 0) > now:
         out.append({"label": "精神飽滿(技能成長加速)", "remain": char.well_rested_until - now, "cls": "good"})
+    meal = meals.active(char, gamedata, now)       # R231 階段 3:旅店用餐的飽食(單槽;標籤含效果文字)
+    if meal:
+        out.append({"label": meals.buff_label(char, gamedata), "remain": meal["expires_at"] - now, "cls": "good"})
     if include_blessing:
         b = getattr(char, "divine_blessing", None)
         # blessing_label 不查到期(剔除交 game_loop update)→ 此處自行過濾未到期者,免顯示殘留祝福

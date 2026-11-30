@@ -1,4 +1,5 @@
 """R231 階段 1:紮營風險基線量測(零機制;手動跑:PYTHONPATH=. python3 sim_camp.py [n=40];約 1 分鐘;print-only,不接 check.sh)
+R231 階段 3:`PYTHONPATH=. python3 sim_camp.py meal`(約 1 分鐘)= 旅店「飽食」×F 對 A1 門口紮營的影響表(見檔尾 meal_main;改 meals.REST_MULT / MEAL_HOURS 後跑)。
 
 問題(Fable 審查提案 A1「讓不安全的地方休息不安全」):野外 / 地城門口休息,每 8 小時一段判定遭襲 p = k × world.encounter_chance,
 k 該取多少、遭襲要有多痛?沒量過不能拍 k —— 這支工具只量,不改任何規則。
@@ -281,5 +282,113 @@ def main(n_runs=40):
           "走回旅店的敵人強度被目的地危險度封頂(world.travel 取兩端較險算機率、但以目的地算敵人上限),所以走回通常比門口睡安全。")
 
 
+# --- R231 階段 3:飽食 ×F 對 A1 的影響(`sim_camp.py meal`)-----------------------------------------------------------------
+# 做法:沿用中階戰士終態 + lethality + chain;飽食 ×F = 休息「等效時數」×F(窗口內)。睡到全滿所需的實際時數 = 24 / F(窗口不夠長則更久),
+# 風險逐小時累積(段長 / 8 的冪),每段遭襲時的狀態 = 睡了(段中點 + 窗口內加成)等效小時。F = 1.0 必須等於上面 A1 k=.5 的鏈(同 DRAWS 時逐位數對上)。
+# 不含安頓期 ×0.5 與旅行同組規避(與本檔其餘表同口徑,偏保守)。
+MEAL_SCEN = [(1.0, 24), (1.25, 24), (1.5, 24), (2.0, 24), (1.5, 12), (1.5, 6), (2.0, 12)]   # (飽食倍率 F, 開始睡時窗口剩幾小時 L);L = 24 = 剛吃完
+MEAL_FS = tuple(sorted({f for f, _ in MEAL_SCEN}))      # 出貨值 meals.REST_MULT 必須在內(tests/test_meals_r231 鎖;改它要回來重量,同 K_AMBUSH 的做法)
+MEAL_K = 0.5                                            # 同出貨的 camp.K_AMBUSH
+MEAL_DRAWS = 40                                         # 每終態抽敵次數(基線的 6 次對小機率太吵)
+
+
+def meal_eff(t, F, L):
+    """實際睡了 t 小時、窗口剩 L 小時 → 等效已睡小時(只有窗口內的部分 ×F)。"""
+    return t + (F - 1) * min(t, L)
+
+
+def meal_real_needed(F, L, H=24.0):
+    return H / F if L >= H / F else H - (F - 1) * L
+
+
+def meal_segments(F, L, H=24.0):
+    """(段長小時, 該段中點的等效已睡小時)。F = 1 時等於 SLEEP_MID 的三段 (8, 4) (8, 12) (8, 20)。"""
+    real, start, out = meal_real_needed(F, L, H), 0.0, []
+    while start < real - 1e-9:
+        end = min(start + 8.0, real)
+        out.append((end - start, meal_eff((start + end) / 2, F, L)))
+        start = end
+    return out
+
+
+def meal_cell(task):
+    build, dkey, n_runs, path, nbr = task
+    spec = SPECS[dkey]
+    loc = gd.world["locations"][dkey]
+    d, biome = int(loc.get("danger", spec["danger"])), loc.get("biome")
+    states = []
+    for s in range(n_runs):
+        c = run_dungeon(build, dkey, s)
+        if c is not None:
+            states.append(c)
+        if len(states) >= STATES:
+            break
+    if not states:
+        return {"danger": d, "clears": 0, "dkey": dkey}
+    p_enc, cap = world.encounter_chance(d, HOUR), d + 1
+    out = {"danger": d, "clears": len(states), "dkey": dkey}
+    for F, L in MEAL_SCEN:
+        pl, quiet = [], 1.0
+        for ln, ef in meal_segments(F, L):
+            lethal = lethality(states, build, ef, cap, biome, 1000 + int(round(ef)))[0]
+            p = 1 - (1 - MEAL_K * p_enc) ** (ln / 8.0)
+            pl.append((p, lethal))
+            quiet *= 1 - p
+        out[f"a1_{F}_{L}"] = chain(pl)
+        out[f"hit_{F}_{L}"] = 1 - quiet
+        out[f"hrs_{F}_{L}"] = meal_real_needed(F, L)
+    hops, prev = [], d
+    for node, nd, nb in path:
+        hops.append((world.encounter_chance(max(prev, nd), HOUR), lethality(states, build, 0, nd + 1, nb, 2000 + len(hops) * 17)))
+        prev = nd
+    out["walk"] = chain([(p, l[0]) for p, l in hops])
+    return out
+
+
+def meal_main():
+    global DRAWS
+    DRAWS = MEAL_DRAWS                                   # fork 前設定,子行程繼承
+    probe = SB.BUILDS["warrior_1H"]()
+    picks = pick_dungeons(probe, DANGERS_MID, PER_DANGER_MID)
+    plans = {dk: plan(dk, probe) for dk in picks}
+    tasks = [("mid_warrior", dk, RUNS_MID, *plans[dk]) for dk in picks]
+    with Pool(min(20, len(tasks))) as pool:
+        res = pool.map(meal_cell, tasks, chunksize=1)
+    print(f"== 飽食 ×F × A1(k={MEAL_K},中階戰士,清完地城後門口睡到全滿)==")
+    print(f"取樣地城 {len(tasks)} 座;每座 ≤ {STATES} 組終態 × {DRAWS} 次抽敵;段長 8 小時、風險逐小時累積;L = 開始睡時飽食剩餘小時(24 = 剛吃完)\n")
+    keys = [f"{F}/{L}" for F, L in MEAL_SCEN]
+    for title, pre, fmt, mul in (("死亡率 %", "a1", "{:>9.2f}", 100), ("至少遭襲一次的機率 %", "hit", "{:>9.1f}", 100),
+                                 ("睡到全滿所需實際小時", "hrs", "{:>9.1f}", 1)):
+        print(f"[{title}](欄 = F/L;1.0/24 = 今天的 A1)")
+        print(f"{'危險度':>5}{'清完 n':>8}" + "".join(f"{k:>9}" for k in keys) + (f"{'走回旅店':>10}" if pre == "a1" else ""))
+        for d in DANGERS_MID:
+            got = [r for r in res if r["danger"] == d and r["clears"]]
+            if not got:
+                print(f"{d:>5}  (清不完)")
+                continue
+            tot = sum(r["clears"] for r in got)
+            w = lambda key: sum(r[key] * r["clears"] for r in got) / tot
+            row = f"{d:>5}{tot:>8}" + "".join(fmt.format(w(f"{pre}_{F}_{L}") * mul) for F, L in MEAL_SCEN)
+            if pre == "a1":
+                row += f"{w('walk') * 100:>10.2f}"
+            print(row)
+        print()
+    print("[相對今天(1.0/24)的死亡率比]")
+    print(f"{'危險度':>5}" + "".join(f"{k:>9}" for k in keys))
+    for d in DANGERS_MID:
+        got = [r for r in res if r["danger"] == d and r["clears"]]
+        if not got:
+            continue
+        tot = sum(r["clears"] for r in got)
+        w = lambda key: sum(r[key] * r["clears"] for r in got) / tot
+        base = w("a1_1.0_24")
+        print(f"{d:>5}" + "".join(f"{w(f'a1_{F}_{L}') / base:>9.2f}" for F, L in MEAL_SCEN))
+    print("\n讀法:死亡率比 = 飽食讓門口紮營的死亡風險降到今天的幾成;對照「走回旅店」欄看紮營是否變得比走回去更安全(有飽食時是設計內的備戰回報,旅店仍是 0%)。"
+          "樣本限制同本檔其餘表(只有一個中階戰士樣本;危險度 3 只有 1 座地城;危險度 4 清不完)——量級可信,小數點不可信。")
+
+
 if __name__ == "__main__":
-    main(int(sys.argv[1]) if len(sys.argv) > 1 else 40)
+    if len(sys.argv) > 1 and sys.argv[1] == "meal":
+        meal_main()
+    else:
+        main(int(sys.argv[1]) if len(sys.argv) > 1 else 40)

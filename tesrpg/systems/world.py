@@ -159,14 +159,16 @@ def route_hours(char: Character, gamedata: GameData, path: list[str]) -> int:
 def travel_factor(char: Character, gamedata: GameData) -> float:
     """旅行耗時係數(越小越快;夾 floor 0.5)。純讀、零 rng。R197:自 `travel()` 抽出,**旅行選單 / 地點卡 / 地圖顯示的
     實際時數與真正出發共用此式**(預覽 = 實擲)。來源:運動 + 運動 50「健步如飛」兼帶旅速(R195 前稱長途健步)+ 同伴「識途」+
-    坐騎 + 駿馬座疾行 + 凱娜瑞絲之佑(R107)。⚠ 各項相減的順序即浮點運算順序,勿重排(逐位元組同舊)。"""
-    from tesrpg.systems import birthsign_ability, divines, mastery, mounts, party
+    坐騎 + 駿馬座疾行 + 凱娜瑞絲之佑(R107)+ 旅店名菜的腳程附帶(R231 階段 3;無飽食 = 減 0.0)。
+    ⚠ 各項相減的順序即浮點運算順序,勿重排(逐位元組同舊;新項一律接在最後)。"""
+    from tesrpg.systems import birthsign_ability, divines, mastery, meals, mounts, party
     return max(0.5, formulas.athletics_travel_factor(char.skill("athletics"))
                - mastery.travel_factor_bonus(char, gamedata)
                - party.passive_capstone_factor(char, gamedata, "travel")
                - mounts.travel_factor_bonus(char, gamedata)
                - birthsign_ability.travel_factor_bonus(char, gamedata)
-               - divines.travel_factor_bonus(char, gamedata))
+               - divines.travel_factor_bonus(char, gamedata)
+               - meals.travel_bonus(char, gamedata))
 
 
 def scaled_hours(base_hours: int, factor: float) -> int:

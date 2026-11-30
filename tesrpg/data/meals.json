@@ -1,0 +1,47 @@
+{
+  "tiers": {
+    "ration":    {"label": "乾糧", "price": 4},
+    "dish":      {"label": "熟食", "price": 10},
+    "signature": {"label": "名菜", "price": 25}
+  },
+  "flavors": {
+    "travel":  {"label": "腳程",     "values": {"dish": 0.10, "signature": 0.15}},
+    "magicka": {"label": "休息法力回復", "values": {"dish": 0.25, "signature": 0.50}},
+    "disease": {"label": "抗疾病",   "values": {"dish": 15,   "signature": 30}}
+  },
+  "meals": {
+    "hardtack":          {"name": "硬麵餅",     "tier": "ration",    "desc": "耐放的行軍乾糧,硬得很,但吃得飽。"},
+    "veg_stew":          {"name": "蔬菜燉湯",   "tier": "dish",      "flavor": "disease", "desc": "根莖菜慢火熬成的熱湯,老人家說喝了不易染病。"},
+    "meat_wrap":         {"name": "烤肉捲",     "tier": "dish",      "flavor": "travel",  "desc": "薄餅裹著烤肉,邊走邊吃,腳下有勁。"},
+    "honey_bread":       {"name": "蜜茶麵包",   "tier": "dish",      "flavor": "magicka", "desc": "蜂蜜與茶香的甜麵包,睡一覺,法力回得快。"},
+
+    "horker_stew":       {"name": "霍克燉湯",   "tier": "signature", "flavor": "disease", "province": "天際",     "desc": "天際人用霍克肉慢火燉成的濃湯,暖身又驅病。"},
+    "skyrim_mead":       {"name": "蜂蜜酒",     "tier": "signature", "flavor": "magicka", "province": "天際",     "desc": "天際的蜂蜜酒,甜中帶勁,喝完睡得又沉又穩,法力回得快。"},
+
+    "kwama_omelet":      {"name": "卡瑪蛋煎捲", "tier": "signature", "flavor": "disease", "province": "晨風",     "desc": "晨風特產的卡瑪蛋,煎成香噴噴的蛋捲,據說能抗病氣。"},
+    "sujamma":           {"name": "蘇賈瑪烈酒", "tier": "signature", "flavor": "magicka", "province": "晨風",     "desc": "晨風人愛喝的辛辣烈酒,入喉如火,睡下去法力湧回。"},
+
+    "imperial_cheese":   {"name": "帝國乳酪",   "tier": "signature", "flavor": "travel",  "province": "賽羅迪爾", "desc": "賽羅迪爾的陳年乳酪,方便攜帶,吃了腳步輕快。"},
+    "imperial_wine":     {"name": "帝都紅酒",   "tier": "signature", "flavor": "magicka", "province": "賽羅迪爾", "desc": "賽羅迪爾的名門紅酒,一杯下肚,心神安定,法力回得快。"},
+
+    "marsh_crab":        {"name": "沼澤炸蟹",   "tier": "signature", "flavor": "disease", "province": "黑沼澤",   "desc": "黑沼澤的炸沼蟹,外酥內嫩,據說瘴氣也傷不了你。"},
+    "reed_fish":         {"name": "蘆葦烤魚",   "tier": "signature", "flavor": "travel",  "province": "黑沼澤",   "desc": "蘆葦葉包的烤魚,清爽不膩,走起路來特別輕。"},
+
+    "spiced_kebab":      {"name": "香料烤串",   "tier": "signature", "flavor": "travel",  "province": "漢默法爾", "desc": "漢默法爾的香料烤串,吃了渾身是勁,趕路不累。"},
+    "pomegranate_wine":  {"name": "石榴酒",     "tier": "signature", "flavor": "magicka", "province": "漢默法爾", "desc": "漢默法爾的石榴釀酒,酸甜解乏,法力回得快。"},
+
+    "breton_pie":        {"name": "肉餡派",     "tier": "signature", "flavor": "disease", "province": "高岩",     "desc": "高岩的酥皮肉餡派,熱呼呼地吃下去,百病不侵。"},
+    "orchard_cider":     {"name": "蘋果酒",     "tier": "signature", "flavor": "magicka", "province": "高岩",     "desc": "高岩果園的蘋果酒,清甜順口,睡得安穩,法力回得快。"},
+
+    "roast_game":        {"name": "烘烤野味",   "tier": "signature", "flavor": "travel",  "province": "瓦倫森林", "desc": "瓦倫森林的獵人用木炭慢烤的野味,吃了腳程更快。"},
+    "herb_fish":         {"name": "香草魚",     "tier": "signature", "flavor": "disease", "province": "瓦倫森林", "desc": "瓦倫森林的香草烤魚,清香開胃,據說能防病。"},
+
+    "date_cake":         {"name": "椰棗蜜餅",   "tier": "signature", "flavor": "travel",  "province": "艾爾斯維爾", "desc": "艾爾斯維爾的椰棗蜜餅,甜而耐餓,提神趕路。"},
+    "sweet_tea":         {"name": "甜茶",       "tier": "signature", "flavor": "magicka", "province": "艾爾斯維爾", "desc": "艾爾斯維爾的甜茶,滾燙香甜,睡前一杯,法力回得快。"},
+
+    "fruit_tea":         {"name": "夏暮蜜果茶", "tier": "signature", "flavor": "magicka", "province": "夏暮群島", "desc": "夏暮群島的蜜果茶,清香甘甜,睡一覺法力回得特別快。"},
+    "seafood_broth":     {"name": "海鮮清湯",   "tier": "signature", "flavor": "disease", "province": "夏暮群島", "desc": "夏暮群島的海鮮清湯,鮮甜暖胃,據說能抗病。"},
+
+    "trader_dumpling":   {"name": "行商鍋貼",   "tier": "signature", "flavor": "travel",  "province": "邊境",     "desc": "邊境行商路邊攤的煎鍋貼,吃了好趕路。"}
+  }
+}

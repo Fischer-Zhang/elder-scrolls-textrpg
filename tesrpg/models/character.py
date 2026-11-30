@@ -194,6 +194,9 @@ class Character:
     divine_blessing: dict = field(default_factory=dict)     # 權威(單槽)
     divine_attr_bonus: dict = field(default_factory=dict)   # attr_id -> +點數(推導快取)
     divine_resist: dict = field(default_factory=dict)       # element -> +百分比(推導快取)
+    # 旅店用餐「飽食」(R231 階段 3;單槽限時增益,與九神祝福同模式):meal 為唯一權威({"id","expires_at"} 絕對小時;{}=無;
+    # 新菜整包覆蓋)。只管休息回復 / 腳程 / 抗疾病,不進 attr()/skill()/max_weight(見 systems/meals.py 的刻意排除)。
+    meal: dict = field(default_factory=dict)
     # 疾病(R53;普通病=被怪傳染的懲罰層,治癒前持續、可惡化/帶 DoT)。與斯庫瑪戒斷負層同模式:
     # diseases 為唯一權威(已染病 id + 染病絕對日);兩個 *_penalty 是「由 diseases + diseases.json 決定性推導的
     # 負值快取」,attr()/skill() 疊加、成長/夾限只用 base_*、絕不寫 base。吸血鬼/狼人疾病免疫天然不染。詳見 systems/diseases.py。
@@ -413,7 +416,7 @@ class Character:
             "boon_skill_bonus": self.boon_skill_bonus, "boon_resist": self.boon_resist,
             "boon_magic_bonus": self.boon_magic_bonus, "boon_spell_power": self.boon_spell_power,
             "divine_blessing": self.divine_blessing, "divine_attr_bonus": self.divine_attr_bonus,
-            "divine_resist": self.divine_resist,
+            "divine_resist": self.divine_resist, "meal": self.meal,
             "diseases": self.diseases, "disease_attr_penalty": self.disease_attr_penalty,
             "disease_skill_penalty": self.disease_skill_penalty,
             "factions": self.factions,
@@ -493,4 +496,8 @@ class Character:
             d["guard_kills"] = 0
         if d.get("route_caution", "off") not in ("off", "dungeon", "danger"):   # R180 防禦夾限(R03):未知檔位 → 不限
             d["route_caution"] = "off"
+        _m = d.get("meal", {})
+        if not (isinstance(_m, dict) and (not _m or (isinstance(_m.get("id"), str) and isinstance(_m.get("expires_at"), int)
+                                                      and _sane_number(_m["expires_at"])))):
+            d["meal"] = {}                                   # R231 階段 3 防禦夾限(R03):壞型別 / 超大數字 → 沒吃(未知菜 / 過期由 meals.ensure_meal_fields 載入時剔除)
         return cls(**d)
