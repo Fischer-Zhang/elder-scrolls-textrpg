@@ -23,6 +23,7 @@ PYTHONPATH=. python3 sim_flee.py          # 運動 50 健步如飛脫身加成�
 PYTHONPATH=. CMP_N=120 python3 sim_conj_sides.py   # 召喚系三節點「兩側」分情境對照(R203 後;手動工具·print-only·不接 check.sh·約 8 分鐘):確認每節點兩個選項差距不大、各有選擇理由(被支配 = 沒有理由);須在倉庫根目錄跑
 PYTHONPATH=. python3 sim_camp.py          # 紮營風險基線(R231 階段 1;手動工具·print-only·不接 check.sh·約 25 秒):整趟地城清完後的終態 × 遭襲死亡率 / 損血 / 耗藥,對照 今天 / A1 各 k / 走回旅店 / 鄰地紮營;改休息 / 遭遇相關規則或 `camp.py` 的 K_AMBUSH / 安頓期 / 段長後跑;`sim_camp.py meal`(R231 階段 3:旅店飽食 ×F 對 A1 的影響表,約 1 分鐘)= 改 `meals.REST_MULT` / `MEAL_HOURS` 後跑
 PYTHONPATH=. python3 sim_overload.py      # 超載懲罰量測(R232;手動工具·print-only·不接 check.sh·約 30 秒):整趟地城 × 超載比例,走真實管道(背包塞貨箱 → encumbrance 五個掛點);改 `encumbrance` 曲線 / 各管道最大值 / 掛法後跑
+PYTHONPATH=. python3 sim_builds.py        # 各 build 完全體 × 48 個 solo 首領勝率矩陣(手動工具·print-only·不接 check.sh;並行約 3.5 分鐘〔原循序約 35~40 分鐘〕,輸出與循序版逐位元組同,`tests/test_sim_builds_parallel.py` 守衛;改構築 / 戰鬥參數後想看全矩陣時跑)
 PYTHONPATH=. python3 sim_economy.py       # 經濟量測(R222;約 10 秒,⚠ 即警示;第 11 段為資訊):議價倍率 / 套利掃描 / 地城與任務收入 / 訓練等去處 / 配方轉賣;改價格、折扣、銷贓、配方、物品底價後跑(check.sh 偵測到相關檔會自動跑)
 PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 前置;手動工具·print-only·不接 check.sh·約 3~6 分鐘):抓捕情境每點擊收入(A1)· 行竊 vs 地城每點擊(A2)· 訓練收入減支出(A3)· 金幣換實力 vs 親自玩(A3′,含訓練每級限次敏感度);改行竊 / 抓捕 / 封店 / 殺官 / 訓練價參數後跑;須在倉庫根目錄跑
 ```

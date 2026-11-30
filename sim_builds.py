@@ -1,5 +1,8 @@
 """各 build「完全體」對各 SOLO BOSS 的勝率模擬(非測試;手動跑:PYTHONPATH=. python3 sim_builds.py)。
 
+並行:816 格(48 首領 × 17 構築)× 300 場,按「格」開行程池(`cell_rates`,最多 16 行程;約 2~3 分鐘,原循序版約 35 分鐘);
+每場種子固定(`RNG(seed)` / `RNG(seed * 9 + 1)`)→ 每格結果與行程分配無關,輸出與循序版逐位元組同(`tests/test_sim_builds_parallel.py` 守衛)。
+
 對標 sim_assassin.py 的方法論,但橫跨多個 build。每場 1v1:玩家 build vs solo boss(spawn_creature,
 raw·只 ±15% HP 變異·不縮放),回合制直到一方死或逾時。每回合忠實鏡像 run_battle 的維護:
   - 玩家行動(per-build policy:偷襲/施法/攻擊;麻痺/恐懼則跳過 = is_incapacitated)
@@ -13,6 +16,9 @@ raw·只 ±15% HP 變異·不縮放),回合制直到一方死或逾時。每回�
   - **刻意排除**:戴德拉誓福 + 玩家自附魔武器/防具(會一致拉高所有 build 的勝率;此處量「近完全體」相對強弱)。
   - 純輔助(聖騎/治療)與純龜(大盾)build 不入列:傷害太低 → 必逾時,非「勝率」問題。
 """
+import os
+from multiprocessing import Pool
+
 from tesrpg.gamedata import get_gamedata
 from tesrpg.creation import build_character
 from tesrpg.systems import combat, magic, stats, inventory, mastery, race_ability
@@ -666,6 +672,24 @@ def winrate(build_name, boss_id, n=300):
     return sum(fight(build_name, boss_id, s) == "win" for s in range(n)) / n
 
 
+def _cell(args):
+    """一格(構築 × 首領)的勝率。模組層函式 → 行程池可序列化。"""
+    name, boss_id, n = args
+    return winrate(name, boss_id, n)
+
+
+def cell_rates(cells, workers=None):
+    """依序回傳每格 (構築, 首領, n) 的勝率;輸出順序 = 輸入順序,使呼叫端可邊算邊印(`imap` 保序)。
+    workers=1 → 不開行程池、同進程循序(除錯 / 與並行版對照);預設 min(16, CPU 數)。
+    正確性前提:每場種子固定、角色與怪都現生 → 每格結果與行程分配無關(`tests/test_sim_builds_parallel.py` 逐格對照循序版)。"""
+    workers = workers or max(1, min(16, os.cpu_count() or 1))
+    if workers == 1:
+        yield from (_cell(c) for c in cells)
+        return
+    with Pool(workers) as pool:
+        yield from pool.imap(_cell, cells, chunksize=1)
+
+
 if __name__ == "__main__":
     solo = [bid for bid, b in gd.bestiary.items() if b.get("solo")]
     solo.sort(key=lambda b: gd.bestiary[b].get("max_health", 0))
@@ -679,9 +703,10 @@ if __name__ == "__main__":
     names = list(BUILDS)
     print("\n== 勝率矩陣(完全體 1v1·n=300·數字=擊殺 boss 的比率)==")
     print(f"  {'BOSS (HP·型)':28} " + " ".join(f"{n:>10}" for n in names))
+    rates = cell_rates([(n, bid, 300) for bid in solo for n in names])       # 列優先、保序:一列的格子依序取出
     for bid in solo:
         b = gd.bestiary[bid]
         el = b.get("attack", {}).get("element") or "phys"
         tag = f"{bid}({b.get('max_health')}·{el})"
-        row = " ".join(f"{winrate(n, bid):>9.0%} " for n in names)
+        row = " ".join(f"{next(rates):>9.0%} " for _ in names)
         print(f"  {tag:28} {row}")
