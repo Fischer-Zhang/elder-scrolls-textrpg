@@ -77,7 +77,7 @@ if [ "$RUN_SIM" = 1 ]; then
   MK_OUT="$(PYTHONPATH=. python3 sim_monk.py)" || fail "sim_monk 執行失敗"
   echo "$MK_OUT"
   if grep -q '⚠ 守衛警示' <<<"$MK_OUT"; then
-    echo; echo "🔴 徒手守衛出現 ⚠(輸給皆不選/強度過頭/破牆線),務必人眼覆核(print-only、不自動擋):"
+    echo; echo "🔴 徒手守衛出現 ⚠(強度過頭/破牆線;R238 起「輸給皆不選」只標 ℹ、不進警示),務必人眼覆核(print-only、不自動擋):"
     echo "$MK_OUT" | grep '⚠'
   else
     echo "✓ 徒手守衛全過"

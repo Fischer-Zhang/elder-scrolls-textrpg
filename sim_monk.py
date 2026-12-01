@@ -8,8 +8,12 @@
   rel_old=崩勁 + 舊 +10%(兼帶);shirt=鐵布衫體力化傷(資料 share)、shirt30/40=share 校準、shirt_arm=舊 +12 護甲(對照)。
 政策只用看得到的資訊(目標失衡層數);K 掃 4/5/6/8 取最佳者當 canonical(sim_builds.RELEASE_AT)。
 種子:每格 seed=0..n-1;怪 RNG = seed*9+1+i,戰鬥 RNG = seed。
-守衛(⚠;非自動閘門,改徒手/失衡/崩勁參數後人工看):
-  1. 群戰輸給皆不選(增益 < -3pp) 2. 強度過頭(> +25pp) 3. 破牆線(達貢/真身 增益 > +5pp)
+守衛(⚠;非自動閘門,改徒手/失衡/崩勁參數後人工看)——R238 續(使用者 2026-12-01「比照處理」;R236 通則:里程碑不為單一職業改,單格「輸給沒選」不是改節點的理由):
+  紅線型(照舊 ⚠):1. 強度過頭(> +25pp) 2. 破牆線(達貢/真身 增益 > +5pp)
+  資訊型(R238 起標 ℹ、不進「⚠ 守衛警示」行):群戰輸給皆不選(增益 < -3pp)——仍印出供人看,但不亮紅。
+  🔴 刻意不做「節點被支配」(sim_reckless 有):崩勁與鐵布衫的群戰勝率幾乎打平(魔人×5:61 vs 62),差別在回合數(崩勁快 3~5 回合)與剩餘生命
+     (鐵布衫 +2pp),拿勝率判會兩邊都被判支配而必然誤報;要判得準須先選度量(回合 / 剩餘生命)——是設計選擇,未裁示。
+判定是純函式 `judge(out, variants)`(tests/test_sim_monk_guard_r238.py 以合成表守衛)。
 對照/校準變體(fist_old·rel_old·shirt30·shirt40·shirt_arm)不是玩家可選組合 → 只印數字、不入旗標(REFERENCE_ONLY);shirt=資料中的鐵布衫 → 照守衛。
 單格 95% 半寬:n=1000 約 ±3pp;差值再乘 1.4,小於此的差距不當訊號(同 sim_reckless)。
 """
@@ -147,9 +151,37 @@ GROUPS = [("魔人×3", DR(3)), ("魔人×4", DR(4)), ("魔人×5", DR(5)), ("�
           ("2山賊+2狼", ["bandit", "bandit", "wolf", "wolf"]), ("4山賊", ["bandit"] * 4),
           ("風暴旋風(solo)", ["avuuma_whirlwind"])]
 WALLS = [("達貢", ["mehrunes_dagon"]), ("真身", ["mehrunes_dagon_true"])]
-FLAG_LOSE, FLAG_TOO_STRONG, FLAG_WALL = 3.0, 25.0, 5.0
+FLAG_TOO_STRONG, FLAG_WALL = 25.0, 5.0       # 紅線型 ⚠
+INFO_LOSE = 3.0                              # 資訊型 ℹ(R238 起不再是 ⚠)
 # 只供對照、不是玩家可選的組合(舊數值/兼帶)→ 不入守衛旗標(審查:避免 check.sh --sim 長期被對照變體的抽樣雜訊誤報 ⚠)
 REFERENCE_ONLY = {"fist_old", "rel_old", "shirt30", "shirt40", "shirt_arm"}
+
+
+def judge(out, variants):
+    """判定(純函式、零 rng、不跑戰鬥):out = {(場景, 變體): (場景, 變體, 勝率, 平均回合, 平均剩餘生命)}。
+    回 (每變體摘要行, ⚠ 警示清單, ℹ 資訊清單)。紅線型(強度過頭 / 破牆線)→ ⚠;單格「輸給皆不選」→ ℹ;
+    對照 / 校準變體(REFERENCE_ONLY)只印數字、不入任何清單。"""
+    lines, flags, info = [], [], []
+    for v in variants:
+        if v == "none":
+            continue
+        gains_g = [(out[(g, v)][2] - out[(g, "none")][2]) * 100 for g, _ in GROUPS]
+        gains_hp = [(out[(g, v)][4] - out[(g, "none")][4]) * 100 for g, _ in GROUPS]
+        gains_w = [(out[(g, v)][2] - out[(g, "none")][2]) * 100 for g, _ in WALLS]
+        ref = " (僅對照·不入旗標)" if v in REFERENCE_ONLY else ""
+        lines.append(f"{v:10} 群戰勝率增益中位 {S.median(gains_g):+5.1f}pp  剩餘生命增益中位 {S.median(gains_hp):+5.1f}pp  終王牆增益 "
+                     + " ".join(f"{g}{x:+.1f}" for (g, _), x in zip(WALLS, gains_w)) + ref)
+        if v in REFERENCE_ONLY:
+            continue
+        for (g, _), x in zip(GROUPS, gains_g):
+            if x < -INFO_LOSE:
+                info.append(f"{v}@{g} {x:+.1f}pp(輸給皆不選)")
+            if x > FLAG_TOO_STRONG:
+                flags.append(f"⚠強度過頭 {v}@{g} {x:+.1f}pp")
+        for (g, _), x in zip(WALLS, gains_w):
+            if x > FLAG_WALL:
+                flags.append(f"⚠破牆線 {v}@{g} {x:+.1f}pp")
+    return lines, flags, info
 
 
 def guard(n_group=300, n_wall=300, variants=None):
@@ -158,7 +190,6 @@ def guard(n_group=300, n_wall=300, variants=None):
             [(g, v, ids, n_wall) for g, ids in WALLS for v in variants]
     with Pool(4) as p:
         out = {(t[0], t[1]): t for t in p.map(cell, tasks)}
-    flags = []
     print(f"{'場景':14}" + "".join(f"{v:>15}" for v in variants) + "   ← 勝率% / 平均回合 / 平均剩餘生命%")
     for label in [g for g, _ in GROUPS] + [g for g, _ in WALLS]:
         row = f"{label:14}"
@@ -167,29 +198,14 @@ def guard(n_group=300, n_wall=300, variants=None):
             row += f"{w*100:4.0f}/{rd:5.1f}/{hp*100:3.0f}".rjust(15)
         print(row)
     print()
-    for v in variants:
-        if v == "none":
-            continue
-        gains_g = [(out[(g, v)][2] - out[(g, "none")][2]) * 100 for g, _ in GROUPS]
-        gains_hp = [(out[(g, v)][4] - out[(g, "none")][4]) * 100 for g, _ in GROUPS]
-        gains_w = [(out[(g, v)][2] - out[(g, "none")][2]) * 100 for g, _ in WALLS]
-        ref = " (僅對照·不入旗標)" if v in REFERENCE_ONLY else ""
-        print(f"{v:10} 群戰勝率增益中位 {S.median(gains_g):+5.1f}pp  剩餘生命增益中位 {S.median(gains_hp):+5.1f}pp  終王牆增益 "
-              + " ".join(f"{g}{x:+.1f}" for (g, _), x in zip(WALLS, gains_w)) + ref)
-        if v in REFERENCE_ONLY:
-            continue
-        for (g, _), x in zip(GROUPS, gains_g):
-            if x < -FLAG_LOSE:
-                flags.append(f"⚠輸給皆不選 {v}@{g} {x:+.1f}pp")
-            if x > FLAG_TOO_STRONG:
-                flags.append(f"⚠強度過頭 {v}@{g} {x:+.1f}pp")
-        for (g, _), x in zip(WALLS, gains_w):
-            if x > FLAG_WALL:
-                flags.append(f"⚠破牆線 {v}@{g} {x:+.1f}pp")
+    lines, flags, info = judge(out, variants)
+    print("\n".join(lines))
+    if info:
+        print("\nℹ 資訊項(不當警示):\n  " + "\n  ".join(info))
     if flags:                                   # 只有真的有警示才印「⚠ 守衛警示」(check.sh 以此行 grep)
         print("\n⚠ 守衛警示:\n  " + "\n  ".join(flags))
     else:
-        print("\n✓ 徒手守衛全過(無輸給皆不選/強度過頭/破牆線)")
+        print("\n✓ 徒手守衛全過(無強度過頭/破牆線)")
     return out
 
 
