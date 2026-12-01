@@ -86,9 +86,12 @@ def test_ready_gate_choice_weapon_fatigue_and_beast_form():
     c = _swordsman()
     assert combat.reckless_ready(c, gd)
     assert not combat.reckless_ready(_swordsman(choose=False), gd)
-    c.fatigue = 29
-    assert not combat.reckless_ready(c, gd), "體力不足額外耗體 30 → 不開放"
-    c.fatigue = 30
+    swing = combat.attack_fatigue_cost(c, gd)
+    c.fatigue = SPEC["fatigue"] + swing - 0.5
+    assert not combat.reckless_ready(c, gd), "體力不足 額外耗體 30 + 這一揮 → 不開放(R237:原只比額外耗體)"
+    c.fatigue = SPEC["fatigue"]
+    assert not combat.reckless_ready(c, gd), "只夠額外耗體、不夠這一揮 → 不開放(原閘在此開放,實扣短付被 max(0) 吞掉)"
+    c.fatigue = SPEC["fatigue"] + swing
     assert combat.reckless_ready(c, gd)
     c.weapon = "iron_mace"                                       # 鈍器 → wpn_skill 不是 blade
     assert not combat.reckless_ready(c, gd)

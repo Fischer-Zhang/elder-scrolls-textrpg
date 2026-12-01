@@ -1084,9 +1084,11 @@ def reckless_spec(player, gamedata: GameData) -> dict:
 
 
 def reckless_ready(player, gamedata: GameData) -> bool:
-    """搏命連斬可用(選單與 sim 共用同一個閘):已選 + 持對應武器 + 體力付得起額外耗體。"""
+    """搏命連斬可用(選單與 sim 共用同一個閘):已選 + 持對應武器 + 體力付得起「額外耗體 + 這一揮本身的耗體」。
+    R237(預覽 = 實擲;同 `release_ready`):`reckless_flurry` 先扣這一揮(`player_attack_cost`)再扣額外耗體,
+    原閘只比額外耗體 → 體力落在 [額外, 額外+一揮) 時選單開放、實扣卻被 `max(0)` 吞掉短付(白嫖一部分代價)。"""
     spec = reckless_spec(player, gamedata)
-    return bool(spec) and player.fatigue >= spec["fatigue"]
+    return bool(spec) and player.fatigue >= spec["fatigue"] + attack_fatigue_cost(player, gamedata)
 
 
 def reckless_flurry(player, target, gamedata: GameData, rng: RNG, damage_mult=1.0):

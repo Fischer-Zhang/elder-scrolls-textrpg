@@ -131,10 +131,13 @@ def test_reckless_spec_gate_and_deduction_share_one_scaled_cost():
             want = _want(base["fatigue"], o)
             assert spec["fatigue"] == want > base["fatigue"]
             assert {k: v for k, v in spec.items() if k != "fatigue"} == {k: v for k, v in base.items() if k != "fatigue"}
-            c.fatigue = want
+            gate_swing = combat.attack_fatigue_cost(c, gd)                # R237:閘 = 乘過的額外耗體 + 這一揮(同 release_ready)
+            c.fatigue = want + gate_swing
             assert combat.reckless_ready(c, gd)                          # 恰好付得起
-            c.fatigue = want - 0.5
+            c.fatigue = want + gate_swing - 0.5
             assert not combat.reckless_ready(c, gd)                      # 少一點點就不行(閘用的是乘過的值)
+            c.fatigue = want
+            assert not combat.reckless_ready(c, gd)                      # R237:只夠額外耗體、不夠這一揮 → 不開放(原閘在此開放,實扣短付被 max(0) 吞掉)
             c.fatigue = c.max_fatigue
             before, swing = c.fatigue, combat.attack_fatigue_cost(c, gd)
             with _stub_attacks():
@@ -281,7 +284,7 @@ def _assassin_with_mark():
 # (名稱, 建構角色, 選單 key, 基礎成本, 標籤含的字串模板 f(cost), 是否有體力閘(門檻判斷 'gt' = 嚴格大於 / 'ge' = 大於等於 / None = 無體力閘))
 _MENU_CASES = (
     ("盾牆維持", _shield_warrior, "wall", M.SHIELD_WALL_UPKEEP, lambda n: f"每回合耗{n}體", "gt"),
-    ("戰旗", _knight, "standard", M.STANDARD_COST_FATIGUE, lambda n: f"/{n}體", None),      # 既有:只閘法力不閘體力(R233 不動,逐位元組同舊)
+    ("戰旗", _knight, "standard", M.STANDARD_COST_FATIGUE, lambda n: f"/{n}體", "ge"),      # R237:補體力閘(原只閘法力;標籤與實扣都耗體力 → 預覽 = 實擲)
     ("號令", _speaker, "rally", M.RALLY_FATIGUE, lambda n: f"耗{n}體", "ge"),
     ("吸血鬼魅惑", _vampire, "vampire_charm", M.VAMPIRE_CHARM_FATIGUE, lambda n: f"耗{n}體", "ge"),
     ("致命烙印", _assassin_with_mark, "deathmark", 15, lambda n: f"耗{n}體", "ge"),
@@ -307,19 +310,21 @@ def test_menu_labels_and_gates_use_the_scaled_fixed_costs():
 
 
 def test_reckless_and_release_menu_labels_and_gates_use_the_scaled_cost():
-    """搏命連斬的閘只比「額外耗體」(既有行為:`reckless_ready` 不含這一揮;見 handoff R233「已知」);崩勁的閘 = 額外耗體 + 這一揮(R193)。"""
+    """搏命連斬與崩勁的閘都 = 額外耗體 + 這一揮(崩勁 R193;搏命 R237 補齊,原只比額外耗體 → 見 handoff R233⑤)。"""
     c = _swordsman()
     foes = [_foe("wolf")]
     base = mastery.reckless(c, gd, combat._weapon_profile(c, gd)[2])["fatigue"]
     for o in OS_SHOWN:
         with _over(o):
-            want = _want(base, o)
+            want, rk_swing = _want(base, o), combat.attack_fatigue_cost(c, gd)
             c.fatigue = c.max_fatigue
             opts = _menu(c, foes)
             assert "reckless" in opts and f"耗{want}體" in _chip(opts["reckless"]), (o, _chip(opts["reckless"]))   # 標籤 = 乘過的額外耗體
-            c.fatigue = want - 0.5
-            assert "reckless" not in _menu(c, foes), o                   # 閘用乘過的值
+            c.fatigue = want + rk_swing - 0.5
+            assert "reckless" not in _menu(c, foes), o                   # 閘 = 乘過的額外耗體 + 乘過的這一揮
             c.fatigue = want
+            assert "reckless" not in _menu(c, foes), o                   # R237:只夠額外耗體不夠這一揮 → 不開放
+            c.fatigue = want + rk_swing
             assert "reckless" in _menu(c, foes), o
     m = _monk()
     dummy = _dummy()

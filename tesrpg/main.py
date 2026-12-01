@@ -1042,7 +1042,8 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
                                        f"減傷·嘲諷·護同袍·每回合耗{_fx(SHIELD_WALL_UPKEEP)}體"))
     # 騎士「戰旗」:幻術達門檻 → 立戰旗(全隊不需重施的增傷光環 + 自身護甲);已立則不重複
     if (player.base_skill("illusion") >= STANDARD_ILLUSION_GATE and not _has_standard(player)
-            and player.magicka >= STANDARD_COST_MAGICKA):
+            and player.magicka >= STANDARD_COST_MAGICKA
+            and player.fatigue >= _fx(STANDARD_COST_FATIGUE)):   # R237:標籤與實扣都耗體力,閘也要比(原只比法力 → 體力不足時短付被 max(0) 吞掉;同號令 / 魅惑凝視 / 致命烙印)
         opts.append(_combat_option("standard", "🚩 立戰旗（鼓舞全隊增傷 · 耗魔體)",
                                    f"全隊增傷·耗{STANDARD_COST_MAGICKA}魔/{_fx(STANDARD_COST_FATIGUE)}體"))
     # 口才「戰陣號令」:選了里程碑 + 體力足 → 立號令(全隊增傷光環;純耗體不耗魔);已立則不重複
