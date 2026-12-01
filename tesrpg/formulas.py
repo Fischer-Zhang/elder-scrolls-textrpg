@@ -698,11 +698,6 @@ def archetype_sneak_bonus(archetype: str | None) -> float:
     return _ARCHETYPE_SNEAK_BONUS.get(archetype, 1.0)
 
 
-def player_armor_rating(heavy_armor_skill: int, light_armor_skill: int) -> int:
-    """M2:玩家尚無護甲物品,以護甲技能近似「受訓練的承受與卸力」。"""
-    return max(heavy_armor_skill, light_armor_skill) // 4
-
-
 def worn_armor_base(worn_rating: int, armor_skill: int) -> int:
     """穿戴護甲值經護甲技能卸力(玩家/同伴共用·純函式):round(worn × (0.5 + skill/100))。
 

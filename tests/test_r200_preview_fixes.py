@@ -225,13 +225,15 @@ def test_guard_mitigation_formula_lives_only_in_combat():
 
 # --- ② 角色卡護甲值 = 戰鬥實際護甲值 -----------------------------------------------
 def _old_armor_rating(a):
-    """R200 前 `combat._armor_rating` 玩家分支的原樣內嵌式。"""
+    """R200 前 `combat._armor_rating` 玩家分支的內嵌式。**裸身那一支已隨 bug 修正更新**:舊的技能後備公式
+    max(重甲, 輕甲)//4 已移除(未穿甲 → 0;見 tests/test_naked_armor_zero.py),其餘分支與 R200 前逐字相同。
+    守的仍是 R200 的重構(armor_parts 拆解)沒有改變任何構築的數字。"""
     if combat._is_beast(a):
         return lycanthropy.BEAST_ARMOR
     worn = inventory.worn_armor_rating(a, gd)
     wc = inventory.dominant_weight_class(a, gd)
     if worn == 0 or wc is None:
-        base = formulas.player_armor_rating(a.skill("heavy_armor"), a.skill("light_armor"))
+        base = 0                      # Bug 修正:未穿甲 → 0(原:formulas.player_armor_rating 的技能後備)
     else:
         base = formulas.worn_armor_base(worn, a.skill("heavy_armor" if wc == "heavy" else "light_armor"))
     passive = mastery.passive_armor_bonus(a, gd)
@@ -282,7 +284,7 @@ def test_sheet_armor_equals_the_combat_value_and_the_tip_decomposes_it():
 def _expected_armor_tip(c, total, short=False):
     """測試端獨立組出的分解字串(格式:穿戴 N → 護甲技能折算 M · 被動護甲 +a · 淬鍊 +b · 護盾 +c · 亡者護甲 +d)。"""
     p = combat.armor_parts(c, gd)
-    head = f"穿戴 {p['worn']} → 護甲技能折算 {p['base']}" if p["worn"] else f"未穿甲:技能基礎 {p['base']}"
+    head = f"穿戴 {p['worn']} → 護甲技能折算 {p['base']}" if p["worn"] else "未穿甲"   # Bug 修正:未穿甲 = 0,不再顯示技能基礎
     parts = [head] + [f"{n} +{p[k]}" for k, n in (("passive", "被動護甲"), ("temper", "淬鍊"), ("shield", "護盾"),
                                                   ("undead", "亡者護甲")) if p[k]]
     body = " · ".join(parts)

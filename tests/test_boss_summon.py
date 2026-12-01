@@ -153,6 +153,11 @@ def _warrior():
     c.attributes.update(strength=100, endurance=100)
     c.weapon = "daedric_sword"
     inventory.add_item(c, "daedric_sword", 1)
+    # 重甲技能 100 的戰士要真的穿重甲。Bug 修正前這個夾具是全裸、靠「裸身技能後備公式」白拿 25 護甲才打得贏首領;
+    # 裸身護甲歸零後改穿鐵甲整套(護甲 ≈ 34,最接近原本的 25),不是改戰鬥去遷就測試。
+    for iid in ("iron_helmet", "iron_cuirass", "iron_gauntlets", "iron_boots"):
+        inventory.add_item(c, iid, 1)
+        inventory.equip_armor(c, gd, iid)
     mastery.choose(c, gd, "conjuration_25", "death_attunement")   # 開死靈經濟 → 驗 token 排除
     stats.recompute_max_resources(c, gd, restore_full=True)
     return c

@@ -2475,7 +2475,7 @@ def _armor_tip(char: Character, gamedata: GameData, short: bool = False) -> str:
     if "beast" in p:
         body = "獸形脫去穿戴護甲,只剩野獸厚皮"
     else:
-        head = (f"穿戴 {p['worn']} → 護甲技能折算 {p['base']}" if p["worn"] else f"未穿甲:技能基礎 {p['base']}")
+        head = (f"穿戴 {p['worn']} → 護甲技能折算 {p['base']}" if p["worn"] else "未穿甲")   # Bug 修正:未穿甲 = 0(技能只放大穿上去的護甲)
         extras = [f"{n} +{p[k]}" for k, n in (("passive", "被動護甲"), ("temper", "淬鍊"), ("shield", "護盾"),
                                               ("undead", "亡者護甲")) if p[k]]
         body = " · ".join([head] + extras)

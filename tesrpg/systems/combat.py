@@ -396,7 +396,7 @@ def _armor_rating(actor, gamedata: GameData) -> int:
 
 def armor_parts(actor, gamedata: GameData) -> dict:
     """R200 玩家護甲值的**分解**(單一出處:`_armor_rating` 的總和由此而來;角色卡顯示 / 提示共用,不再各算各的)。
-    獸形 → {"beast": N};否則 {worn 穿戴值, base 經護甲技能折算(或未穿甲的技能基礎), passive 被動護甲, temper 淬鍊,
+    獸形 → {"beast": N};否則 {worn 穿戴值, base 經護甲技能折算(未穿甲 → 0), passive 被動護甲, temper 淬鍊,
     shield 護盾(護盾術 / 光環等 kind=shield 效果), undead 亡者護甲}。非玩家(敵人 / 同伴)→ 同形分解:base = 其護甲值,
     shield = 護盾,其餘 0(= `_armor_rating` 的非玩家分支)。"""
     if not _is_player(actor):
@@ -407,11 +407,11 @@ def armor_parts(actor, gamedata: GameData) -> dict:
         return {"beast": lycanthropy.BEAST_ARMOR}
     worn = inventory.worn_armor_rating(actor, gamedata)
     wc = inventory.dominant_weight_class(actor, gamedata)
-    if worn == 0 or wc is None:
-        base = formulas.player_armor_rating(actor.skill("heavy_armor"), actor.skill("light_armor"))
-    else:
-        skill = actor.skill("heavy_armor" if wc == "heavy" else "light_armor")
-        base = formulas.worn_armor_base(worn, skill)
+    # Bug 修正:未穿甲(穿戴值 0)→ 護甲 0。護甲技能只「放大穿上去的護甲」(worn × (0.5 + skill/100)),不憑空生出護甲。
+    # 舊的後備公式 max(重甲, 輕甲技能)//4 是 M2 還沒有護甲物品時的替身,留到後來造成「全裸比皮甲整套強」(輕甲 100:25 > 21)、
+    # 「戰士新兵」開局裝備(4)比不穿(8)還差,違反 R138b。worn == 0 時 worn_armor_base 恆為 0。
+    skill = actor.skill("heavy_armor" if wc == "heavy" else "light_armor")
+    base = formulas.worn_armor_base(worn, skill)
     # 被動護甲(石膚/靈體護壁=法系、撐架/柔革護持=物理 stance):里程碑 perk,無條件生效
     # (廣度 pass 加入物理 stance 後不再綁法力;原「有法力才生效」對物理 stance 不合理)。
     passive = mastery.passive_armor_bonus(actor, gamedata)

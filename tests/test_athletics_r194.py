@@ -172,7 +172,10 @@ def _golden_run():
     return "".join(out), round(c.fatigue, 3), round(c.health), repr(rng.random())
 
 
-GOLDEN = ('KmmHmKKmmHmKHKK', 127.5, 4930, '0.8939658303409488')   # 取自乾淨 HEAD(R194 前)
+# 原值取自乾淨 HEAD(R194 前):('KmmHmKKmmHmKHKK', 127.5, 4930, '0.8939658303409488')。
+# Bug 修正(裸身護甲歸零)後只有玩家剩餘生命 4930 → 4924(這個未穿甲的夾具原本靠技能後備公式拿 8 點護甲,山賊還擊現在多扣 6 點);
+# 戰鬥序列 / 體力 / rng 狀態完全不變。已用「乾淨 HEAD + 只把舊後備公式關掉」交叉驗證得到同一個值 → 差異全來自護甲修正。
+GOLDEN = ('KmmHmKKmmHmKHKK', 127.5, 4924, '0.8939658303409488')
 
 
 def test_unselected_battle_is_byte_identical_to_the_pre_r194_head_golden():
