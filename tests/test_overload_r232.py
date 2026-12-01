@@ -409,7 +409,9 @@ def _bare_char(stacks):
 
 
 # 審查(C)發現:十進位恰好等於上限的背包,浮點加總得 250.00000000000003 → 舊判斷 `w <= cap` 為假 → 誤報「超載 1%·吃力 · 影響輕微」。
-_EDGE_STACKS = [("minor_healing_potion", 2), ("cloth_hood", 47), ("ruby", 8), ("freight_crate_light", 4), ("silver_amulet", 2), ("silver_ring", 3)]
+# 夾具須與 Python 版本無關:舊組(…ruby 8 / amulet 2 / ring 3)只在 3.12 得 250.00000000000003(3.12 的 sum() 對浮點項補償、整數項直接加),
+# 3.10 逐項相加得 250.0 → 前提斷言失敗。下面這組在兩種加總法下都得 250.00000000000003(逐項相加 / 3.12 補償加總皆超出上限一點)。
+_EDGE_STACKS = [("minor_healing_potion", 2), ("cloth_hood", 48), ("ruby", 3), ("freight_crate_light", 4), ("silver_ring", 2), ("silver_amulet", 1)]
 
 
 def test_a_pack_exactly_at_the_cap_is_not_overloaded_despite_float_sums():
