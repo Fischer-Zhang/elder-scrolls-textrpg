@@ -68,7 +68,7 @@ if [ "$RUN_SIM" = 1 ]; then
   RK_OUT="$(PYTHONPATH=. python3 sim_reckless.py)" || fail "sim_reckless 執行失敗"
   echo "$RK_OUT"
   if grep -q '⚠ 守衛警示' <<<"$RK_OUT"; then
-    echo; echo "🔴 搏命連斬守衛出現 ⚠(輸給皆不選/強度過頭/破牆線/相當性),務必人眼覆核(print-only、不自動擋):"
+    echo; echo "🔴 搏命連斬守衛出現 ⚠(強度過頭/破牆線/節點被支配;R238 起「輸給皆不選」「相當性」只標 ℹ、不進警示),務必人眼覆核(print-only、不自動擋):"
     echo "$RK_OUT" | grep '⚠'
   else
     echo "✓ 搏命連斬守衛全過"

@@ -16,7 +16,7 @@ python3 tests/browser_ui.py               # Playwright/Chromium 桌面 UI 真瀏
 bash check.sh                             # ★ 一鍵驗證:編譯 → 單元/流程 → 真瀏覽器 → 條件式 sim
 shopt -s globstar; python3 -m py_compile tesrpg/**/*.py tesrpg/*.py tests/*.py .claude/hooks/*.py   # 純編譯檢查(完整形;少了 tesrpg/*.py 會漏掉 main/state/formulas 等頂層模組)
 PYTHONPATH=. python3 sim_assassin.py      # 平衡回歸模擬(改戰鬥常數後必跑)
-PYTHONPATH=. python3 sim_reckless.py      # 搏命連斬群戰/終王牆守衛(R191;改戰鬥常數或搏命參數後跑,約 3 分鐘,⚠ 即警示)
+PYTHONPATH=. python3 sim_reckless.py      # 搏命連斬群戰/終王牆守衛(R191;改戰鬥常數或搏命參數後跑,約 3 分鐘,⚠ 即警示;R238 起只有強度過頭 / 破牆線 / 節點被支配才 ⚠,「輸給皆不選」「相當性」只標 ℹ)
 PYTHONPATH=. python3 sim_monk.py          # 徒手 100 崩勁釋放/鐵布衫群戰/終王牆守衛(R193;改徒手/失衡/崩勁參數後跑,約 1 分鐘,⚠ 即警示)
 PYTHONPATH=. python3 sim_dungeon.py       # 整趟地城全清+boss 與終王牆守衛(R194;改一氣呵成/殺勢回體/體力公式後跑,約 30 秒,⚠ 即警示;單場 sim 看不到體力壓力;`python3 sim_dungeon.py dist [n]` = 體力分布量測〔R235;只印不改邏輯,約 20 秒·4 進程,體力曲線改版前後各量一次對照〕)
 PYTHONPATH=. python3 sim_flee.py          # 運動 50 健步如飛脫身加成守衛(R195;整趟地城最後一搏逃跑政策,量死亡/逃走/通關 vs 節氣,約 1 分鐘,⚠ 即警示;逃跑原不在其他 sim 路徑)
@@ -317,6 +317,7 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 | R235 | 體力不足減成改「過半才開始 + 凸曲線」(命中 / 法效 / 閃避共用 `fatigue_curve`·空體終點不動·閃避取代 R141 歸零砍半,`combat.player_evasion` 單一出處);`sim_dungeon dist` 量體力分布;🔴 使用者裁示照收,知情接受:刺客二次呼吸 −18pp〔預設政策〕·sim_reckless 新 ⚠ 2 項·戰法師達貢真身上升(詳 handoff R235) | re-sim |
 | R236 | R235 後續校準(評估階段結案·程式未改·2026-12-01 使用者裁示):探針(monkeypatch 三條折減出口,忠實度已證)拆出 R235 三個已知問題的成因 + 9 個候選旋鈕;~~建議只做 B(閃避自帶門檻 .35 → 清掉 sim_dungeon ⚠ 與刺客搏命 ⚠、驗收線 ① 補回)~~〔使用者否決:閃避已經太強,不降門檻〕;節點紙面評估:搏命勝重甲群戰、看破勝牆,取捨成立 → 不改節點、改守衛(單格輸給皆不選 / 相當性 parity);🔴 使用者通則:**里程碑不為單一職業改·判準 = 同節點兩邊各在某職業情境勝過對方(有取捨)**;相當性 / 戰法師牆是「前半段免罰」的結構後果,節點動不了戰法師牆;**使用者接受連斬 = 群戰收頭(維持現狀)**:搏命地盤 = 3~5 隻精英群 / 對手無法還擊的處決窗口,實際內容裡地盤小、連戰略虧;看破勝單一大血量 / 連戰;還擊移除 / 可閃避撞強度過頭與牆破線、降耗體 / 上限 / 第二擊皆不採;不吃偷襲倍率;待辦:守衛重校(單格 / 相當性不再當理由)·R233⑤ 兩閘另提交;未量:中期構築打真實遭遇 | re-sim |
 | R237 | 預覽 = 實擲收尾(R233⑤·使用者「A2」):`reckless_ready` 閘 = 額外耗體 + 這一揮(`attack_fatigue_cost`,同 `release_ready`)·戰旗補體力閘;🔴 原閘在 [額外, 額外+一揮) 開放、實扣短付被 `max(0)` 吞掉;新增扣體力動作的閘須比標籤全部成本·sim_assassin/dungeon/builds byte-id、sim_reckless 3 格 ±0.1pp〔窗口窄,byte-id 不當證據〕·守衛 test_preview_gates_r237 | re-sim |
+| R238 | `sim_reckless` 守衛重校(R236 通則「里程碑不為單一職業改」;零遊戲行為):單格輸給皆不選 / 相當性降為 ℹ·強度過頭 / 破牆線照舊 ⚠·新增「節點被支配」(雙邊各須有格贏過對方 > `noise_margin(n)`;小 n 略過)·`judge()` 純函式;🔴 新守衛不得把單格 / parity 做成 ⚠·資訊行不含 ⚠ 字元〔check.sh 判讀〕·守衛 test_sim_reckless_guard_r238 + 10 突變·`sim_dungeon` 補底座帶搏命註記 | re-sim |
 
 ## 自動提交閘門 / 換 session 前檢查表
 

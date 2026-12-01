@@ -8,12 +8,19 @@
   - 種子:每格 seed=0..n-1;怪 RNG(seed*9+1+i)、戰鬥 RNG(seed);各變體同種子成對。
 變體:none=沒選 blade_100、prec=看破、savage=搏命連斬(讀 mastery.json 的 reckless 子欄,第二記係數 0.6 / 耗體 30)。
 
-⚠ 守衛(印出即標記;非自動閘門,改戰鬥常數/搏命參數後人工看):
-  - 群戰「輸給皆不選」:savage 勝率 < none − 3.0pp(連斬的還擊代價大於收益 → 係數過低或政策失效)。
+⚠ 守衛(印出即標記;非自動閘門,改戰鬥常數/搏命參數後人工看)——R238 重校(使用者 2026-12-01 通則:**里程碑不為單一職業改;同節點兩邊
+只要各在某職業情境勝過對方就有意義〔有取捨〕**;單格「輸給沒選」與 parity 比值不是改節點的理由,只有某一邊在所有情境都被支配才動節點):
+  紅線型(照舊 ⚠):
   - 群戰「強度過頭」:savage > none + 25pp(精英群變得太簡單,動搖 R34 群戰規模反制)。
   - 牆「破線」:savage > max(none, prec) + 5.0pp(R190 同款:終王牆不得被新機制打穿)。
-  - 相當性:群戰增益中位數 ÷ 看破牆增益中位數 > 2.0(使用者設計目標「各擅勝場、增益量級相當」≈1.5×,留雜訊餘裕到 2.0)。
-單格 95% 半寬:n=1000 約 ±3pp、n=2000 約 ±2pp(差值再 ×1.4)——小於此的差距別當訊號。"""
+  - 節點「被支配」(R238 新):搏命 vs 看破,任一邊在所有格(群戰 + 牆)都沒贏過對方(差距 > 雜訊邊界 `noise_margin(n)`)→ 沒有選它的理由。
+    n 太小(邊界 > `SKIP_DOMINANCE_ABOVE` = 10pp,約 n < 188)時略過此判定、改印 ℹ 說明(邊界比任何真實差距都大,必然誤報)。
+資訊型(R238 起標 ℹ、不再 ⚠、不進「⚠ 守衛警示」行,check.sh 不會因它們亮紅):
+  - 單格「輸給皆不選」:savage < none − 3.0pp(R236 使用者接受:搏命在體力有限的連戰 / 刺客閃避構築略虧是定位的一部分)。
+  - 相當性:群戰增益中位數 ÷ 看破牆增益中位數 > 2.0(設計目標 ≈1.5×;R236 使用者知情接受 2.83×)。
+單格 95% 半寬:n=1000 約 ±3pp、n=2000 約 ±2pp(差值再 ×1.4,見 `noise_margin`)——小於此的差距別當訊號。
+判定邏輯是純函式 `judge(t, n_group, n_wall)`(tests/test_sim_reckless_guard_r238.py 以合成表與 R235 現況實測表守衛)。"""
+import math
 import statistics as S
 import sys
 from multiprocessing import Pool
@@ -239,7 +246,74 @@ GROUPS = [   # 搏命連斬的地盤:精英群 / 中期群戰
 _DAG, _TRUE = ["mehrunes_dagon"], ["mehrunes_dagon_true"]
 WALLS = [(g, b, ids) for b in ("warrior_1H", "assassin", "warrior_1H+fear", "assassin+fear", "warrior_1H+vamp", "assassin+vamp")
          for g, ids in (("達貢", _DAG), ("真身", _TRUE))] + [("真身", "battlemage", _TRUE)]
-FLAG_LOSE, FLAG_TOO_STRONG, FLAG_WALL, FLAG_PARITY = 3.0, 25.0, 5.0, 2.0
+# 紅線型(⚠):強度過頭 / 破牆線 / 節點被支配。資訊型(ℹ;R238 起不再 ⚠):單格輸給皆不選 / 相當性。
+FLAG_TOO_STRONG, FLAG_WALL = 25.0, 5.0
+INFO_LOSE, INFO_PARITY = 3.0, 2.0
+SKIP_DOMINANCE_ABOVE = 10.0     # 雜訊邊界超過此值(n 太小,約 n < 188)→ 不判「節點被支配」(邊界比任何真實差距都大,必然誤報),只印並說明
+
+
+def noise_margin(n):
+    """兩個變體勝率差的雜訊邊界(pp):單格 95% 半寬最壞 ≈ 98/√n(p = .5),差值再 ×1.4(同 sim_monk 口徑)。n=1000 ≈ 4.3、n=2000 ≈ 3.1。
+    「某一邊贏過對方」= 差距嚴格大於此值;小於等於 = 雜訊內,不算贏。"""
+    return 1.4 * 98.0 / math.sqrt(n)
+
+
+def judge(t, n_group, n_wall):
+    """判定(純函式、零 rng、不跑任何戰鬥):t = {(label, build): {"none"|"prec"|"savage": 勝率%}},label 前綴 'G|' = 群戰、'W|' = 終王牆。
+    回 (列印行, ⚠ 警示清單, ℹ 資訊清單)。紅線型 → ⚠;資訊型 → ℹ(不進警示清單)。"""
+    out, flags, info = [], [], []
+    gain_g, gain_w = [], []
+    sv_wins, pr_wins = [], []                     # 搏命勝看破 / 看破勝搏命的格:(格名, 差距pp),差距 > 該組 n 的雜訊邊界才算
+    m_g, m_w = noise_margin(n_group), noise_margin(n_wall)
+    out.append(f"== 群戰(搏命連斬的地盤;n={n_group};勝率%,括號=相對『皆不選』pp)==")
+    for (label, b), d in t.items():
+        if label.startswith("G|"):
+            sv, no, pr = d["savage"], d["none"], d["prec"]
+            gain_g.append(sv - no)
+            f = ""
+            if sv - no > FLAG_TOO_STRONG:
+                f = " ⚠強度過頭"
+                flags.append(f"群戰 {label[2:]}·{b}{f}")
+            elif sv - no < -INFO_LOSE:
+                f = " ℹ輸給皆不選"
+                info.append(f"群戰 {label[2:]}·{b} 搏命 {sv - no:+.1f}pp(輸給皆不選)")
+            if sv - pr > m_g:
+                sv_wins.append((f"{label[2:]}·{b}", sv - pr))
+            elif pr - sv > m_g:
+                pr_wins.append((f"群戰 {label[2:]}·{b}", pr - sv))
+            out.append(f"  {label[2:]:10} {b:14} 無 {no:5.1f}  看破 {pr:5.1f}({pr - no:+5.1f})  搏命 {sv:5.1f}({sv - no:+5.1f}){f}")
+    out.append(f"\n== 終王牆(看破的地盤;n={n_wall};勝率%)==")
+    for (label, b), d in t.items():
+        if label.startswith("W|"):
+            sv, no, pr = d["savage"], d["none"], d["prec"]
+            gain_w.append(pr - no)
+            f = ""
+            if sv - max(no, pr) > FLAG_WALL:
+                f = " ⚠破牆線"
+                flags.append(f"牆 {label[2:]}·{b}{f}")
+            if sv - pr > m_w:
+                sv_wins.append((f"牆 {label[2:]}·{b}", sv - pr))
+            elif pr - sv > m_w:
+                pr_wins.append((f"{label[2:]}·{b}", pr - sv))
+            out.append(f"  {label[2:]:6} {b:16} 無 {no:5.1f}  看破 {pr:5.1f}({pr - no:+5.1f})  搏命 {sv:5.1f}({sv - no:+5.1f}){f}")
+    mg, mw = S.median(gain_g), S.median(gain_w)
+    ratio = mg / mw if mw > 0.05 else float("inf")
+    f = " ℹ量級差距大" if ratio > INFO_PARITY else ""
+    if f:
+        info.append(f"相當性 {ratio:.2f}×(設計目標 ≈1.5×)")
+    out.append(f"\n== 相當性(資訊):搏命群戰增益中位 {mg:+.1f}pp ÷ 看破牆增益中位 {mw:+.1f}pp = {ratio:.2f}×"
+               f"(設計目標 ≈1.5×;> {INFO_PARITY}× 只標 ℹ、不當警示){f}")
+    out.append(f"\n== 雙邊各有勝出格(同節點兩邊的取捨;勝出 = 贏對方的差距 > 雜訊邊界:群戰 {m_g:.1f}pp / 牆 {m_w:.1f}pp)==")
+    dominated = []
+    for name, wins, other in (("搏命", sv_wins, "看破"), ("看破", pr_wins, "搏命")):
+        out.append(f"  {name}勝{other} {len(wins)} 格" + (":" + "、".join(f"{g}({d:+.1f})" for g, d in wins) if wins else ""))
+        if not wins:
+            dominated.append((name, other))
+    if dominated and max(m_g, m_w) > SKIP_DOMINANCE_ABOVE:       # n 太小:邊界大過任何真實差距 → 只說明、不警示(同 sim_dungeon 的小 n 處理)
+        info.append(f"『節點被支配』略過:n 太小(雜訊邊界 {max(m_g, m_w):.0f}pp > {SKIP_DOMINANCE_ABOVE:.0f}pp),請用預設 n 重跑")
+    else:
+        flags.extend(f"節點被支配:{name}在所有格都沒贏過{other}(沒有選它的理由 → 需評估節點)" for name, other in dominated)
+    return out, flags, info
 
 
 def guard(n_group=1000, n_wall=2000):
@@ -251,38 +325,10 @@ def guard(n_group=1000, n_wall=2000):
     for label, b, v, w in res:
         t[(label, b)] = t.get((label, b), {})
         t[(label, b)][v] = w * 100
-    flags = []
-    gain_g, gain_w = [], []
-    print(f"== 群戰(搏命連斬的地盤;n={n_group};勝率%,括號=相對『皆不選』pp)==")
-    for (label, b), d in t.items():
-        if label.startswith("G|"):
-            sv, no, pr = d["savage"], d["none"], d["prec"]
-            gain_g.append(sv - no)
-            f = ""
-            if sv - no < -FLAG_LOSE:
-                f = " ⚠輸給皆不選"
-            elif sv - no > FLAG_TOO_STRONG:
-                f = " ⚠強度過頭"
-            if f:
-                flags.append(f"群戰 {label[2:]}·{b}{f}")
-            print(f"  {label[2:]:10} {b:14} 無 {no:5.1f}  看破 {pr:5.1f}({pr - no:+5.1f})  搏命 {sv:5.1f}({sv - no:+5.1f}){f}")
-    print(f"\n== 終王牆(看破的地盤;n={n_wall};勝率%)==")
-    for (label, b), d in t.items():
-        if label.startswith("W|"):
-            sv, no, pr = d["savage"], d["none"], d["prec"]
-            gain_w.append(pr - no)
-            f = ""
-            if sv - max(no, pr) > FLAG_WALL:
-                f = " ⚠破牆線"
-                flags.append(f"牆 {label[2:]}·{b}{f}")
-            print(f"  {label[2:]:6} {b:16} 無 {no:5.1f}  看破 {pr:5.1f}({pr - no:+5.1f})  搏命 {sv:5.1f}({sv - no:+5.1f}){f}")
-    mg, mw = S.median(gain_g), S.median(gain_w)
-    ratio = mg / mw if mw > 0.05 else float("inf")
-    f = " ⚠增益量級不相當" if ratio > FLAG_PARITY else ""
-    if f:
-        flags.append(f"相當性 {ratio:.2f}×{f}")
-    print(f"\n== 相當性:搏命群戰增益中位 {mg:+.1f}pp ÷ 看破牆增益中位 {mw:+.1f}pp = {ratio:.2f}×"
-          f"(設計目標 ≈1.5×,⚠ 門檻 {FLAG_PARITY}×){f}")
+    lines, flags, info = judge(t, n_group, n_wall)
+    print("\n".join(lines))
+    if info:
+        print("\nℹ 資訊項(不當警示):" + "; ".join(info))
     print("\n" + ("⚠ 守衛警示:" + "; ".join(flags) if flags else "✓ 守衛全過(無 ⚠)"))
 
 
