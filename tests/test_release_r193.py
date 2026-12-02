@@ -1,6 +1,9 @@
 """R193 徒手 100「崩勁釋放」(hand_to_hand_100 transcend_fist·`release` 子欄):
 主動戰技 —— 把目標身上累積的失衡層一口氣釋放成一記重擊 ×(1+per_stack×層),命中清層、落空保留。
-🔴 紅線:sneak_attack=False(永不吃偷襲倍率)·不累積/不觸發踉蹌擊倒·不重複疊 ramp·未選/非徒手/獸形/重甲 → 不開放且零 rng。
+R239(使用者 2026-12-02「崩勁 可踉蹌、可擊倒」,取代 R193 的「釋放不踉蹌 / 不擊倒」):命中後依「釋放前層數」判定 ——
+≥ 4 層踉蹌、滿 8 層 25% 擊倒(與普攻同一段程式);釋放本身仍不累積新層。
+🔴 紅線:sneak_attack=False(永不吃偷襲倍率)·不累積新層·不重複疊 ramp·控場一律走 magic.apply_control(solo 機率減免照舊)·
+未選/非徒手/獸形/重甲 → 不開放且零 rng。
 """
 
 from tesrpg import formulas
@@ -117,21 +120,122 @@ def test_release_hit_clears_stacks_and_miss_keeps_them():
     assert hit_seen and miss_seen                              # 兩條分支都真的走到(非隨機退路)
 
 
-def test_release_does_not_accumulate_stagger_or_knockdown():
-    """釋放那一擊不累積失衡、不觸發踉蹌/擊倒;對照組:同條件普攻會觸發控場(證明此測試有偵測力)。"""
-    gd, c = _monk()
-    ctl_released = ctl_plain = 0
-    for seed in range(60):
-        foe = _dummy(gd, stacks=8)
+def _release_outcomes(gd, c, stacks, n=300, foe_factory=None):
+    """對 `n` 個種子各釋放一次,回 (命中數, 麻痺數, 踉蹌數, 落空且有控場數, 落空且層數被改動數, 命中後殘留層數總和)。"""
+    hits = para = stag = miss_ctl = miss_changed = left = 0
+    for seed in range(n):
+        foe = (foe_factory or (lambda: _dummy(gd, stacks=stacks)))()
         c.fatigue = c.max_fatigue
-        combat.release_strike(c, foe, gd, RNG(seed))
-        ctl_released += combat.afflicted(foe, ("stagger", "paralyze"))
+        ev = combat.release_strike(c, foe, gd, RNG(seed))
+        ctl = lambda kind: any(e.get("kind") == kind and e.get("turns", 0) > 0 for e in foe.active_effects)  # noqa: E731
+        if ev["hit"]:
+            hits += 1
+            para += ctl("paralyze")
+            stag += ctl("stagger")
+            left += magic.offbalance_stacks(foe)
+        else:
+            miss_ctl += ctl("paralyze") or ctl("stagger")
+            miss_changed += magic.offbalance_stacks(foe) != stacks
+    return hits, para, stag, miss_ctl, miss_changed, left
+
+
+def test_release_hit_staggers_clears_stacks_and_miss_does_nothing():
+    """R239:命中 → 踉蹌(≥4 層、未滿 8 層不擊倒)+ 層數歸零;落空 → 無控場、層數原樣保留。"""
+    gd, c = _monk()
+    for stacks in (4, 5, 7):
+        hits, para, stag, miss_ctl, miss_changed, left = _release_outcomes(gd, c, stacks, n=200)
+        assert hits >= 100, (stacks, hits)                      # 防空測:要有足夠命中樣本
+        assert stag == hits and para == 0, (stacks, hits, stag, para)   # 每次命中都踉蹌、從不擊倒
+        assert left == 0                                        # 命中後層數歸零
+        assert miss_ctl == 0 and miss_changed == 0             # 落空:無控場、層數不變
+    # 對照組:同條件普攻會累積失衡並觸發控場(證明此測試有偵測力)
+    ctl_plain = 0
+    for seed in range(60):
         foe2 = _dummy(gd, stacks=5)
         c.fatigue = c.max_fatigue
-        combat.resolve_attack(c, foe2, gd, RNG(seed))          # 普攻:5+5→滿層 8 → 踉蹌/擊倒
+        combat.resolve_attack(c, foe2, gd, RNG(seed))
         ctl_plain += combat.afflicted(foe2, ("stagger", "paralyze"))
-    assert ctl_released == 0
-    assert ctl_plain > 0                                       # 對照:普攻確實會施加控場
+    assert ctl_plain > 0
+
+
+def test_release_at_full_stacks_knocks_down_about_a_quarter_and_otherwise_staggers():
+    """滿 8 層:命中時 25% 擊倒(麻痺),其餘踉蹌;擊倒與踉蹌互斥(同普攻的 if/elif);非 solo 目標不被抵抗。"""
+    gd, c = _monk()
+    hits, para, stag, miss_ctl, miss_changed, left = _release_outcomes(gd, c, 8, n=500)
+    assert hits >= 250
+    assert para > 0 and stag > 0                               # 兩條分支都走到(非隨機退路)
+    assert para + stag == hits                                 # 互斥:每次命中恰一種控場
+    assert 0.15 <= para / hits <= 0.35, (para, hits)           # ≈ OFFBALANCE_KNOCKDOWN_CHANCE = 0.25
+    assert formulas.OFFBALANCE_KNOCKDOWN_CHANCE == 0.25
+    assert miss_ctl == 0 and left == 0
+
+
+def test_release_below_full_stacks_never_knocks_down():
+    """擊倒只在滿層:4~7 層的釋放 200 次也一次都不麻痺(防「釋放自己先累積到滿層」的變異)。"""
+    gd, c = _monk()
+    for stacks in (4, 5, 6, 7):
+        hits, para, *_ = _release_outcomes(gd, c, stacks, n=200)
+        assert hits >= 100 and para == 0, (stacks, hits, para)
+
+
+def test_release_knockdown_respects_solo_boss_resist():
+    """R44 紅線:solo 王抵抗硬控(麻痺)機率 SOLO_CONTROL_RESIST_CHANCE;釋放的擊倒不得繞過。踉蹌(軟控)照施。"""
+    gd, c = _monk()
+
+    def solo():
+        f = combat.spawn_creature(gd, "avuuma_whirlwind", RNG(1))
+        f.health = f.max_health = 10 ** 7
+        f.resist = {}
+        magic.add_offbalance(f, 8)
+        return f
+    assert combat._is_solo(solo(), gd)                          # 防空測:確實是 solo 王
+    hits, para, stag, *_ = _release_outcomes(gd, c, 8, n=800, foe_factory=solo)
+    assert hits >= 400
+    expected = formulas.OFFBALANCE_KNOCKDOWN_CHANCE * (1 - formulas.SOLO_CONTROL_RESIST_CHANCE)   # ≈ 0.0875
+    assert 0.03 <= para / hits <= 0.16, (para, hits, expected)  # 遠低於非 solo 的 0.25
+    assert stag > para                                          # 其餘(含擊倒被抵抗者)皆踉蹌:軟控 solo 不免
+
+
+def test_release_controls_go_through_apply_control_only():
+    """R44 單一決策點:釋放的踉蹌 / 擊倒必須走 magic.apply_control(踉蹌帶 source="offbalance"、turns=1)。"""
+    gd, c = _monk()
+    calls = []
+    orig = magic.apply_control
+
+    def spy(target, kind, gamedata, rng, **k):
+        calls.append((kind, dict(k)))
+        return orig(target, kind, gamedata, rng, **k)
+    magic.apply_control = spy
+    try:
+        hits = 0
+        for stacks in (5, 8):
+            for seed in range(150):
+                foe = _dummy(gd, stacks=stacks)
+                c.fatigue = c.max_fatigue
+                hits += bool(combat.release_strike(c, foe, gd, RNG(seed))["hit"])
+    finally:
+        magic.apply_control = orig
+    assert hits >= 150
+    assert len(calls) == hits                                   # 每次命中恰一次控場判定(擊倒或踉蹌)
+    assert {k for k, _ in calls} == {"stagger", "paralyze"}
+    assert all(kw.get("source") == "offbalance" and kw.get("turns") == 1
+               for k, kw in calls if k == "stagger")
+
+
+def test_release_flag_never_accumulates_new_stacks():
+    """釋放旗標下的命中不疊新層:0 層不會被疊到門檻而踉蹌、3 層不會被疊到滿而擊倒(釋放前層數 < 4 → 無控場、層數原樣)。"""
+    gd, c = _monk()
+    for stacks in (0, 3):
+        hit_seen = False
+        for seed in range(200):
+            foe = _dummy(gd, stacks=stacks)
+            c.fatigue = c.max_fatigue
+            ev = combat.resolve_attack(c, foe, gd, RNG(seed), offbalance_release=True)
+            if ev["hit"]:
+                hit_seen = True
+                assert magic.offbalance_stacks(foe) == stacks, (stacks, seed)      # 沒疊新層
+                assert not combat.afflicted(foe, ("stagger", "paralyze")), (stacks, seed)   # 層數不足 → 無控場
+        assert hit_seen
 
 
 def test_release_call_contract_no_sneak_and_no_ramp_double_count():
@@ -189,6 +293,33 @@ def test_release_desc_numbers_match_data():
     assert f"{int(round(r['per_stack'] * 100))}%" in opt["desc"]
     assert f"{r['fatigue']} 體力" in opt["desc"]
     assert "power" not in opt                                  # 取代舊 +10%:不再帶純數值傷害
+    # R239:說明須講「照常踉蹌 / 擊倒」與擊倒條件(滿層 + 機率),且不得殘留 R193 的舊句
+    assert "踉蹌" in opt["desc"] and "擊倒" in opt["desc"]
+    assert f"{formulas.OFFBALANCE_MAX_STACKS} 層" in opt["desc"]
+    assert f"{int(round(formulas.OFFBALANCE_KNOCKDOWN_CHANCE * 100))}%" in opt["desc"]
+    assert "也不觸發踉蹌" not in opt["desc"]
+
+
+def test_release_codex_text_matches_rule():
+    """R239:百科的崩勁條與規則同步(滿層擊倒機率、照常踉蹌;不得殘留「不觸發踉蹌或擊倒」)。"""
+    import json
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent / "tesrpg" / "data" / "codex.json"
+    texts = []
+
+    def walk(x):
+        if isinstance(x, dict):
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+        elif isinstance(x, str):
+            texts.append(x)
+    walk(json.loads(root.read_text(encoding="utf-8")))
+    entry = next(t for t in texts if t.startswith("崩勁釋放"))
+    assert "25%" in entry and "擊倒" in entry and "踉蹌" in entry
+    assert "不觸發踉蹌或擊倒" not in entry
 
 
 def test_release_in_attack_bucket_and_opt_id_stable():
@@ -273,6 +404,7 @@ def test_menu_offers_release_only_when_some_enemy_is_ready_and_says_the_cost():
     ready, cold = _dummy(gd, stacks=5), _dummy(gd, stacks=3)
     label = _menu(c, [cold, ready])["release"]                 # 兩敵只一個達標 → 仍開放
     assert "崩勁" in label and "20%" in label and "20 體力" in label and "4 層" in label and "不吃偷襲" in label, label
+    assert "踉蹌" in label and "擊倒" in label, label          # R239:選單要講得出「命中照常踉蹌 / 滿層可擊倒」
     assert "release" not in _menu(c, [cold])                   # 無人達標 → 不出現
     c.fatigue = 20 + combat.attack_fatigue_cost(c, gd) - 0.5
     assert "release" not in _menu(c, [ready])                  # 體力不夠 → 不出現

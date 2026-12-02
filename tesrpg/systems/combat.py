@@ -1122,9 +1122,13 @@ def reckless_flurry(player, target, gamedata: GameData, rng: RNG, damage_mult=1.
 # ---- R193 崩勁釋放(hand_to_hand_100 transcend_fist·`release` 子欄;使用者拍板「崩勁釋放」方向)----
 # 主動戰技(非被動數值):徒手把目標身上累積的失衡層「一口氣釋放」成一記重擊,傷害 ×(1+per_stack×層數),命中後層數歸零。
 # 🔴 sneak_attack=False(永不吃偷襲倍率 → 不碰 SOLO_SNEAK 夾)、照常吃護甲/物抗(走 resolve_attack,無任何穿透)、
-# 不佔 on_hit_status 單槽;釋放這一擊 offbalance_release=True → 跳過 ramp(不重複計層數)與累積/踉蹌/擊倒(層數已用掉)。
-# 落空 → 層數保留(閃避已罰一次,不雙重懲罰),仍耗體力與回合。🔴 純讀 getter:未選/非徒手/獸形/重甲/未解鎖失衡 →
-# release_ready False、零 rng,既有構築 byte-identical。
+# 不佔 on_hit_status 單槽;釋放這一擊 offbalance_release=True → 跳過 ramp(不重複計層數)與累積(不疊新層)。
+# R239(使用者 2026-12-02「崩勁 可踉蹌、可擊倒」,取代 R193「釋放不踉蹌 / 不擊倒」):命中後仍照「釋放前的層數」走
+# 踉蹌 / 擊倒判定(≥ 4 層踉蹌、滿 8 層 25% 擊倒;與普攻同一段程式,見 resolve_attack 的失衡區塊),之後才清層。
+# R193 原規格讓釋放那一回合失去普攻自帶的踉蹌(單挑時敵人出手處於踉蹌的比例 81% → 50%、連戰輸給「皆不選」),
+# 病因是「釋放不踉蹌」而不是體力(體力無限時連戰仍 9% 對 47%)。
+# 落空 → 層數保留(閃避已罰一次,不雙重懲罰),仍耗體力與回合;落空也不判定踉蹌 / 擊倒。🔴 純讀 getter:
+# 未選/非徒手/獸形/重甲/未解鎖失衡 → release_ready False、零 rng,既有構築 byte-identical。
 def release_spec(player, gamedata: GameData) -> dict:
     """當前武器(徒手)對應的崩勁釋放參數;不適用(未選/非徒手/獸形/束縛兵刃)→ {}。
     R233:額外耗體(`fatigue`)乘超載(`_spec_with_scaled_fatigue`);其餘欄位不動。"""
@@ -1145,7 +1149,8 @@ def release_ready(player, target, gamedata: GameData) -> bool:
 
 
 def release_strike(player, target, gamedata: GameData, rng: RNG, damage_mult=1.0):
-    """崩勁釋放:耗體 → 一記 ×(1+per_stack×層)重擊 → 命中則清層。回傳該擊事件(不可用 → None)。
+    """崩勁釋放:耗體 → 一記 ×(1+per_stack×層)重擊 → 命中則依釋放前層數踉蹌 / 擊倒(R239,在 resolve_attack 內),再清層。
+    回傳該擊事件(不可用 → None)。
     damage_mult:同 reckless_flurry,可傳 callable(耗體之後才求值 → R137 姿態稅同普攻序)。"""
     if not release_ready(player, target, gamedata):
         return None
@@ -1764,11 +1769,15 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
         # 踉蹌(軟控·來源去重·不重置 ramp),滿頂罕見真擊倒(硬控·solo 機率抵抗 R44)+ 重置(防 lock-loop)。
         # 🔴 只玩家徒手(wpn_skill_id=="hand_to_hand")非獸形 → 匕首/法系/獸形/sim 永不觸發 → byte-identical。
         # R103:另須里程碑解鎖(hand_to_hand≥25)且未穿重甲(輕裝武僧)→ 重甲/未解鎖完全不累積失衡。
-        # R193:崩勁釋放那一擊不累積失衡、不觸發踉蹌/擊倒(層數已被這一擊消耗;命中後由 release_strike 清層)。
+        # R193:崩勁釋放那一擊不累積失衡(層數已被這一擊消耗;命中後由 release_strike 清層)。
+        # R239:但踉蹌 / 擊倒照判 —— 以「釋放前的層數」(沒有新疊的層)走下面同一段判定;普攻路徑逐位元組同舊。
         if (_is_player(attacker) and wpn_skill_id == "hand_to_hand" and not beast and is_alive(defender)
-                and not offbalance_release and _offbalance_active(attacker, gamedata)):
-            stacks = magic.add_offbalance(defender, formulas.offbalance_stack_gain(
-                attacker.skill("hand_to_hand"), wmod.get("poise_rate", 0.0)))
+                and _offbalance_active(attacker, gamedata)):
+            if offbalance_release:
+                stacks = magic.offbalance_stacks(defender)        # 釋放:不累積,讀釋放前層數(release_ready 已保證 ≥ 門檻)
+            else:
+                stacks = magic.add_offbalance(defender, formulas.offbalance_stack_gain(
+                    attacker.skill("hand_to_hand"), wmod.get("poise_rate", 0.0)))
             if stacks >= formulas.OFFBALANCE_MAX_STACKS \
                     and rng.chance(formulas.OFFBALANCE_KNOCKDOWN_CHANCE):   # 滿頂罕見真擊倒(掀翻在地)
                 magic.apply_control(defender, "paralyze", gamedata, rng, turns=1)   # R44:solo 機率抵抗 + 去重
