@@ -1771,6 +1771,8 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
         # R103:另須里程碑解鎖(hand_to_hand≥25)且未穿重甲(輕裝武僧)→ 重甲/未解鎖完全不累積失衡。
         # R193:崩勁釋放那一擊不累積失衡(層數已被這一擊消耗;命中後由 release_strike 清層)。
         # R239:但踉蹌 / 擊倒照判 —— 以「釋放前的層數」(沒有新疊的層)走下面同一段判定;普攻路徑逐位元組同舊。
+        # 擊倒與踉蹌互斥(`if/elif`,R102 起):滿層時 25% 擊倒、其餘踉蹌;solo 王的擊倒被抵抗時該擊既無擊倒也無踉蹌
+        # (沿襲普攻路徑,釋放與普攻一致;是否改成「擊倒不成就退為踉蹌」見 handoff R239 待決)。
         if (_is_player(attacker) and wpn_skill_id == "hand_to_hand" and not beast and is_alive(defender)
                 and _offbalance_active(attacker, gamedata)):
             if offbalance_release:

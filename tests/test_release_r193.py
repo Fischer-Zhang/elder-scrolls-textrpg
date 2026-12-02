@@ -179,14 +179,17 @@ def test_release_below_full_stacks_never_knocks_down():
 
 
 def test_release_knockdown_respects_solo_boss_resist():
-    """R44 紅線:solo 王抵抗硬控(麻痺)機率 SOLO_CONTROL_RESIST_CHANCE;釋放的擊倒不得繞過。踉蹌(軟控)照施。"""
+    """R44 紅線:solo 王抵抗硬控(麻痺)機率 SOLO_CONTROL_RESIST_CHANCE;釋放的擊倒不得繞過。
+    踉蹌(軟控)照施,但擊倒與踉蹌互斥(if/elif,R102 起):擊倒判中卻被抵抗時,該擊既無擊倒也無踉蹌 —— 這是沿襲普攻路徑的
+    既有行為(釋放與普攻一致;是否改成「擊倒不成就退為踉蹌」見 handoff R239 待決),本測試把它如實釘住。"""
     gd, c = _monk()
 
-    def solo():
+    def solo(stacks=8):
         f = combat.spawn_creature(gd, "avuuma_whirlwind", RNG(1))
         f.health = f.max_health = 10 ** 7
         f.resist = {}
-        magic.add_offbalance(f, 8)
+        if stacks:
+            magic.add_offbalance(f, stacks)
         return f
     assert combat._is_solo(solo(), gd)                          # 防空測:確實是 solo 王
     hits, para, stag, *_ = _release_outcomes(gd, c, 8, n=800, foe_factory=solo)
@@ -194,7 +197,24 @@ def test_release_knockdown_respects_solo_boss_resist():
     expected = formulas.OFFBALANCE_KNOCKDOWN_CHANCE * (1 - formulas.SOLO_CONTROL_RESIST_CHANCE)   # 預設 ≈ 0.0875
     assert expected - 0.06 <= para / hits <= expected + 0.07, (para, hits, expected)
     assert para / hits < formulas.OFFBALANCE_KNOCKDOWN_CHANCE * 0.6          # 遠低於非 solo 的擊倒率(抵抗確實生效)
-    assert stag > para                                          # 其餘(含擊倒被抵抗者)皆踉蹌:軟控 solo 不免
+    # 精確計數(原本只斷言 stag > para,空轉):踉蹌與擊倒互斥,其餘命中 = 擊倒被抵抗 → 無控場,占比 ≈ 擊倒率 × 抵抗率
+    none = hits - para - stag
+    assert none >= 0 and stag + para <= hits
+    none_expected = formulas.OFFBALANCE_KNOCKDOWN_CHANCE * formulas.SOLO_CONTROL_RESIST_CHANCE   # 預設 ≈ 0.1625
+    assert none_expected - 0.07 <= none / hits <= none_expected + 0.07, (none, hits, none_expected)
+    assert stag > para
+    # 與普攻在滿層的控場判定同一段程式:無控場占比一致(普攻疊一擊後恰好滿層)
+    start = formulas.OFFBALANCE_MAX_STACKS - formulas.offbalance_stack_gain(c.skill("hand_to_hand"), 0.6)
+    plain_hits = plain_none = 0
+    for seed in range(800):
+        f = solo(stacks=start)
+        c.fatigue = c.max_fatigue
+        ev = combat.resolve_attack(c, f, gd, RNG(seed))
+        if ev["hit"]:
+            plain_hits += 1
+            plain_none += not combat.afflicted(f, ("stagger", "paralyze"))
+    assert plain_hits >= 400
+    assert abs(plain_none / plain_hits - none / hits) <= 0.07, (plain_none, plain_hits, none, hits)
 
 
 def test_release_controls_go_through_apply_control_only():
@@ -221,6 +241,9 @@ def test_release_controls_go_through_apply_control_only():
     assert {k for k, _ in calls} == {"stagger", "paralyze"}
     assert all(kw.get("source") == "offbalance" and kw.get("turns") == 1
                for k, kw in calls if k == "stagger")
+    # 擊倒(麻痺)只擋 1 回合、不帶 source(帶了會被同源踉蹌去重擋掉;見下一個測試)
+    paras = [kw for k, kw in calls if k == "paralyze"]
+    assert paras and all(kw.get("turns") == 1 and kw.get("source") is None for kw in paras)
 
 
 def test_release_flag_never_accumulates_new_stacks():
@@ -237,6 +260,77 @@ def test_release_flag_never_accumulates_new_stacks():
                 assert magic.offbalance_stacks(foe) == stacks, (stacks, seed)      # 沒疊新層
                 assert not combat.afflicted(foe, ("stagger", "paralyze")), (stacks, seed)   # 層數不足 → 無控場
         assert hit_seen
+
+
+def test_release_kill_leaves_no_control_on_the_corpse():
+    """釋放把目標打死 → 不報錯、屍體不掛踉蹌 / 麻痺(失衡區塊的 is_alive 閘;原本沒有擊殺案例,拿掉閘不會紅)。"""
+    gd, c = _monk()
+    kills = 0
+    for seed in range(200):
+        foe = _dummy(gd, stacks=8)
+        foe.health = foe.max_health = 1
+        c.fatigue = c.max_fatigue
+        ev = combat.release_strike(c, foe, gd, RNG(seed))
+        if ev["hit"]:
+            kills += 1
+            assert not combat.is_alive(foe)
+            assert not any(e.get("kind") in ("stagger", "paralyze") for e in foe.active_effects), seed
+    assert kills >= 100                                         # 防空測
+
+
+def test_release_knockdown_is_not_blocked_by_an_existing_offbalance_stagger():
+    """擊倒(麻痺)不帶 source:目標此刻已有同源(offbalance)踉蹌時不被去重擋掉;擊倒率仍 ≈ 機率常數。"""
+    gd, c = _monk()
+    hits = para = 0
+    for seed in range(400):
+        foe = _dummy(gd, stacks=8)
+        foe.active_effects.append({"kind": "stagger", "turns": 1, "source": "offbalance"})
+        c.fatigue = c.max_fatigue
+        ev = combat.release_strike(c, foe, gd, RNG(seed))
+        if ev["hit"]:
+            hits += 1
+            para += any(e.get("kind") == "paralyze" and e.get("turns", 0) > 0 for e in foe.active_effects)
+    p = formulas.OFFBALANCE_KNOCKDOWN_CHANCE
+    assert hits >= 200 and p - 0.10 <= para / hits <= p + 0.10, (para, hits, p)
+
+
+class _KnockdownDrawCounter(RNG):
+    """計「擊倒判定」那次 rng.chance(OFFBALANCE_KNOCKDOWN_CHANCE) 的抽擲次數。"""
+
+    def __init__(self, seed):
+        super().__init__(seed)
+        self.kd = 0
+
+    def chance(self, p):
+        if abs(p - formulas.OFFBALANCE_KNOCKDOWN_CHANCE) < 1e-12:
+            self.kd += 1
+        return super().chance(p)
+
+
+def test_knockdown_roll_is_drawn_only_at_full_stacks_for_plain_and_release():
+    """rng 守衛(「普攻路徑逐位元組同舊」的最小可測面):擊倒判定的抽擲只發生在「判定時層數 = 滿層」的命中上,
+    未滿層零抽擲;釋放與普攻同一段程式。拿掉「先比層數再抽」的順序會多抽 rng、破壞既有構築的 rng 序列。"""
+    gd, c = _monk()
+    gain = formulas.offbalance_stack_gain(c.skill("hand_to_hand"), 0.6)    # 擒拿手夾具
+    full, below = formulas.OFFBALANCE_MAX_STACKS, formulas.OFFBALANCE_MAX_STACKS - 1
+    assert 1 <= gain < full                                              # 防空測:一擊會疊、但不會直接疊滿
+    cases = [
+        ("普攻·疊後未滿層", False, max(0, below - gain), 0),
+        ("普攻·疊後滿層", False, full - gain, 1),
+        ("釋放·未滿層(≥ 門檻)", True, formulas.OFFBALANCE_STAGGER_THRESHOLD, 0),
+        ("釋放·滿層", True, full, 1),
+    ]
+    for label, release, start, per_hit in cases:
+        hits = draws = 0
+        for seed in range(150):
+            foe = _dummy(gd, stacks=start)
+            c.fatigue = c.max_fatigue
+            rng = _KnockdownDrawCounter(seed)
+            ev = combat.release_strike(c, foe, gd, rng) if release else combat.resolve_attack(c, foe, gd, rng)
+            hits += bool(ev["hit"])
+            draws += rng.kd
+        assert hits >= 60, (label, hits)                                 # 防空測
+        assert draws == hits * per_hit, (label, hits, draws)
 
 
 def test_release_call_contract_no_sneak_and_no_ramp_double_count():

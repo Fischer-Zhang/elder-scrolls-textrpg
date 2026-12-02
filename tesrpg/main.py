@@ -1024,7 +1024,7 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
         _rl_pct = int(round(_rl["per_stack"] * 100))
         opts.append(_combat_option("release",
                                    f"崩勁（釋放目標全部失衡層數 · 一記重擊 每層 +{_rl_pct}% 傷害 · 需目標失衡達 {_rl['min_stacks']} 層 · "
-                                   f"不吃偷襲 · 命中後照常踉蹌、滿層可擊倒,層數歸零(落空保留) · 額外耗 {_rl['fatigue']} 體力)",
+                                   f"不吃偷襲 · 命中後踉蹌(滿層時有機會改為擊倒),層數歸零(落空保留) · 額外耗 {_rl['fatigue']} 體力)",
                                    f"失衡≥{_rl['min_stacks']}層·每層+{_rl_pct}%·耗{_rl['fatigue']}體"))
     # 坐騎戰技(僅野外騎乘遭遇的第一回合;戰馬+近戰=衝鋒、獵馬+弓=騎射)
     if mounted and first_round and mounts.can_charge(player, gamedata, True):
