@@ -165,8 +165,8 @@ def test_release_at_full_stacks_knocks_down_about_a_quarter_and_otherwise_stagge
     assert hits >= 250
     assert para > 0 and stag > 0                               # 兩條分支都走到(非隨機退路)
     assert para + stag == hits                                 # 互斥:每次命中恰一種控場
-    assert 0.15 <= para / hits <= 0.35, (para, hits)           # ≈ OFFBALANCE_KNOCKDOWN_CHANCE = 0.25
-    assert formulas.OFFBALANCE_KNOCKDOWN_CHANCE == 0.25
+    p = formulas.OFFBALANCE_KNOCKDOWN_CHANCE
+    assert p - 0.10 <= para / hits <= p + 0.10, (para, hits, p)   # ≈ 擊倒機率常數(引用常數:調數值不必改測試)
     assert miss_ctl == 0 and left == 0
 
 
@@ -191,8 +191,9 @@ def test_release_knockdown_respects_solo_boss_resist():
     assert combat._is_solo(solo(), gd)                          # 防空測:確實是 solo 王
     hits, para, stag, *_ = _release_outcomes(gd, c, 8, n=800, foe_factory=solo)
     assert hits >= 400
-    expected = formulas.OFFBALANCE_KNOCKDOWN_CHANCE * (1 - formulas.SOLO_CONTROL_RESIST_CHANCE)   # ≈ 0.0875
-    assert 0.03 <= para / hits <= 0.16, (para, hits, expected)  # 遠低於非 solo 的 0.25
+    expected = formulas.OFFBALANCE_KNOCKDOWN_CHANCE * (1 - formulas.SOLO_CONTROL_RESIST_CHANCE)   # 預設 ≈ 0.0875
+    assert expected - 0.06 <= para / hits <= expected + 0.07, (para, hits, expected)
+    assert para / hits < formulas.OFFBALANCE_KNOCKDOWN_CHANCE * 0.6          # 遠低於非 solo 的擊倒率(抵抗確實生效)
     assert stag > para                                          # 其餘(含擊倒被抵抗者)皆踉蹌:軟控 solo 不免
 
 
@@ -318,7 +319,8 @@ def test_release_codex_text_matches_rule():
             texts.append(x)
     walk(json.loads(root.read_text(encoding="utf-8")))
     entry = next(t for t in texts if t.startswith("崩勁釋放"))
-    assert "25%" in entry and "擊倒" in entry and "踉蹌" in entry
+    pct = f"{int(round(formulas.OFFBALANCE_KNOCKDOWN_CHANCE * 100))}%"
+    assert pct in entry and "擊倒" in entry and "踉蹌" in entry
     assert "不觸發踉蹌或擊倒" not in entry
 
 
