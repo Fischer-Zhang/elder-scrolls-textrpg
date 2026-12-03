@@ -65,11 +65,16 @@ def _round(c, foes, rng, opening, used, stam=False):
     return vanished
 
 
-def fight(maker, enemy_ids, seed, stam=False):
+def fight(maker, enemy_ids, seed, stam=False, approach=None):
+    """approach:None(預設)= 開場偷襲先機必在手(舊行為,不多擲 rng → 逐位元組同舊);dict = 模擬「野外遭遇」的入場潛行檢定
+    (`main.offer_battle` 的 `combat.try_stealth_approach`,與選單預覽同一個機率;鍵 night / scouted / surprise):成功 = 偷襲先機、
+    失敗 = 敵人警覺(沒有先機)。⚠ 地城怪格在真實遊戲不擲(`run_battle` 預設 opening = True),不要拿 dict 模式量地城;見 sim_approach.py。"""
     c = maker()
     foes = [combat.spawn_creature(gd, t, RNG(seed * 9 + i)) for i, t in enumerate(enemy_ids)]
     rng = RNG(seed)
     opening, used = True, [0]
+    if approach is not None:
+        opening = combat.try_stealth_approach(c, foes, rng, gd, **approach)
     for _ in range(50):
         if not any(combat.is_alive(e) for e in foes):
             return "win"
@@ -84,8 +89,8 @@ def fight(maker, enemy_ids, seed, stam=False):
     return "win" if not any(combat.is_alive(e) for e in foes) else "timeout"
 
 
-def rate(maker, ids, outcome="dead", n=2000, stam=False):
-    return sum(fight(maker, ids, s, stam) == outcome for s in range(n)) / n
+def rate(maker, ids, outcome="dead", n=2000, stam=False, approach=None):
+    return sum(fight(maker, ids, s, stam, approach) == outcome for s in range(n)) / n
 
 
 def oneshot(maker, tid, n=2500):
