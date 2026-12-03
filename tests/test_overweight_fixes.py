@@ -7,6 +7,10 @@
   3. 限時負重加成(羽落術 / 飽食)到期前預警:`encumbrance.lapse_outlook`(純讀展望)→ `main._warn_lapse`(剩 ≤ EXPIRY_WARN_HOURS 小時
      預警一次,不入檔旗)、HUD 限時增益標籤加註、休息提示加一行;不超重 / 沒有限時加成 = 零訊息。
   4. 玩家文字統一「超重」(取代「超載」,與毀滅 100 里程碑「過載」區隔):守衛在 test_overload_r232 的字串掃描。
+  5. 入場潛行吃超重(使用者「選甲」):`combat.stealth_approach_chance` 在 [0.05, 0.97] 夾限之後再減 0.60 × u,不低於 0.05;沒超重逐位元組同舊;
+     選單預覽與 `try_stealth_approach` 實擲同一個機率。
+  6. 偷襲傷害吃超重(使用者追問「為什麼偷襲傷害不動?」):`resolve_attack` 的偷襲命中與 `estimate_sneak_damage` 在 solo 偷襲夾**之後**才乘
+     (1 − 0.60 × u);只乘偷襲命中、不碰普攻;守衛用「夾限確實咬住」的組合(daedric 匕首 × vampire_lord)分辨先乘 / 後乘。
 """
 import io
 
@@ -15,7 +19,8 @@ from rich.console import Console
 import tesrpg.ui.console as ui
 ui.console = Console(file=io.StringIO(), force_terminal=True, width=100)
 
-from tesrpg import main
+import sim_assassin as S
+from tesrpg import formulas, main
 from tesrpg.creation import build_character
 from tesrpg.gamedata import get_gamedata
 from tesrpg.rng import RNG
@@ -335,12 +340,142 @@ def test_codex_states_the_cap_sources_and_the_lapse_warning_with_numbers_from_th
 
 def test_effects_at_is_the_pure_core_of_effects():
     assert E.effects_at(0.0) == E.effects_at(-1.0) == {"o": 0.0, "u": 0.0, "stage": "", "travel": 0.0, "fatigue": 1.0,
-                                                       "flee": 0.0, "hit": 0.0, "evasion": 1.0}
+                                                       "flee": 0.0, "hit": 0.0, "evasion": 1.0, "approach": 0.0, "sneak": 1.0}
     c = _char()
     for o in (0.05, 0.25, 0.6, 1.0, 1.7):
         with _Patch((inventory, "total_weight", lambda ch, g=None, o=o: CAP * (1 + o))):
             assert E.effects(c, gd) == E.effects_at(E.overload(c, gd))
     assert E.EXPIRY_WARN_HOURS == 2
+
+
+# ---------------------------------------------------------------- 5 入場潛行吃超重(甲)
+def _sneaker():
+    c = S.assassin(sneak=100, blade=100, dual=True, weapon="daedric_dagger")
+    c.health = c.max_health = 10 ** 6
+    return c
+
+
+def _u(o):
+    return min(o, 1.0) ** 1.5                                    # 獨立推導(不讀 E.unit)
+
+
+def test_approach_chance_eats_overweight_after_the_clamp_and_never_below_the_floor():
+    c = _sneaker()
+    cap = inventory.max_weight(c, gd)
+    foes = [_bandit(1)]
+    p0 = combat.stealth_approach_chance(c, foes, gd, True, True, False)          # 夜間 + 偵查:原始值 > 1 → 夾在 0.97
+    assert p0 == 0.97
+    for o in (0.10, 0.25, 0.50, 1.0, 1.7):
+        with _weigh(cap * (1 + o)):
+            p = combat.stealth_approach_chance(c, foes, gd, True, True, False)
+        assert abs(p - (0.97 - 0.60 * _u(o))) < 1e-12, (o, p)                    # 後夾:從夾限後的 0.97 往下扣(先扣會被 0.97 吞掉)
+    many = [_bandit(i) for i in range(6)]
+    f0 = combat.stealth_approach_chance(c, many, gd, False, False, True)         # 6 敵 + 被伏擊 → 夾在下限 0.05
+    assert f0 == 0.05
+    with _weigh(cap * 3):
+        assert combat.stealth_approach_chance(c, many, gd, False, False, True) == 0.05   # 不低於既有下限
+    assert E.APPROACH_FLOOR == 0.05 and E.APPROACH_MAX == 0.60
+
+
+def test_approach_chance_without_overweight_is_the_old_formula_exactly():
+    c = _sneaker()
+    for n in (1, 2, 3, 5):
+        foes = [_bandit(i) for i in range(n)]
+        for scouted in (False, True):
+            for surprise in (False, True):
+                want = formulas.stealth_approach_chance(
+                    c.skill("sneak"), max(e.agility for e in foes), len(foes), inventory.armor_worn_weight(c, gd), False,
+                    scouted, surprise, approach_bonus=mastery.approach_bonus(c, gd), armor_relief=mastery.armor_sneak_relief(c, gd))
+                assert combat.stealth_approach_chance(c, foes, gd, False, scouted, surprise) == want, (n, scouted, surprise)
+
+
+def test_try_stealth_approach_rolls_the_same_probability_the_menu_previews():
+    class _Rec(RNG):
+        def __init__(self, seed=3):
+            super().__init__(seed)
+            self.ps = []
+
+        def chance(self, p):
+            self.ps.append(p)
+            return False
+    c = _sneaker()
+    foes = [_bandit(1), _bandit(2)]
+    for w in (50.0, inventory.max_weight(c, gd) * 1.4):
+        with _weigh(w):
+            rec = _Rec()
+            combat.try_stealth_approach(c, foes, rec, gd, False, False, False)
+            assert rec.ps == [combat.stealth_approach_chance(c, foes, gd, False, False, False)], w
+    with _weigh(50.0):
+        p_light = combat.stealth_approach_chance(c, foes, gd)
+    with _weigh(inventory.max_weight(c, gd) * 1.4):
+        assert combat.stealth_approach_chance(c, foes, gd) < p_light                     # 超重確實讓機率變低(空轉守衛)
+
+
+# ---------------------------------------------------------------- 6 偷襲傷害吃超重(後乘)
+def _solo():
+    return combat.spawn_creature(gd, "vampire_lord", RNG(1))
+
+
+def test_sneak_damage_estimate_eats_overweight_after_the_solo_cap():
+    c = _sneaker()
+    cap_w = inventory.max_weight(c, gd)
+    foe = _solo()
+    cap = foe.max_health * formulas.SOLO_SNEAK_DAMAGE_CAP_RATIO
+    est0 = combat.estimate_sneak_damage(c, gd, foe)
+    assert est0 == int(round(cap)), (est0, cap)                                         # 夾限咬住
+    formulas_cap = formulas.SOLO_SNEAK_DAMAGE_CAP_RATIO
+    try:
+        formulas.SOLO_SNEAK_DAMAGE_CAP_RATIO = 50.0
+        unc = combat.estimate_sneak_damage(c, gd, foe)                                  # 沒有夾限時的估傷
+    finally:
+        formulas.SOLO_SNEAK_DAMAGE_CAP_RATIO = formulas_cap
+    assert unc > 1.4 * cap, (unc, cap)                                                  # 夾限咬得很深:先乘 / 後乘會得到不同結果
+    for o in (0.10, 0.25, 0.50, 1.0):
+        f = 1.0 - 0.60 * _u(o)
+        with _weigh(cap_w * (1 + o)):
+            assert combat.estimate_sneak_damage(c, gd, foe) == int(round(cap * f)), o   # 後乘:cap × f(先乘會被夾限吞成 cap)
+    with _weigh(cap_w * 1.5):                                                           # 非 solo:同樣 × f(誤差 ≤ 1 = 取整)
+        elite = combat.spawn_creature(gd, "bandit", RNG(1))
+        e_over = combat.estimate_sneak_damage(c, gd, elite)
+    e0 = combat.estimate_sneak_damage(c, gd, elite)
+    assert abs(e_over - e0 * (1.0 - 0.60 * _u(0.5))) <= 1.0, (e0, e_over)
+
+
+def test_real_sneak_hit_matches_the_estimate_and_normal_hits_are_untouched():
+    c = _sneaker()
+    cap_w = inventory.max_weight(c, gd)
+    f = 1.0 - 0.60 * _u(0.25)
+    cap = _solo().max_health * formulas.SOLO_SNEAK_DAMAGE_CAP_RATIO
+    both = 0
+    for seed in range(1, 60):
+        evs = []
+        for w in (10.0, cap_w * 1.25):                                                  # 沒超重 / 超重 25%
+            with _weigh(w):
+                evs.append(combat.resolve_attack(c, _solo(), gd, RNG(seed), sneak_attack=True))
+        if all(e["hit"] for e in evs):
+            both += 1
+            assert evs[0]["damage"] == int(round(cap)), (seed, evs[0]["damage"])         # 基準:夾限咬住
+            assert evs[1]["damage"] == int(round(cap * f)), (seed, evs[1]["damage"])     # 超重:夾限之後才乘
+    assert both >= 20, both
+    same = 0
+    for seed in range(1, 60):
+        evs = []
+        for w in (10.0, cap_w * 1.5):
+            with _weigh(w):
+                evs.append(combat.resolve_attack(c, _bandit(seed), gd, RNG(seed), sneak_attack=False))
+        if all(e["hit"] for e in evs):
+            same += 1
+            assert evs[0]["damage"] == evs[1]["damage"], (seed, evs[0]["damage"], evs[1]["damage"])   # 普攻不受影響
+    assert same >= 20, same
+
+
+def test_overweight_tip_lists_the_approach_and_sneak_channels():
+    c = _char()
+    with _weigh(CAP * 1.5):
+        b = E.badge(c, gd)
+    assert b is not None and "入場潛行 −21 點" in b["tip"] and "偷襲傷害 ×0.79" in b["tip"], b
+    e = E.effects_at(0.5)
+    assert abs(e["approach"] - 0.60 * _u(0.5)) < 1e-12 and abs(e["sneak"] - (1.0 - 0.60 * _u(0.5))) < 1e-12
 
 
 def run():

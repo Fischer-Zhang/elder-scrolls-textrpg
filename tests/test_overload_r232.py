@@ -121,9 +121,9 @@ def test_golden_table_of_every_channel():
 
 def test_effect_text_rounds_and_hides_zero_segments():
     with _over(0.5):
-        assert E.effect_text(E.effects(None, gd)) == "旅行時間 ×1.35 · 耗體 ×1.71 · 命中 −11 點 · 閃避 ×0.79 · 逃跑 −21 點"
+        assert E.effect_text(E.effects(None, gd)) == "旅行時間 ×1.35 · 耗體 ×1.71 · 命中 −11 點 · 閃避 ×0.79 · 逃跑 −21 點 · 入場潛行 −21 點 · 偷襲傷害 ×0.79"
     with _over(1.0):
-        assert E.effect_text(E.effects(None, gd)) == "旅行時間 ×2.00 · 耗體 ×3.00 · 命中 −30 點 · 閃避 ×0.40 · 逃跑 −60 點"
+        assert E.effect_text(E.effects(None, gd)) == "旅行時間 ×2.00 · 耗體 ×3.00 · 命中 −30 點 · 閃避 ×0.40 · 逃跑 −60 點 · 入場潛行 −60 點 · 偷襲傷害 ×0.40"
     with _over(1e-4):
         assert E.effect_text(E.effects(None, gd)) == "影響輕微"                      # 全部四捨五入成中性值 → 不印「命中 −0 點」「閃避 ×1.00」之類
         b = E.badge(None, gd)
@@ -142,8 +142,9 @@ def test_without_overload_every_accessor_is_the_identity_and_sim_fixtures_stay_u
                     continue
                 c = _char(race, sign, cls)
                 assert E.overload(c, gd) == 0.0 and E.effects(c, gd) == {"o": 0.0, "u": 0.0, "stage": "", "travel": 0.0, "fatigue": 1.0,
-                                                                         "flee": 0.0, "hit": 0.0, "evasion": 1.0}
-                assert (E.travel_mult(c, gd), E.fatigue_mult(c, gd), E.flee_penalty(c, gd), E.hit_penalty(c, gd), E.evasion_mult(c, gd)) == (1.0, 1.0, 0.0, 0.0, 1.0)
+                                                                         "flee": 0.0, "hit": 0.0, "evasion": 1.0, "approach": 0.0, "sneak": 1.0}
+                assert (E.travel_mult(c, gd), E.fatigue_mult(c, gd), E.flee_penalty(c, gd), E.hit_penalty(c, gd), E.evasion_mult(c, gd),
+                        E.approach_penalty(c, gd), E.sneak_damage_mult(c, gd)) == (1.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0)
                 assert E.badge(c, gd) is None
                 n += 1
     assert n > 50

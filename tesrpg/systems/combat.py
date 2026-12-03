@@ -1497,6 +1497,13 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
         if mounted_charge and not _is_player(defender) and _is_solo(defender, gamedata):
             cap = (getattr(defender, "max_health", 0) or _get_hp(defender)) * formulas.MOUNTED_CHARGE_DAMAGE_CAP_RATIO
             dmg = min(dmg, cap)
+        # 超重修正(使用者 2026-12-03「入場潛行選甲」→「為什麼偷襲傷害不動?」→ 偷襲傷害一起吃超重):身背超過上限的重物,偷襲這一擊也打折。
+        # 放在 solo 偷襲夾**之後**才乘(R232「後夾」:打首領時夾限本來就咬住,先乘會被吞掉);只乘偷襲命中、不碰普攻;
+        # 沒超重 → 乘數恰為 1.0 → 不進分支,逐位元組同舊。`estimate_sneak_damage` 同位置同乘數 → 預覽 = 實擲。
+        if sneaking:
+            _so = encumbrance.sneak_damage_mult(attacker, gamedata)
+            if _so != 1.0:
+                dmg = max(dmg * _so, min(dmg, 1.0))    # 不把「本來有 ≥ 1 的一擊」乘成 0
         dmg_done = int(round(dmg))
         _set_hp(defender, _get_hp(defender) - dmg_done)
 
@@ -2050,10 +2057,16 @@ def stealth_approach_chance(player: Character, enemies: list, gamedata: GameData
         from tesrpg.systems import vampirism
         approach_bonus += vampirism.night_vision_bonus(player)
         approach_bonus += race_ability.night_eye_bonus(player, gamedata)   # 虎人夜視(R61·非虎人 0;sim night=False 不入此區)
-    return formulas.stealth_approach_chance(
+    p = formulas.stealth_approach_chance(
         player.skill("sneak"), foe_agi, len(enemies), armor_weight, night, scouted, surprise,
         approach_bonus=approach_bonus,
         armor_relief=mastery.armor_sneak_relief(player, gamedata))     # 「無聲披掛」
+    # 超重修正(使用者 2026-12-03「入場潛行選甲」):背著超過上限的重物難以悄悄潛近 → 夾限 [0.05, 0.97] 之後再減,不低於既有下限
+    # (同逃跑 / 潛行撤退的後減先例);沒超重 0.0 → 不進分支,逐位元組同舊。選單預覽與 `try_stealth_approach` 實擲共用本函式。
+    pen = encumbrance.approach_penalty(player, gamedata)
+    if pen:
+        p = max(encumbrance.APPROACH_FLOOR, p - pen)
+    return p
 
 
 def try_stealth_approach(player: Character, enemies: list, rng: RNG, gamedata: GameData,
@@ -2094,6 +2107,10 @@ def estimate_sneak_damage(player: Character, gamedata: GameData, creature: Creat
     if _is_solo(creature, gamedata):    # 與 resolve_attack 一致:solo boss 偷襲單擊夾限
         est = min(est, (getattr(creature, "max_health", 0) or creature.health)
                   * formulas.SOLO_SNEAK_DAMAGE_CAP_RATIO)
+    if not beast:                       # 超重修正:與 resolve_attack 同位置(solo 夾之後)同乘數 → 預覽 = 實擲;獸形不偷襲 → 不乘
+        _so = encumbrance.sneak_damage_mult(player, gamedata)
+        if _so != 1.0:
+            est = max(est * _so, min(est, 1.0))
     return int(round(est))
 
 
@@ -2111,6 +2128,9 @@ def grant_loot(player: Character, creature: Creature, gamedata: GameData, rng: R
 # ======================================================================
 def auto_resolve(player: Character, creature: Creature, gamedata: GameData,
                  rng: RNG, max_rounds: int = 100) -> dict:
+    """無 IO 的全自動對戰(測試 / 平衡用):玩家固定攻擊。
+    修正(2026-12-03 使用者「補檢查」;不編 R 號):兩邊都對齊 `main.run_battle` 的失能閘 —— 被恐懼 / 麻痺(敵人另含安撫)的一方
+    本回合不出手(玩家不耗體、不攻擊)。原本兩邊都照打;沒有任何失能狀態時逐位元組同舊(分支在 rng 之前)。"""
     rounds = 0
     while is_alive(player) and is_alive(creature) and rounds < max_rounds:
         rounds += 1
@@ -2118,9 +2138,13 @@ def auto_resolve(player: Character, creature: Creature, gamedata: GameData,
             if not (is_alive(player) and is_alive(creature)):
                 break
             if _is_player(actor):
+                if magic.is_incapacitated(player):
+                    continue
                 player_attack_cost(player, gamedata)
                 resolve_attack(player, creature, gamedata, rng)
             else:
+                if magic.is_incapacitated(creature):
+                    continue
                 resolve_attack(creature, player, gamedata, rng, attack=choose_attack(creature, rng, player))
         # 回合結束結算持續傷害/再生/狀態(與 run_battle 一致,讓毒/法術 DoT 生效)
         hregen = mastery.combat_regen(player, gamedata)   # 里程碑「生生不息」:每回合自癒

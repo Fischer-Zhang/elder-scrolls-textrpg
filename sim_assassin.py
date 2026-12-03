@@ -37,7 +37,12 @@ def _round(c, foes, rng, opening, used, stam=False):
     R71:隱遁不再無敵 —— 成功只重置偷襲,敵人照常攻擊(防禦純靠 evasion)。"""
     alive = [e for e in foes if combat.is_alive(e)]
     vanished = False
-    if not opening and combat.afterimage_ready(c, gd, len(alive)):
+    if magic.is_incapacitated(c):
+        # 修正(2026-12-03 使用者「補檢查」;不編 R 號):玩家被恐懼 / 麻痺 → 本回合無法行動(對齊 main.run_battle 的 incapacitated 閘)。
+        # 原本玩家照打:本 sim 的 16 種怪有 4 種會施恐懼(dremora_lord / mehrunes_dagon / mehrunes_dagon_diminished / vampire_lord)
+        # → 那幾組勝率偏樂觀。沒被控的回合逐位元組同舊(此分支在所有 rng 之前,tests/test_player_incapacity_sims.py 凍結舊版對照)。
+        pass
+    elif not opening and combat.afterimage_ready(c, gd, len(alive)):
         # R186 幻影步:殘影達門檻 → 殘影連襲(偷襲先機在手時先偷襲;與 main.run_battle 共用 afterimage_ready 閘)。
         # 沒選此里程碑的構築 afterimage_ready 恆 False 且不擲 rng → 既有輸出逐位元組不變。
         for _ in combat.phantom_flurry(c, foes, gd, rng):
