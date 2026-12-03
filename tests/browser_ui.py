@@ -777,8 +777,8 @@ class BrowserRegression(unittest.TestCase):
         self.assertEqual(self.page.locator(".kv:has(> .lab:text-is('護甲'))").first.locator("b").count(), 0)
 
     def test_overload_badge_reaches_hud_inventory_shop_and_sheet_with_escaped_tips_r232(self) -> None:
-        """R232:超載徽記走「真 view-model → 真前端」:HUD 紅 chip(有懲罰時取代「負重將滿」)、背包 / 商店負重條、角色卡負重列;
-        title 屬性須正確轉義(提示含引號 / 角括號不得破壞屬性或注入元素);沒超載回到「負重將滿」。"""
+        """R232:超重徽記走「真 view-model → 真前端」:HUD 紅 chip(有懲罰時取代「負重將滿」)、背包 / 商店負重條、角色卡負重列;
+        title 屬性須正確轉義(提示含引號 / 角括號不得破壞屬性或注入元素);沒超重回到「負重將滿」。"""
         import tesrpg.ui.console as ui
         from tesrpg.creation import build_character
         from tesrpg.gamedata import get_gamedata
@@ -812,7 +812,7 @@ class BrowserRegression(unittest.TestCase):
         self.assertEqual(chip.get_attribute("title"), badge["tip"])
         self.assertEqual(self.page.locator(".h-chip", has_text="負重將滿").count(), 0)            # 有懲罰時取代「將滿」
         val = self.page.locator(".inv-weight .iw-val").first
-        self.assertIn(f"⚠超載 {badge['pct']}%·{badge['stage']}", val.inner_text())
+        self.assertIn(f"⚠超重 {badge['pct']}%·{badge['stage']}", val.inner_text())
         self.assertEqual(val.get_attribute("title"), badge["tip"])
         line = self.page.locator(".inv-overload").first                                            # 審查(D):效果直接印在負重條下(觸控沒有 hover)
         line.wait_for(state="visible")
@@ -821,7 +821,7 @@ class BrowserRegression(unittest.TestCase):
         show("shop", shop, hud)
         self.page.wait_for_function("() => (document.querySelector('.card-head') || {innerText: ''}).innerText.includes('商店')")
         sval = self.page.locator(".inv-weight .iw-val").first
-        self.assertIn(f"⚠超載 {badge['pct']}%·{badge['stage']}", sval.inner_text())
+        self.assertIn(f"⚠超重 {badge['pct']}%·{badge['stage']}", sval.inner_text())
         self.assertEqual(sval.get_attribute("title"), badge["tip"])
         self.assertEqual(self.page.locator(".inv-overload").first.inner_text(), f"⚠ {badge['text']}:{badge['tip']}")
 
@@ -832,13 +832,13 @@ class BrowserRegression(unittest.TestCase):
         self.assertEqual(carry.get_attribute("title"), sheet["encumbrance_tip"])
         self.assertEqual(self.page.locator(".sheet-overload").first.inner_text(), f"⚠ {badge['tip']}")   # 效果文字直接可見
 
-        nasty = '超載 9%:"引號" <b>粗體</b> & 符號'
+        nasty = '超重 9%:"引號" <b>粗體</b> & 符號'
         bad = dict(badge, tip=nasty)
         show("inventory", dict(inv, overload=bad), dict(hud, overload=bad))
         self.page.wait_for_function(
             "t => { const e = document.querySelector('.inv-weight .iw-val'); return e && e.getAttribute('title') === t; }", arg=nasty)
         self.page.wait_for_function(                                                                # HUD chip 的 title 也要整串原樣(沒轉義 → 屬性在第二個引號被截斷)
-            "t => { const c = [...document.querySelectorAll('.h-chip.red')].find(e => e.textContent.includes('超載')); "
+            "t => { const c = [...document.querySelectorAll('.h-chip.red')].find(e => e.textContent.includes('超重')); "
             "return !!c && c.getAttribute('title') === t; }", arg=nasty)
         self.assertEqual(self.page.locator(".inv-weight b").count(), 0)
         self.assertEqual(self.page.locator(".h-chip.red b").count(), 0)
@@ -854,10 +854,10 @@ class BrowserRegression(unittest.TestCase):
         self.assertEqual(self.page.locator(".sheet-overload b").count(), 0)
 
         show("inventory", dict(inv, over=False, overload=None), dict(_hud(), encumbered=True, overload=None))
-        self.page.locator(".h-chip", has_text="負重將滿").first.wait_for(state="visible")        # 沒超載:回到「負重將滿」
-        self.assertEqual(self.page.locator(".h-chip", has_text="超載").count(), 0)
-        self.assertNotIn("超載", self.page.locator(".inv-weight .iw-val").first.inner_text())
-        self.assertEqual(self.page.locator(".inv-overload").count(), 0)                            # 沒超載:可見列不存在
+        self.page.locator(".h-chip", has_text="負重將滿").first.wait_for(state="visible")        # 沒超重:回到「負重將滿」
+        self.assertEqual(self.page.locator(".h-chip", has_text="超重").count(), 0)
+        self.assertNotIn("超重", self.page.locator(".inv-weight .iw-val").first.inner_text())
+        self.assertEqual(self.page.locator(".inv-overload").count(), 0)                            # 沒超重:可見列不存在
 
     def test_sheet_barter_row_shows_multipliers_with_breakdown_tip_r222(self) -> None:
         """R222:角色卡「議價」列顯示實際買賣倍率,hover 提示附來源分解(真 view-model → 真前端);

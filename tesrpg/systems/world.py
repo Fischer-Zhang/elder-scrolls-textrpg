@@ -161,7 +161,7 @@ def travel_factor(char: Character, gamedata: GameData) -> float:
     實際時數與真正出發共用此式**(預覽 = 實擲)。來源:運動 + 運動 50「健步如飛」兼帶旅速(R195 前稱長途健步)+ 同伴「識途」+
     坐騎 + 駿馬座疾行 + 凱娜瑞絲之佑(R107)+ 旅店名菜的腳程附帶(R231 階段 3;無飽食 = 減 0.0)。
     ⚠ 各項相減的順序即浮點運算順序,勿重排(逐位元組同舊;新項一律接在最後)。
-    R232 超載懲罰:夾 floor 之後再乘 `encumbrance.travel_mult`(超載讓最快的旅人也變慢;沒超載 ×1.0)。"""
+    R232 超重懲罰:夾 floor 之後再乘 `encumbrance.travel_mult`(超重讓最快的旅人也變慢;沒超重 ×1.0)。"""
     from tesrpg.systems import birthsign_ability, divines, encumbrance, mastery, meals, mounts, party
     f = max(0.5, formulas.athletics_travel_factor(char.skill("athletics"))
                - mastery.travel_factor_bonus(char, gamedata)
@@ -170,7 +170,7 @@ def travel_factor(char: Character, gamedata: GameData) -> float:
                - birthsign_ability.travel_factor_bonus(char, gamedata)
                - divines.travel_factor_bonus(char, gamedata)
                - meals.travel_bonus(char, gamedata))
-    return f * encumbrance.travel_mult(char, gamedata)   # R232 超載:夾 floor 0.5 之後再 ×(1 + 旅行項,凸曲線);沒超載 ×1.0(恆等 → 逐位元組同舊)
+    return f * encumbrance.travel_mult(char, gamedata)   # R232 超重:夾 floor 0.5 之後再 ×(1 + 旅行項,凸曲線);沒超重 ×1.0(恆等 → 逐位元組同舊)
 
 
 def scaled_hours(base_hours: int, factor: float) -> int:
@@ -186,7 +186,7 @@ def travel_hours(char: Character, gamedata: GameData, base_hours: int) -> int:
 def route_hours_actual(char: Character, gamedata: GameData, path: list[str]) -> int:
     """路徑實際總時數 = 逐跳旅行實際耗時之和(各跳各自取整,非「總和 × 係數」)。純讀。
     這是**估計值**(以出發當下的技能與負重計):旅途中每跳都會練運動、常常升級,升級後旅速係數變小 → 真實耗時**通常 ≤ 預測**
-    (R232 例外:途中撿了戰利品而超載,後面的跳會變慢 → 可能 > 預測),
+    (R232 例外:途中撿了戰利品而超重,後面的跳會變慢 → 可能 > 預測),
     只有升級恰好跨過取整門檻(例:運動 31→32 使 4 時連線變 3 時)才有差。審查實測:隨機等級下約 1.4% 的路線有差;
     落在門檻等級的玩家,≥5 跳路線的不符率可達 26–58%(最大差數時)。故長途 / 任務目標選單標「約 M 時」。
     單跳(旅行選單)的實際時數則是精確的(travel() 先算時數、後練技能)。名目的 `route_hours` 不動(引擎 / 測試用)。"""

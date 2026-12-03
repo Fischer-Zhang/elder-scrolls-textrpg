@@ -693,17 +693,17 @@
   const INV_KIND_CN = { weapon: "⚔ 武器", armor: "🛡 護甲", jewelry: "💍 飾品", potion: "🧪 藥水",
     book: "📖 書冊", soul_gem: "💎 魂石", ingredient: "🌿 煉金材料", misc: "📦 雜物" };
   const INV_KIND_ORDER = ["weapon", "armor", "jewelry", "potion", "book", "soul_gem", "ingredient", "misc"];
-  // R232:超載的各管道效果直接印在負重條下(觸控裝置沒有 hover,這是玩家整理背包據以判斷的資訊;審查發現原本只放在 title)
+  // R232:超重的各管道效果直接印在負重條下(觸控裝置沒有 hover,這是玩家整理背包據以判斷的資訊;審查發現原本只放在 title)
   function overloadLine(d) {
     return d.overload ? `<div class="inv-overload" style="color:#e08b82;font-size:12px;margin:2px 0 8px">⚠ ${esc(d.overload.text)}:${esc(d.overload.tip)}</div>` : "";
   }
   function renderInventory(d) {
     if (!d.items.length) return elFrom(`<div class="card"><div class="card-head">🎒 背包</div><div class="dim" style="margin-top:8px">背包空空如也。</div></div>`);
-    // 負重條(超載轉紅)
+    // 負重條(超重轉紅)
     const wpct = d.max > 0 ? Math.max(0, Math.min(100, d.weight / d.max * 100)) : 0;
     const wbar = `<div class="inv-weight"><span class="iw-lab">負重</span>`
       + `<div class="m-track"><div class="m-fill ${d.over ? "hp" : "fp"}" style="width:${wpct}%"></div></div>`
-      + `<span class="iw-val"${d.over ? ' style="color:#e08b82"' : ""}${d.overload ? ' title="' + esc(d.overload.tip) + '"' : ""}>${d.weight}/${d.max}${d.over ? " ⚠超載" + (d.overload ? " " + d.overload.pct + "%·" + esc(d.overload.stage) : "") : ""}</span></div>`;
+      + `<span class="iw-val"${d.over ? ' style="color:#e08b82"' : ""}${d.overload ? ' title="' + esc(d.overload.tip) + '"' : ""}>${d.weight}/${d.max}${d.over ? " ⚠超重" + (d.overload ? " " + d.overload.pct + "%·" + esc(d.overload.stage) : "") : ""}</span></div>`;
     // 依種類分組(R59 範式:扁平→分組);每列依品質階上色
     const groups = {};
     d.items.forEach(function (it) { (groups[it.kind] = groups[it.kind] || []).push(it); });
@@ -1185,7 +1185,7 @@
       const wpct = d.max > 0 ? Math.max(0, Math.min(100, d.weight / d.max * 100)) : 0;
       wbar = `<div class="inv-weight"><span class="iw-lab">負重</span>`
         + `<div class="m-track"><div class="m-fill ${d.over ? "hp" : "fp"}" style="width:${wpct}%"></div></div>`
-        + `<span class="iw-val"${d.over ? ' style="color:#e08b82"' : ""}${d.overload ? ' title="' + esc(d.overload.tip) + '"' : ""}>${d.weight}/${d.max}${d.over ? " ⚠超載" + (d.overload ? " " + d.overload.pct + "%·" + esc(d.overload.stage) : "") : ""}</span></div>`;
+        + `<span class="iw-val"${d.over ? ' style="color:#e08b82"' : ""}${d.overload ? ' title="' + esc(d.overload.tip) + '"' : ""}>${d.weight}/${d.max}${d.over ? " ⚠超重" + (d.overload ? " " + d.overload.pct + "%·" + esc(d.overload.stage) : "") : ""}</span></div>`;
     }
     return elFrom(`<div class="card"><div class="card-head">🛒 商店</div>${wbar}${overloadLine(d)}<div class="inv">${rows}</div>`
       + `<div class="inv-foot"><span></span><span class="gold">金幣 ${d.gold}</span></div></div>`);
@@ -1504,7 +1504,7 @@
       const detail = d.buffs.map(function (b) { return b.label + (b.remain != null ? "(餘" + b.remain + "時)" : ""); }).join("、");
       chips += `<span class="h-chip cyan" title="${esc(detail)}">✨ 增益×${d.buffs.length}</span>`;
     }
-    if (d.overload) chips += `<span class="h-chip red" title="${esc(d.overload.tip)}">⚖ ${esc(d.overload.text)}</span>`;   // R232:超載 N%·階段(title = 各管道效果)
+    if (d.overload) chips += `<span class="h-chip red" title="${esc(d.overload.tip)}">⚖ ${esc(d.overload.text)}</span>`;   // R232:超重 N%·階段(title = 各管道效果)
     else if (d.encumbered) chips += `<span class="h-chip red">⚖ 負重將滿</span>`;
     if (d.bounty) chips += `<span class="h-chip red">通緝 ${d.bounty}</span>`;
     if (d.can_level) chips += `<span class="h-chip gold">★ 可升級</span>`;

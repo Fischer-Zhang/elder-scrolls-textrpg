@@ -1,17 +1,17 @@
-"""R232 超載懲罰(`systems/encumbrance.py` + world / combat / magic / main / console / index.html 接線)。
+"""R232 超重懲罰(`systems/encumbrance.py` + world / combat / magic / main / console / index.html 接線)。
 
 規格(使用者:「負重後續需要有超重懲罰」·「評估非線性,為了強化負重管理必須」·「應該影響命中與閃避」;「照建議」):
 o = (總重 − 上限) ÷ 上限;非線性 u = min(o, 1) ** 1.5;u = 1 時的最大值:旅行 +100% / 耗體 ×3 / 逃跑與潛行撤退 −0.60 / 命中 −0.30 / 閃避 ×0.40。
-全部「後夾」:不被各自既有的上限遮蔽,也不改任何上限;沒超載 = 每個讀取端恆等值 → 呼叫端逐位元組同舊。
+全部「後夾」:不被各自既有的上限遮蔽,也不改任何上限;沒超重 = 每個讀取端恆等值 → 呼叫端逐位元組同舊。
 
 守衛:
   1. 常數鎖 / 曲線(凸、單調、封頂)/ 階段名 / 黃金值(10 / 25 / 50 / 75 / 100%)/ 效果文字(四捨五入為 0 的項目不顯示)。
-  2. 沒超載:所有存取函式回恆等值(全種族 × 星座 × 職業;sim 構築全部 ≤ 容量,守住「sim 基準不動」)。
+  2. 沒超重:所有存取函式回恆等值(全種族 × 星座 × 職業;sim 構築全部 ≤ 容量,守住「sim 基準不動」)。
   3. 各管道(用精確的 o,patch 容量與總重):旅行(夾 floor 之後再乘,floor 吃掉的人也變慢)/ 耗體(攻擊 · 隱遁 · 施法,獨立推導)/
      逃跑與潛行撤退(夾限之後再減、不低於既有下限、快手也被減)/ 命中(後減 · 夾 0.05 · 偷襲下限仍在 · 被推到 0.95 的人也吃得到 ·
      預覽 = 實擲〔recording rng 對真實 resolve_attack〕)/ 閃避(先夾 EVASION_TOTAL_CAP 再乘 · 力竭 ×0.5 疊加 · 超過上限的人也被減)。
-  4. 真實背包(貨箱)整合:overload() = (總重 − 上限) ÷ 上限;HUD / 背包 / 商店 / 角色卡徽記與提示;超載提示訊息只報一次、回上限內重置。
-  5. 玩家文字統一「超載」(無「超重」);隱遁耗體的呼叫端都帶 gamedata(AST);codex / README / BUFFS 數字對帳;貨箱說明不再說「撿不了戰利品」。
+  4. 真實背包(貨箱)整合:overload() = (總重 − 上限) ÷ 上限;HUD / 背包 / 商店 / 角色卡徽記與提示;超重提示訊息只報一次、回上限內重置。
+  5. 玩家文字統一「超重」(2026-12-03 定名;無「超載」,以免與毀滅 100 里程碑「過載」混淆);隱遁耗體的呼叫端都帶 gamedata(AST);codex / README / BUFFS 數字對帳;貨箱說明不再說「撿不了戰利品」。
 """
 import ast
 import copy
@@ -55,7 +55,7 @@ def _u(o):
 
 @contextmanager
 def _over(o, cap=CAP):
-    """把容量與總重 patch 成「超載比例恰為 o」;離開必還原(其他測試模組同進程,不可洩漏)。"""
+    """把容量與總重 patch 成「超重比例恰為 o」;離開必還原(其他測試模組同進程,不可洩漏)。"""
     saved = (inventory.total_weight, inventory.max_weight)
     inventory.max_weight = lambda c, g=None: cap
     inventory.total_weight = lambda c, g=None: cap * (1 + o)
@@ -100,7 +100,7 @@ def test_the_curve_is_convex_monotone_capped_and_stages_are_named():
         slope = u - prev
         assert slope >= prev_slope - 1e-12, o
         prev, prev_slope = u, slope
-    assert E.unit(0.10) < 0.10 * 0.5 and E.unit(0.50) < 0.50                      # 凸:小超載比線性輕,中度仍低於線性,封頂處才追平
+    assert E.unit(0.10) < 0.10 * 0.5 and E.unit(0.50) < 0.50                      # 凸:小超重比線性輕,中度仍低於線性,封頂處才追平
     for o, name in ((0, ""), (0.01, "吃力"), (0.25, "吃力"), (0.2501, "沉重"), (0.60, "沉重"), (0.6001, "不堪重負"), (9, "不堪重負")):
         assert E.stage(o) == name, o
 
@@ -127,12 +127,12 @@ def test_effect_text_rounds_and_hides_zero_segments():
     with _over(1e-4):
         assert E.effect_text(E.effects(None, gd)) == "影響輕微"                      # 全部四捨五入成中性值 → 不印「命中 −0 點」「閃避 ×1.00」之類
         b = E.badge(None, gd)
-        assert b["pct"] == 1 and b["stage"] == "吃力" and b["text"] == "超載 1%·吃力"       # 超載就不顯示「0%」
+        assert b["pct"] == 1 and b["stage"] == "吃力" and b["text"] == "超重 1%·吃力"       # 超重就不顯示「0%」
     with _over(0):
         assert E.badge(None, gd) is None
 
 
-# --- 2 沒超載 = 恆等 --------------------------------------------------------------------
+# --- 2 沒超重 = 恆等 --------------------------------------------------------------------
 def test_without_overload_every_accessor_is_the_identity_and_sim_fixtures_stay_unloaded():
     n = 0
     for race in sorted(gd.races):
@@ -150,7 +150,7 @@ def test_without_overload_every_accessor_is_the_identity_and_sim_fixtures_stay_u
     assert E.overload(_char(), None) == 0.0                                         # 舊呼叫端 / 測試不帶 gamedata → 0
     import sim_builds as SB
     assert len(SB.BUILDS) > 10
-    for name in sorted(SB.BUILDS):                                                  # sim 基準守衛:所有構築固定在容量內(超載會讓 sim 基準偏離)
+    for name in sorted(SB.BUILDS):                                                  # sim 基準守衛:所有構築固定在容量內(超重會讓 sim 基準偏離)
         assert E.overload(SB.BUILDS[name](), gd) == 0.0, name
 
 
@@ -165,12 +165,12 @@ def _raw_old_travel(c):
 def test_travel_is_floored_first_then_multiplied():
     c = _char()
     base = max(0.5, _raw_old_travel(c) - meals.travel_bonus(c, gd))
-    assert world.travel_factor(c, gd) == base                                      # 沒超載:逐位元組同舊式
+    assert world.travel_factor(c, gd) == base                                      # 沒超重:逐位元組同舊式
     for o in OS:
         with _over(o):
             assert world.travel_factor(c, gd) == base * (1.0 + 1.0 * _u(o)), o
             assert world.travel_hours(c, gd, 10) == max(1, round(10 * base * (1.0 + _u(o)))), o       # 預覽 = 實擲(同一個 travel_factor)
-    fast = _char()                                                                  # floor 吃掉的人(運動 100 + 腳程餐)超載也變慢
+    fast = _char()                                                                  # floor 吃掉的人(運動 100 + 腳程餐)超重也變慢
     fast.skills["athletics"] = 100
     fast.meal = {"id": "trader_dumpling", "expires_at": 10 ** 6}
     assert world.travel_factor(fast, gd) == 0.5
@@ -188,13 +188,13 @@ def test_fatigue_costs_scale_for_attack_vanish_and_cast_but_not_without_gamedata
     sid = next(iter(gd.spells))
     ec = magic.effective_cost(c, gd, sid)
 
-    def spell_raw():                                                                # 獨立推導(不含超載乘數)
+    def spell_raw():                                                                # 獨立推導(不含超重乘數)
         raw = formulas.CAST_FATIGUE_BASE + formulas.CAST_FATIGUE_PER_MAGICKA * ec
         raw *= formulas.fatigue_cost_factor(c.skill("athletics"))
         raw *= inventory.cast_fatigue_factor(c, gd)
         raw *= mastery.cascade_fatigue_factor(c, gd)
         return raw
-    assert magic.spell_fatigue_cost(c, gd, sid) == max(1, round(spell_raw()))      # 沒超載同舊
+    assert magic.spell_fatigue_cost(c, gd, sid) == max(1, round(spell_raw()))      # 沒超重同舊
     for o in OS:
         m = 1.0 + 2.0 * _u(o)
         with _over(o):
@@ -220,7 +220,7 @@ def test_flee_and_stealth_retreat_are_cut_after_their_caps_and_never_below_the_o
             assert combat.flee_probability(c, foe, gd) == max(formulas.FLEE_FLOOR, p0 - pen), o
             assert combat.stealth_retreat_chance(c, [foe], gd) == max(0.10, r0 - pen), o
             assert combat.flee_probability(c, foe) == p0 and combat.stealth_retreat_chance(c, [foe]) == r0   # 不帶 gamedata → 不動
-    fast = _char()                                                                  # 快手貼 0.95 緩肩 → 超載照樣被減(不被遮蔽)
+    fast = _char()                                                                  # 快手貼 0.95 緩肩 → 超重照樣被減(不被遮蔽)
     fast.attributes["speed"], fast.attributes["agility"] = 200, 100
     pf = combat.flee_probability(fast, foe, gd)
     assert pf > 0.9
@@ -247,7 +247,7 @@ def test_hit_penalty_is_after_the_cap_keeps_the_sneak_floor_and_preview_equals_t
     for o in OS:
         with _over(o):
             assert combat.plain_attack_hit_chance(c, foe, gd, 1.0) == max(0.05, p0 - 0.3 * _u(o)), o
-    hero = _maxed_hitter()                                                          # 被推到 0.95 上限的人:小超載也扣得到(後減,不被上限遮蔽)
+    hero = _maxed_hitter()                                                          # 被推到 0.95 上限的人:小超重也扣得到(後減,不被上限遮蔽)
     top = combat.plain_attack_hit_chance(hero, foe, gd, 1.0)
     assert top == formulas.HIT_CHANCE_CEIL
     for o in (0.05, 0.25, 1.0):
@@ -313,8 +313,8 @@ def test_evasion_is_clamped_then_multiplied_so_the_total_cap_cannot_mask_it():
         mult = 1.0 - 0.6 * _u(o)
         with _over(o):
             q = _foe_hit_chance(foe2, hero)
-        assert abs((q - q0) - formulas.EVASION_TOTAL_CAP * (1 - mult)) < 1e-9, o   # 後夾:從「已夾到 0.42」的值起算,小超載也看得到
-    hero.fatigue = 0                                                                # 力竭 ×0.5(先)+ 超載(後夾再乘):疊加
+        assert abs((q - q0) - formulas.EVASION_TOTAL_CAP * (1 - mult)) < 1e-9, o   # 後夾:從「已夾到 0.42」的值起算,小超重也看得到
+    hero.fatigue = 0                                                                # 力竭 ×0.5(先)+ 超重(後夾再乘):疊加
     qe = _foe_hit_chance(foe2, hero)
     with _over(0.5):
         qo = _foe_hit_chance(foe2, hero)
@@ -343,7 +343,7 @@ def test_real_inventory_overload_matches_the_formula_and_every_view_shows_it():
     try:
         assert ui._hud_view()["overload"] is None and ui._inventory_view(c, gd)["overload"] is None
         assert ui._shop_view(c, gd, "whiterun", ["iron_sword"])["overload"] is None
-        assert ui._sheet_view(c, gd)["overload"] is None and "超載" not in ui._sheet_view(c, gd)["encumbrance_tip"]
+        assert ui._sheet_view(c, gd)["overload"] is None and "超重" not in ui._sheet_view(c, gd)["encumbrance_tip"]
         while inventory.total_weight(c, gd) <= cap * 1.25:
             inventory.add_item(c, "freight_crate_light", 1)
         w = inventory.total_weight(c, gd)
@@ -352,12 +352,12 @@ def test_real_inventory_overload_matches_the_formula_and_every_view_shows_it():
         e = E.effects(c, gd)
         assert abs(e["u"] - o ** 1.5) < 1e-12 and e["stage"] == E.stage(o) == "沉重"        # 0.25 < o ≤ 0.60
         badge = E.badge(c, gd)
-        assert badge["pct"] == round(o * 100) and badge["text"] == f"超載 {round(o * 100)}%·{E.stage(o)}" and badge["tip"] == E.effect_text(e)
+        assert badge["pct"] == round(o * 100) and badge["text"] == f"超重 {round(o * 100)}%·{E.stage(o)}" and badge["tip"] == E.effect_text(e)
         assert ui._hud_view()["overload"] == badge and ui._inventory_view(c, gd)["overload"] == badge
         assert ui._shop_view(c, gd, "whiterun", ["iron_sword"])["overload"] == badge and ui._sheet_view(c, gd)["overload"] == badge
         assert ui._inventory_view(c, gd)["over"] is True                           # 既有欄位不動(test_infohud 依賴)
         tip = ui._sheet_view(c, gd)["encumbrance_tip"]
-        assert "超載" in tip and badge["tip"] in tip and f"目前負重 {w:g}" in tip
+        assert "超重" in tip and badge["tip"] in tip and f"目前負重 {w:g}" in tip
     finally:
         ui._hud_state = ui._hud_gamedata = ui._hud_allies = None
 
@@ -367,7 +367,7 @@ def test_zero_capacity_counts_as_full_overload_and_game_loop_really_calls_the_wa
     try:
         inventory.max_weight = lambda c, g=None: 0
         inventory.total_weight = lambda c, g=None: 10
-        assert E.overload(None, gd) == E.O_CAP                                      # 容量 ≤ 0 而身上有東西 → 視為滿載超載(不除以 0)
+        assert E.overload(None, gd) == E.O_CAP                                      # 容量 ≤ 0 而身上有東西 → 視為滿載超重(不除以 0)
         inventory.total_weight = lambda c, g=None: 0
         assert E.overload(None, gd) == 0.0
     finally:
@@ -388,16 +388,16 @@ def test_the_overload_message_fires_once_and_resets_when_back_under_the_cap():
     ui.message = lambda t, *a, **k: msgs.append(t)
     try:
         M._warn_overload(st, gd)
-        assert msgs == []                                                           # 沒超載:零訊息
+        assert msgs == []                                                           # 沒超重:零訊息
         with _over(0.3):
             M._warn_overload(st, gd)
             M._warn_overload(st, gd)
-            assert len(msgs) == 1 and "超載 30%·沉重" in msgs[0] and "負重 325/250" in msgs[0] and E.effect_text(E.effects(None, gd)) in msgs[0]
+            assert len(msgs) == 1 and "超重 30%·沉重" in msgs[0] and "負重 325/250" in msgs[0] and E.effect_text(E.effects(None, gd)) in msgs[0]
             assert "丟棄" in msgs[0] and "房產倉庫" in msgs[0] and "同伴" in msgs[0]
         M._warn_overload(st, gd)                                                    # 回到上限內 → 重置
         with _over(0.3):
             M._warn_overload(st, gd)
-        assert len(msgs) == 2                                                       # 再次超載 → 再報一次
+        assert len(msgs) == 2                                                       # 再次超重 → 再報一次
     finally:
         ui.message = saved
 
@@ -408,7 +408,7 @@ def _bare_char(stacks):
     return c
 
 
-# 審查(C)發現:十進位恰好等於上限的背包,浮點加總得 250.00000000000003 → 舊判斷 `w <= cap` 為假 → 誤報「超載 1%·吃力 · 影響輕微」。
+# 審查(C)發現:十進位恰好等於上限的背包,浮點加總得 250.00000000000003 → 舊判斷 `w <= cap` 為假 → 誤報「超重 1%·吃力 · 影響輕微」。
 # 夾具須與 Python 版本無關:舊組(…ruby 8 / amulet 2 / ring 3)只在 3.12 得 250.00000000000003(3.12 的 sum() 對浮點項補償、整數項直接加),
 # 3.10 逐項相加得 250.0 → 前提斷言失敗。下面這組在兩種加總法下都得 250.00000000000003(逐項相加 / 3.12 補償加總皆超出上限一點)。
 _EDGE_STACKS = [("minor_healing_potion", 2), ("cloth_hood", 48), ("ruby", 3), ("freight_crate_light", 4), ("silver_ring", 2), ("silver_amulet", 1)]
@@ -424,7 +424,7 @@ def test_a_pack_exactly_at_the_cap_is_not_overloaded_despite_float_sums():
     assert E.overload(c, gd) == 0.0 and E.badge(c, gd) is None and not inventory.is_overencumbered(c, gd)
     assert ui._inventory_view(c, gd)["over"] is False and ui._inventory_view(c, gd)["overload"] is None
     assert ui._shop_view(c, gd, "whiterun", ["iron_sword"])["over"] is False and ui._shop_view(c, gd, "whiterun", ["iron_sword"])["overload"] is None
-    assert "超載!" not in _rich_inventory_text(c)                                    # Rich 退路面板同判
+    assert "超重!" not in _rich_inventory_text(c)                                    # Rich 退路面板同判
     st = _state(c)
     ui._hud_state, ui._hud_gamedata, ui._hud_allies = st, gd, []
     try:
@@ -439,10 +439,10 @@ def test_a_pack_exactly_at_the_cap_is_not_overloaded_despite_float_sums():
     finally:
         ui.message = saved
     assert msgs == []                                                                # 剛好滿載不提醒
-    inventory.add_item(c, "cloth_hood", 1)                                           # 多 1 斤(= 0.4%)就是超載
+    inventory.add_item(c, "cloth_hood", 1)                                           # 多 1 斤(= 0.4%)就是超重
     assert E.overload(c, gd) > 0 and inventory.is_overencumbered(c, gd)
     assert E.badge(c, gd)["pct"] == 1 and E.badge(c, gd)["stage"] == "吃力"
-    inventory.remove_item(c, "cloth_hood", 1)                                        # 容差的上界:多一顆最輕的物品(紅寶石 0.1 斤)也必須算超載
+    inventory.remove_item(c, "cloth_hood", 1)                                        # 容差的上界:多一顆最輕的物品(紅寶石 0.1 斤)也必須算超重
     assert not inventory.is_overencumbered(c, gd)
     inventory.add_item(c, "ruby", 1)
     assert inventory.is_overencumbered(c, gd) and E.overload(c, gd) > 0 and E.badge(c, gd)["pct"] == 1
@@ -453,14 +453,14 @@ def test_is_overencumbered_is_the_single_source_for_every_over_flag():
         with _over(o):
             want = E.overload(None, gd) > 0
             assert inventory.is_overencumbered(None, gd) is want, o
-    c = _bare_char([("freight_crate_light", 5)])                                    # 250 = 上限 → 沒超載
+    c = _bare_char([("freight_crate_light", 5)])                                    # 250 = 上限 → 沒超重
     assert not inventory.is_overencumbered(c, gd) and ui._inventory_view(c, gd)["over"] is False
     inventory.add_item(c, "cloth_hood", 2)
     assert inventory.is_overencumbered(c, gd) and ui._inventory_view(c, gd)["over"] is True
     assert ui._shop_view(c, gd, "whiterun", ["iron_sword"])["over"] is True            # 商店 / 背包 / Rich 面板 / HUD 共用同一個判斷
-    assert "超載!" in _rich_inventory_text(c)
+    assert "超重!" in _rich_inventory_text(c)
     inventory.remove_item(c, "cloth_hood", 2)
-    assert not inventory.is_overencumbered(c, gd) and "超載!" not in _rich_inventory_text(c)
+    assert not inventory.is_overencumbered(c, gd) and "超重!" not in _rich_inventory_text(c)
 
 
 def _rich_inventory_text(c):
@@ -479,7 +479,7 @@ def _long_route_dest(c, hops=3):
 
 
 def test_timed_effects_expire_at_every_hop_of_a_long_route_like_manual_travel():
-    """審查(C):羽落術 +50 負重是限時效果;長途自動趕路逐跳之間沒有 game_loop 的每圈 update → 到期後後幾跳仍吃舊容量(不超載),
+    """審查(C):羽落術 +50 負重是限時效果;長途自動趕路逐跳之間沒有 game_loop 的每圈 update → 到期後後幾跳仍吃舊容量(不超重),
     與手動逐跳不等價。修法 = `_travel_hop` 起點收「所有」到期限時效果(`_expire_timed_effects`,不只飽食)。"""
     dest = _long_route_dest(_char())
     base_cap = inventory.max_weight_parts(_char(), gd)["base"]
@@ -493,7 +493,7 @@ def test_timed_effects_expire_at_every_hop_of_a_long_route_like_manual_travel():
         rows = []
         orig = (world.travel, M.maybe_event, world.encounter_chance)
 
-        def spy(char, gamedata, d, time, rng):                   # 每跳 world.travel 被呼叫的當下:羽落術還在嗎、超載多少
+        def spy(char, gamedata, d, time, rng):                   # 每跳 world.travel 被呼叫的當下:羽落術還在嗎、超重多少
             rows.append((E.overload(char, gamedata), world.travel_factor(char, gamedata)))
             return orig[0](char, gamedata, d, time, rng)
         saved = ui.message
@@ -507,16 +507,16 @@ def test_timed_effects_expire_at_every_hop_of_a_long_route_like_manual_travel():
         return rows
 
     long = probe(1000)
-    assert len(long) >= 3 and all(o == 0.0 for o, _ in long)                         # 空轉守衛:羽落術夠久 → 每跳都不超載
+    assert len(long) >= 3 and all(o == 0.0 for o, _ in long)                         # 空轉守衛:羽落術夠久 → 每跳都不超重
     short = probe(1)                                                                  # 只剩 1 小時:第一跳吃完就到期
     assert short[0][0] == 0.0                                                         # 第 1 跳起點羽落術還在
-    assert all(o > 0 for o, _ in short[1:]), short                                    # 之後每跳起點已收掉 → 超載(30 ÷ 250)
+    assert all(o > 0 for o, _ in short[1:]), short                                    # 之後每跳起點已收掉 → 超重(30 ÷ 250)
     assert all(abs(o - 30 / base_cap) < 1e-9 for o, _ in short[1:])
     assert all(f > long[0][1] for _, f in short[1:])                                  # 旅速係數真的變慢了
 
 
 def test_a_long_route_warns_the_moment_loot_makes_you_overloaded():
-    """審查(C):長途趕路中途沒有 game_loop 圈,途中撿戰利品超載的提醒原本要等到抵達才出現。修法 = `_travel_route` 每跳後 `_warn_overload`。"""
+    """審查(C):長途趕路中途沒有 game_loop 圈,途中撿戰利品超重的提醒原本要等到抵達才出現。修法 = `_travel_route` 每跳後 `_warn_overload`。"""
     c = _char()
     c.inventory = []
     dest = _long_route_dest(c)
@@ -526,7 +526,7 @@ def test_a_long_route_warns_the_moment_loot_makes_you_overloaded():
     def fake_hop(state, gamedata, hop):
         hops.append(hop)
         if len(hops) == 1:
-            state.player.inventory.append({"id": "freight_crate_light", "qty": 10})   # 第一跳途中撿到 500 斤 → 超載
+            state.player.inventory.append({"id": "freight_crate_light", "qty": 10})   # 第一跳途中撿到 500 斤 → 超重
         return "ok"
     orig, saved = M._travel_hop, ui.message
     try:
@@ -535,19 +535,23 @@ def test_a_long_route_warns_the_moment_loot_makes_you_overloaded():
         M._travel_route(st, gd, dest)
     finally:
         M._travel_hop, ui.message = orig, saved
-    warns = [(n, t) for n, t in msgs if "超載" in t and "負重" in t]
+    warns = [(n, t) for n, t in msgs if "超重" in t and "負重" in t]
     assert len(hops) >= 3 and len(warns) == 1 and warns[0][0] == 1, (len(hops), warns)   # 第 1 跳之後就報、整段只報一次
 
 
-def test_player_text_says_overload_not_overweight_and_vanish_callers_pass_gamedata():
-    for rel in ("tesrpg/ui/console.py", "tesrpg/main.py"):
+def test_player_text_says_overweight_not_overload_and_vanish_callers_pass_gamedata():
+    # 2026-12-03 改名:玩家文字一律「超重」;「超載」不得再出現在玩家看得到的字串(AST 掃字串常數,不掃註解)。
+    # 例外:bestiary.json 的怪物招式「蒸汽超載」是另一個意思(蒸汽魔像的過熱),不在掃描範圍。
+    for rel in ("tesrpg/ui/console.py", "tesrpg/main.py", "tesrpg/systems/encumbrance.py", "tesrpg/systems/meals.py",
+                "tesrpg/systems/combat.py", "tesrpg/systems/world.py", "tesrpg/systems/inventory.py"):
         tree = ast.parse((ROOT / rel).read_text(encoding="utf-8"))
-        bad = [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str) and "超重" in n.value]
+        bad = [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str) and "超載" in n.value]
         assert not bad, (rel, bad)
-    assert "超重" not in (ROOT / "tesrpg/web/static/index.html").read_text(encoding="utf-8")
+    assert "超載" not in (ROOT / "tesrpg/web/static/index.html").read_text(encoding="utf-8")
+    assert "超載" not in (ROOT / "tesrpg/data/codex.json").read_text(encoding="utf-8")
     calls = [n for n in ast.walk(ast.parse((ROOT / "tesrpg/main.py").read_text(encoding="utf-8")))
              if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "player_vanish_cost"]
-    assert len(calls) == 2 and all(len(n.args) == 2 for n in calls)                # 正式呼叫端都帶 gamedata,超載才吃得到
+    assert len(calls) == 2 and all(len(n.args) == 2 for n in calls)                # 正式呼叫端都帶 gamedata,超重才吃得到
 
 
 # --- 5 文件數字對帳 ---------------------------------------------------------------------
@@ -566,9 +570,9 @@ def _codex_text(heading):
 
 
 def test_docs_state_the_shipped_numbers_and_the_crate_text_is_corrected():
-    text = _codex_text("負重與超載")
-    assert text, "codex 缺「負重與超載」"
-    must = ["力量 ×5", "羽落術", "鞍袋", f"到超載 {round(E.O_CAP * 100)}%", "凸曲線", "沒有上限", "攻擊、隱遁、施法與招式的固定耗體", "盾反", "名目係數", "大多是武器護甲"]
+    text = _codex_text("負重與超重")
+    assert text, "codex 缺「負重與超重」"
+    must = ["力量 ×5", "羽落術", "鞍袋", f"到超重 {round(E.O_CAP * 100)}%", "凸曲線", "沒有上限", "攻擊、隱遁、施法與招式的固定耗體", "盾反", "名目係數", "大多是武器護甲"]
     for name, o in (("10%", 0.10), ("25%", 0.25), ("50%", 0.50), ("100%", 1.0)):         # 表格每一列都由常數算出
         with _over(o):
             must.append(f"{name}:{E.effect_text(E.effects(None, gd))}")
@@ -576,15 +580,15 @@ def test_docs_state_the_shipped_numbers_and_the_crate_text_is_corrected():
         assert s in text, s
     for s in ("吃力", "沉重", "不堪重負", "命中", "閃避", "逃跑", "旅行", "體力"):
         assert s in text, s
-    assert "九成" not in text and "封頂" not in text, "舊措辭(九成是武器護甲 / 超載比例封頂)已改"      # 審查:實測約 80%;「封頂」會被讀成「最多只能背兩倍」
-    assert "超載 N%" in _codex_text("頂部狀態列") or any("超載 N%" in str(b) for cat in gd.codex.values() if isinstance(cat, dict)
-                                                       for b in cat.get("sections", []) if "頂部狀態列" in str(b)), "HUD 說明要提到超載徽章"
+    assert "九成" not in text and "封頂" not in text, "舊措辭(九成是武器護甲 / 超重比例封頂)已改"      # 審查:實測約 80%;「封頂」會被讀成「最多只能背兩倍」
+    assert "超重 N%" in _codex_text("頂部狀態列") or any("超重 N%" in str(b) for cat in gd.codex.values() if isinstance(cat, dict)
+                                                       for b in cat.get("sections", []) if "頂部狀態列" in str(b)), "HUD 說明要提到超重徽章"
     market = _codex_text("行情")
     assert "撿不了戰利品" not in market and "貨箱" in market                            # 舊說明與程式不符(戰利品根本不檢查負重)
-    readme = [ln for ln in (ROOT / "README.md").read_text(encoding="utf-8").splitlines() if "超載" in ln]
+    readme = [ln for ln in (ROOT / "README.md").read_text(encoding="utf-8").splitlines() if "超重" in ln]
     assert readme and "命中" in readme[0] and "閃避" in readme[0]
     buffs = (ROOT / "BUFFS.md").read_text(encoding="utf-8")
-    assert "### 超載懲罰" in buffs and "encumbrance" in buffs and "u = min(o, 1)^1.5" in buffs
+    assert "### 超重懲罰" in buffs and "encumbrance" in buffs and "u = min(o, 1)^1.5" in buffs
 
 
 def run():

@@ -194,19 +194,22 @@ def max_weight(char: Character, gamedata: GameData | None = None) -> int:
     """負重上限 = 力量×5 +(若現乘坐騎)鞍袋加成。鞍袋即時計算、非資源 → 不進
     recompute_max_resources、不寫 base;帶 gamedata 時才計入(無 gamedata 維持基底,向後相容)。"""
     p = max_weight_parts(char, gamedata)
-    return p["base"] + p["feather"] + p["saddlebag"]
+    return p["base"] + p["feather"] + p["meal"] + p["saddlebag"]
 
 
 def max_weight_parts(char: Character, gamedata: GameData | None = None) -> dict:
     """R200 負重上限的**分解**(單一出處:`max_weight` 的總和由此而來;角色卡顯示 / 提示共用,不再只讀力量×5 的公式層)。
-    {base 力量×5, feather 羽落術限時加成, saddlebag 鞍袋(無 gamedata / 未乘坐騎 → 0)}。"""
+    {base 力量×5, feather 羽落術限時加成, meal 旅店飽食的負重附帶(超重修正;無 gamedata / 沒吃負重菜 → 0),
+     saddlebag 鞍袋(無 gamedata / 未乘坐騎 → 0)}。限時項(feather / meal)到期前的預警見 `encumbrance.lapse_outlook`。"""
     from tesrpg.systems import spellfx
     parts = {"base": formulas.max_encumbrance(char.attr("strength")),
              "feather": spellfx.feather_bonus(char),     # R104 羽落術:限時 +負重(無 feather → +0 逐位元組同)
+             "meal": 0,
              "saddlebag": 0}
     if gamedata is not None:
-        from tesrpg.systems import mounts
+        from tesrpg.systems import mounts, meals
         parts["saddlebag"] = mounts.saddlebag_bonus(char, gamedata)
+        parts["meal"] = meals.carry_bonus(char, gamedata)   # 超重修正 飽食負重附帶(沒吃 / 吃了別類菜 → +0 逐位元組同)
     return parts
 
 
@@ -221,7 +224,7 @@ def can_carry(char: Character, gamedata: GameData, item_id: str, qty: int = 1) -
 
 
 def is_overencumbered(char: Character, gamedata: GameData) -> bool:
-    """是否超載(R232:單一出處 `encumbrance.overload`,含浮點容差 → 「剛好滿載」不算超載;HUD / 背包 / 商店的紅字與徽記共用)。"""
+    """是否超重(R232:單一出處 `encumbrance.overload`,含浮點容差 → 「剛好滿載」不算超重;HUD / 背包 / 商店的紅字與徽記共用)。"""
     from tesrpg.systems import encumbrance
     return encumbrance.overload(char, gamedata) > 0
 

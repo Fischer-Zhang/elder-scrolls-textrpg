@@ -5,12 +5,14 @@
   ‧ 單槽:`char.meal = {"id", "expires_at"}`(絕對遊戲小時;{} = 無)。新菜整包取代舊菜(同一道 = 刷新,不算取代)。
   ‧ 飽食 = 吃完 MEAL_HOURS 小時內,休息回復 ×REST_MULT(體力 / 生命 / 法力)。**時間感知**:休息的小時只有落在窗口內的部分才加成
     (`boosted_hours`);預覽與實擲同走 `main.rest_outcome(..., now)`。旅店過夜本來就完全回復 → 飽食只在野外 / 短休有感。
-  ‧ 附帶(每道至多一個,全在非戰鬥路徑):腳程(`world.travel_factor`)/ 休息法力回復(`main.rest_outcome`)/ 抗疾病(`magic.entity_resist` 的 disease 鍵;疊到總疾病抗 RESIST_CAP = 90 為止,不跨進免疫)。
-    ⚠ 刻意不給屬性 / 技能 / 負重 —— 屬性 personality(魅力)經 `attr()` 會同時流進議價 / 幻術威力 / 安撫;
-    負重的超載懲罰已由 R232 補上(`systems/encumbrance.py`);飽食是否也附帶負重(限時加成 = 暫時多揹,會被超載懲罰折掉)仍待使用者裁示(handoff §6「超載後續」)。
+  ‧ 附帶(每道至多一個,全在非戰鬥路徑):腳程(`world.travel_factor`)/ 休息法力回復(`main.rest_outcome`)/ 抗疾病(`magic.entity_resist` 的 disease 鍵;疊到總疾病抗 RESIST_CAP = 90 為止,不跨進免疫)/
+    負重(超重修正;`inventory.max_weight_parts` 的 meal 項,飽食期間負重上限 +N)。
+    ⚠ 刻意不給屬性 / 技能 —— 屬性 personality(魅力)經 `attr()` 會同時流進議價 / 幻術威力 / 安撫。
+    負重:R231 當時沒有超重懲罰,所以刻意不給;R232 補上超重懲罰後,2026-12-03 的超重修正(使用者「②加」)加回。限時加成到期後可能讓人突然超重 →
+    到期前 `encumbrance.EXPIRY_WARN_HOURS` 小時內由 `encumbrance.lapse_outlook` / `main._warn_lapse` 預警(與羽落術同一套)。
   ‧ 吸血鬼與獸形不能吃(`cannot_eat`);其餘職業 / 種族不限。
 
-讀取端(`travel_bonus` / `resist` / `rest_magicka_extra`)與 divines 同模式:不查到期,剔除交每圈的 `update`(`main._expire_timed_effects`);
+讀取端(`travel_bonus` / `resist` / `rest_magicka_extra` / `carry_bonus`)與 divines 同模式:不查到期,剔除交每圈的 `update`(`main._expire_timed_effects`);
 只有休息這個「長動作」自己用 `now` 做時間感知。無飽食 = 全部回 0 / {} → 呼叫端逐位元組同舊。
 零依賴其他系統(模組頂端不 import 任何 systems,免循環);吸血鬼判斷在函式內區域 import。
 """
@@ -121,6 +123,13 @@ def resist(char, gamedata) -> dict:
     return {"disease": fl[1]} if fl and fl[0] == "disease" else {}
 
 
+def carry_bonus(char, gamedata) -> int:
+    """負重上限附帶(超重修正;`inventory.max_weight_parts` 的 meal 項):飽食期間負重上限 +N,無 = 0(加 0 → 逐位元組同舊)。
+    與其他讀取端同模式:不查到期(剔除交每圈 `update`)。"""
+    fl = _current_flavor(char, gamedata)
+    return int(fl[1]) if fl and fl[0] == "carry" else 0
+
+
 def _cap(base, val):
     """疊上抗性附帶後的值 = max(原值, min(原值 + 附帶, RESIST_CAP)):附帶只能把該鍵推到上限,
     原本就 ≥ 上限的來源(吸血鬼 / 狼人的免疫)不被往下拉。"""
@@ -156,6 +165,8 @@ def effect_text(gamedata, meal_id: str, char=None) -> str:
             parts.append(f"{label} −{round(v * 100)}%")
         elif kind == "magicka":
             parts.append(f"{label} ×{REST_MULT + v:g}")
+        elif kind == "carry":
+            parts.append(f"{label} +{round(v)}")
         elif kind == "disease":
             text = f"{label} +{round(v)}"
             if char is not None:

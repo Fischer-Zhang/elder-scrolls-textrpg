@@ -93,6 +93,13 @@ def feather_bonus(char: Character) -> int:
     return FEATHER_CARRY_BONUS if _has(char, "feather") else 0
 
 
+def feather_expiry(char: Character, now: int) -> int | None:
+    """羽落術的到期絕對小時(沒有 / 已到期 → None;超重修正 到期前預警用,純讀)。"""
+    ends = [e["expires_at"] for e in getattr(char, "spell_effects", [])
+            if _valid(e) and e["kind"] == "feather" and e["expires_at"] > now]
+    return max(ends) if ends else None
+
+
 # --- 變換偵知 detect_life(探索)--------------------------------------------
 def is_detecting(char: Character) -> bool:
     return _has(char, "detect_life")

@@ -100,7 +100,7 @@ def test_shop_view_has_weight():
     gd, c, st = _cs()
     sv = ui._shop_view(c, gd, "whiterun", ["iron_sword", "healing_potion"])
     assert isinstance(sv["weight"], float) and sv["max"] > 0 and sv["over"] is False
-    # over=True 分支:塞爆背包 → 面板如實回報超載
+    # over=True 分支:塞爆背包 → 面板如實回報超重
     from tesrpg.systems import inventory
     while inventory.total_weight(c, gd) <= inventory.max_weight(c, gd):
         inventory.add_item(c, "iron_cuirass", 1)

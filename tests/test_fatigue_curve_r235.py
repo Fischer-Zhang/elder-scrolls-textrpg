@@ -7,8 +7,8 @@
   1. 拍板的常數值(改任一個 = 動戰鬥常數,須先問使用者 + 重跑 sim)。
   2. 曲線形狀:過半 = 0、空體 = 1、單調、凸(非線性)、門檻處斜率 0(無折角)、指定點數值、夾 [0, 1]。
   3. 三條折減共用曲線,各自空體終點不變(命中 −0.25 / 法效 ×0.75 / 閃避 ×0.5);過半體力三者皆逐位元組 = 滿體力。
-  4. 閃避單一出處:player_evasion 的次序 = 總和 → 體力曲線 → R191 歸零 → R232 超載(先夾再乘);
-     邊界(無體力池 / 負值 / 超上限 / 非玩家);對真實 resolve_attack 的擲骰引數逐點對帳(跨構築 / 超載 / 頂上限)。
+  4. 閃避單一出處:player_evasion 的次序 = 總和 → 體力曲線 → R191 歸零 → R232 超重(先夾再乘);
+     邊界(無體力池 / 負值 / 超上限 / 非玩家);對真實 resolve_attack 的擲骰引數逐點對帳(跨構築 / 超重 / 頂上限)。
   5. 標籤預覽 = 實擲:view["evasion"] = 滿體力 vs 出招後體力的「真實敵方命中率差」;被上限吸收的損失不算;
      標籤 chip / tip / 紅字門檻。
 """
@@ -26,7 +26,7 @@ CAP = formulas.EVASION_TOTAL_CAP
 
 @contextmanager
 def _over(o, cap=1000.0):
-    """把容量與總重 patch 成「超載比例恰為 o」;離開必還原(其他測試模組同進程,不可洩漏)。"""
+    """把容量與總重 patch 成「超重比例恰為 o」;離開必還原(其他測試模組同進程,不可洩漏)。"""
     saved = (inventory.total_weight, inventory.max_weight)
     inventory.max_weight = lambda c, g=None: cap
     inventory.total_weight = lambda c, g=None: cap * (1 + o)
@@ -114,7 +114,7 @@ def test_player_evasion_order_is_sum_then_fatigue_then_r191_then_r232():
     for ratio in (0.5, 0.7, 1.0):                                          # 過半 = 與舊行為(fatigue > 0)逐位元組同:不乘任何東西
         p.fatigue = ratio * p.max_fatigue
         assert combat.player_evasion(p, gd) == raw
-    # R232 超載:體力折減在「夾限之前」、超載乘數在「夾限之後」(先夾再乘)
+    # R232 超重:體力折減在「夾限之前」、超重乘數在「夾限之後」(先夾再乘)
     big = _defender(extra_evasion=0.4)                                     # 總和 ≈ 0.67 → 超過上限,才分得出先夾後乘
     raw_big = _raw_evasion(big)
     assert raw_big > CAP
@@ -158,7 +158,7 @@ def test_evasion_boundaries_no_pool_negative_fatigue_over_cap_and_non_player():
 
 def test_player_evasion_is_what_resolve_attack_really_uses():
     """E1 核心對帳:敵方擲命中的機率,「滿體力 vs 各體力」的差 = player_evasion 的最終閃避差(經 EVASION_TOTAL_CAP);
-    跨構築(高 / 低閃避、頂上限)× 超載(無 / 0.3)× 多個體力點;並確認擲骰機率沒落在命中上下限(否則差會被夾掉)。"""
+    跨構築(高 / 低閃避、頂上限)× 超重(無 / 0.3)× 多個體力點;並確認擲骰機率沒落在命中上下限(否則差會被夾掉)。"""
     makers = {"高閃避": _defender, "低閃避": lambda: R._build("iron_sword", {"blade": 40}), "頂上限(騎射加持)": lambda: _defender(0.4)}
     foe = "arena_champion"      # 滿體力命中率對三種構築都落在 (0.08, 0.85)(bandit 對頂上限構築會被夾在地板 0.03 → 看不出差);換怪時下方前提斷言會提醒
     n = 0

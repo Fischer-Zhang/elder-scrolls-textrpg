@@ -575,7 +575,7 @@ def fatigue_hit_penalty(fatigue_ratio: float) -> float:
 
 # R235:閃避併入體力曲線。R141 原為「fatigue ≤ 0 → 閃避 ×0.5」一步砍半的懸崖(使用者:閃避率不該進懸崖)→ 改成同一條曲線:
 # 過半體力不受影響、空體終點仍 ×0.5(= 原值,歸零那一點的數字不動)、中間走 fatigue_curve。乘在閃避總和上、夾限 EVASION_TOTAL_CAP 之前
-# (與 R141 同位置;R232 超載乘數在夾限之後)。單一出處:combat.player_evasion(resolve_attack 與標籤預覽共用)。
+# (與 R141 同位置;R232 超重乘數在夾限之後)。單一出處:combat.player_evasion(resolve_attack 與標籤預覽共用)。
 FATIGUE_EVASION_PENALTY = 0.5
 
 

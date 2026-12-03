@@ -458,6 +458,9 @@ def rest_prompt(char, gamedata: GameData, now: int | None = None) -> str:
     if risk:
         p, settle = risk
         text += f"　⚠ 此地沒有旅店:接下來 8 小時約 {ui.pct(p)}% 遭襲" + (f"(安頓期還剩 {settle} 小時,風險減半)" if settle else "")
+    if now is not None:     # 超重修正:限時負重加成(羽落術 / 飽食)會在睡眠期間消退、消退後會超重 → 決定睡幾小時之前先看到
+        for x in encumbrance.lapse_outlook(char, gamedata, now):
+            text += f"　⚖ {x['name']}還剩 {x['hours']} 小時消退,消退後會超重 {max(1, round(x['o'] * 100))}%"
     return text
 
 
@@ -471,8 +474,8 @@ def _expire_meal(state: GameState, gamedata: GameData) -> None:
 
 
 def _warn_overload(state: GameState, gamedata: GameData) -> None:
-    """R232 超載提示:剛進入超載(撿太多 / 羽落術到期 / 下坐騎 / 力量被削)時當下報一次;回到上限內才重置。
-    暫態旗 `_overload_warned` 不入檔(比照九神 `_virtue_warned`)→ 讀檔後仍超載會再報一次;沒超載 = 什麼都不做(零訊息、零 rng)。"""
+    """R232 超重提示:剛進入超重(撿太多 / 羽落術到期 / 下坐騎 / 力量被削)時當下報一次;回到上限內才重置。
+    暫態旗 `_overload_warned` 不入檔(比照九神 `_virtue_warned`)→ 讀檔後仍超重會再報一次;沒超重 = 什麼都不做(零訊息、零 rng)。"""
     char = state.player
     e = encumbrance.effects(char, gamedata)
     if not e["u"]:
@@ -482,8 +485,31 @@ def _warn_overload(state: GameState, gamedata: GameData) -> None:
         return
     char._overload_warned = True
     w, cap = inventory.total_weight(char, gamedata), inventory.max_weight(char, gamedata)
-    ui.message(f"⚖ 你背得超過上限了(負重 {w:g}/{cap},超載 {max(1, round(e['o'] * 100))}%·{e['stage']}):{encumbrance.effect_text(e)}。"
+    ui.message(f"⚖ 你背得超過上限了(負重 {w:g}/{cap},超重 {max(1, round(e['o'] * 100))}%·{e['stage']}):{encumbrance.effect_text(e)}。"
                "丟棄、賣掉、存進房產倉庫或交給同伴,可以減輕負重。", style="yellow")
+
+
+def _warn_lapse(state: GameState, gamedata: GameData) -> None:
+    """超重修正 限時負重加成(羽落術 / 飽食的負重附帶)到期前預警:剩 ≤ `encumbrance.EXPIRY_WARN_HOURS` 小時、且到期後會超重 → 當下報一次。
+    暫態旗 `_lapse_warned`(key → 已報過的到期時刻)不入檔(比照 `_overload_warned`):重施 / 重吃(到期時刻改變)會再報一次;
+    不再有警示(到期了 / 丟東西後不會超重)就重置;沒有這類加成 / 到期後不超重 = 什麼都不做(零訊息、零 rng)。
+    與 `_warn_overload`(剛進入超重才報)互補:這個是「還沒超重、但快要了」。"""
+    char = state.player
+    out = encumbrance.lapse_outlook(char, gamedata, state.time.absolute_hours())
+    warned = getattr(char, "_lapse_warned", None)
+    if not isinstance(warned, dict):
+        warned = char._lapse_warned = {}
+    live = {x["key"] for x in out}
+    for k in [k for k in warned if k not in live]:
+        del warned[k]
+    for x in out:
+        if x["hours"] > encumbrance.EXPIRY_WARN_HOURS or warned.get(x["key"]) == x["expires_at"]:
+            continue
+        warned[x["key"]] = x["expires_at"]
+        e = x["effects"]
+        ui.message(f"⚖ {x['name']}還剩 {x['hours']} 小時就要消退 —— 消退後負重上限剩 {x['cap']},"
+                   f"你背著 {x['w']:g},會超重 {max(1, round(x['o'] * 100))}%·{e['stage']}:{encumbrance.effect_text(e)}。"
+                   "先丟棄、存進房產倉庫或交給同伴,免得到時被拖慢。", style="yellow")
 
 
 def _expire_timed_effects(state: GameState, gamedata: GameData) -> None:
@@ -906,10 +932,11 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
     mounted/first_round:野外騎乘遭遇的第一回合 → 開放坐騎戰技(戰馬衝鋒 / 獵馬騎射)。
     mem(R113 戰鬥記憶,run_battle 持有):{"last": 上次動作, "target": 上次敵目標, "ally": 上次援護對象}
     → 選單頂「↻ 再次」一鍵重複、目標選單標「上次」;目標選單可返回(誤按不鎖死)。
+    超重修正:mem 另帶 "opening"(本回合是否握有偷襲先機;run_battle 每回合重寫,直接呼叫沒給 = False)→ 搏命連斬標籤警示。
     """
     player = state.player
 
-    def _fx(base):   # R233:固定耗體乘超載(閘 / 標籤 / 扣除同一個整數;`encumbrance.scaled_fatigue` 單一出處)
+    def _fx(base):   # R233:固定耗體乘超重(閘 / 標籤 / 扣除同一個整數;`encumbrance.scaled_fatigue` 單一出處)
         return encumbrance.scaled_fatigue(player, gamedata, base)
 
     def _back():   # 目標選單「返回」→ 退回行動選單(保留 vanish/charm 等場內狀態)
@@ -1013,10 +1040,18 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
     if combat.reckless_ready(player, gamedata):
         _rk = combat.reckless_spec(player, gamedata)
         _rk_pct = int(round(_rk["factor"] * 100))
-        opts.append(_combat_option("reckless",
-                                   f"搏命連斬（同一目標連斬 {_rk['strikes']} 記 · 第 2 記起 {_rk_pct}% · 不吃偷襲 · "
-                                   f"目標沒倒下會立刻還擊一記 · 還擊時你的閃避與格擋卸力不計 · 額外耗 {_rk['fatigue']} 體力)",
-                                   f"{_rk['strikes']}連斬·{_rk_pct}%·耗{_rk['fatigue']}體·會還擊"))   # 最大代價(還擊)放進可見 chip,不只藏 hover(R164)
+        # 超重修正(使用者「R191 待決 ③ 選 B」):握有偷襲先機時選搏命 = 先機照樣被這個動作用掉(行動後 opening 重置),卻吃不到偷襲倍率 →
+        # 標籤與可見 chip 都警示「會放掉先機」(紅色 chip),仍可選;沒有先機時逐字同舊。
+        _rk_open = bool((mem or {}).get("opening"))
+        _rk_warn = "〔你握有偷襲先機,選這招會白白放掉〕" if _rk_open else ""
+        _rk_opt = _combat_option("reckless",
+                                 f"搏命連斬（同一目標連斬 {_rk['strikes']} 記 · 第 2 記起 {_rk_pct}% · 不吃偷襲{_rk_warn} · "
+                                 f"目標沒倒下會立刻還擊一記 · 還擊時你的閃避與格擋卸力不計 · 額外耗 {_rk['fatigue']} 體力)",
+                                 f"{_rk['strikes']}連斬·{_rk_pct}%·耗{_rk['fatigue']}體·會還擊")   # 最大代價(還擊)放進可見 chip,不只藏 hover(R164)
+        if _rk_open:
+            _rk_key, _rk_verb, _rk_meta = _rk_opt
+            _rk_meta["chips"] = list(_rk_meta.get("chips", [])) + [{"text": "⚠放掉偷襲先機", "tone": "red"}]
+        opts.append(_rk_opt)
     # R193 崩勁釋放(徒手 100 transcend_fist):主動戰技 —— 把目標累積的失衡層一口氣釋放成一記重擊。
     # 開放條件走 combat.release_ready(與 sim 共用同一個閘:任一存活敵失衡達門檻);🔴 永不吃偷襲倍率。
     _rl = combat.release_spec(player, gamedata)
@@ -1037,7 +1072,7 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
             and not inventory.is_two_handed(gamedata, player.weapon)):   # 雙手武器無盾 → 自然無盾牆(舊存檔保險)
         if combat.has_shield_wall(player):
             opts.append(("wall", "撤下盾牆"))
-        elif player.fatigue > _fx(SHIELD_WALL_UPKEEP):   # 須有體力維持 → 體力耗盡後不可免費再立(盾牆是有限防禦資源,堵 fatigue-0 永久免費坦);R233:維持量乘超載
+        elif player.fatigue > _fx(SHIELD_WALL_UPKEEP):   # 須有體力維持 → 體力耗盡後不可免費再立(盾牆是有限防禦資源,堵 fatigue-0 永久免費坦);R233:維持量乘超重
             opts.append(_combat_option("wall", "🛡 立盾牆（減傷·嘲諷·護同袍 · 每回合耗體)",
                                        f"減傷·嘲諷·護同袍·每回合耗{_fx(SHIELD_WALL_UPKEEP)}體"))
     # 騎士「戰旗」:幻術達門檻 → 立戰旗(全隊不需重施的增傷光環 + 自身護甲);已立則不重複
@@ -1381,7 +1416,7 @@ def run_battle(state: GameState, gamedata: GameData, enemies, companions=None,
     opening = (not alerted) or entered_invisible   # 開場偷襲:首個攻擊吃潛行加成;若敵人已警覺(撤退失敗)則無(隱形可強行重獲)
     vanishes_done = 0  # 本場已成功隱遁次數(成功率遞減,防無限風箏)
     charm_used = False  # 本場是否已用吸血鬼「魅惑凝視」(每場一次;暫態,不入檔)
-    cmem: dict = {"last": None, "target": None, "ally": None}  # R113 戰鬥記憶(場內暫態):↻ 再次 / 目標標記
+    cmem: dict = {"last": None, "target": None, "ally": None, "opening": False}  # R113 戰鬥記憶(場內暫態):↻ 再次 / 目標標記;超重修正 +opening:本回合是否握有偷襲先機(選單警示用,每回合由下方重寫)
 
     # 獸形快取對齊:旅行/休息可能在「同一動作內」推進時間過了獸形時效又觸發戰鬥,
     # 而 combat 讀快取布林、game_loop 的 update 只在每圈頂端刷新 → 進戰前對齊,杜絕以過期獸形作戰。
@@ -1493,6 +1528,7 @@ def run_battle(state: GameState, gamedata: GameData, enemies, companions=None,
                 _cmsg(f"一口氣湧上 —— 你喘過氣來,回復 {_sw} 點體力(免耗回合)!", style="green")
             _qs_fails = 0   # R203c 本回合免費施法連續失敗次數(安全閥,見下)
             while True:
+                cmem["opening"] = bool(opening)   # 超重修正:選單讀這旗(握有偷襲先機時,搏命連斬標籤警示會白白放掉先機);場內暫態、不入檔
                 action = _choose_combat_action(state, gamedata, enemies, battle["allies"], vanishes_done,
                                                mounted=mounted, first_round=(round_no == 1), charm_used=charm_used,
                                                mem=cmem)
@@ -1734,7 +1770,7 @@ def run_battle(state: GameState, gamedata: GameData, enemies, companions=None,
             else:
                 _cmsg("此刻無法標記該目標。", style="grey70")
         elif action["type"] == "vanish":
-            combat.player_vanish_cost(player, gamedata)   # 隱遁耗大量體力(連續隱遁會耗竭;R232 超載再加重)
+            combat.player_vanish_cost(player, gamedata)   # 隱遁耗大量體力(連續隱遁會耗竭;R232 超重再加重)
             attempt_used = vanishes_done
             vanishes_done += 1                       # 每次「嘗試」即遞增 → 成功率遞減真正生效
             if combat.try_vanish(player, len(alive_e()), attempt_used, state.rng, gamedata):
@@ -1884,7 +1920,7 @@ def run_battle(state: GameState, gamedata: GameData, enemies, companions=None,
         # 〔自身命中 −25% 懲罰〕+ 落架重立死迴圈 → sim 全滅 0%,故姿態成本只走攻擊稅;
         # 力竭時姿態效果〔減傷/反擊/稅〕由 fatigue>0 閘整組暫停,體力恢復自動續)。
         if combat.has_shield_wall(player):       # 戰士「盾牆」:上繳體力(歸 0 落陣)+ 護同袍護甲光環
-            player.fatigue = max(0, player.fatigue - encumbrance.scaled_fatigue(player, gamedata, SHIELD_WALL_UPKEEP))   # R233:維持量乘超載(立盾牆的閘與標籤同值)
+            player.fatigue = max(0, player.fatigue - encumbrance.scaled_fatigue(player, gamedata, SHIELD_WALL_UPKEEP))   # R233:維持量乘超重(立盾牆的閘與標籤同值)
             if player.fatigue <= 0:
                 player.active_effects[:] = [e for e in player.active_effects if e.get("kind") != "shield_wall"]
                 _cmsg("你力竭難支,盾牆隨之鬆動落下。", style="yellow")   # R167 方向1:回合末戰鬥狀態走本回合(對齊立盾)
@@ -2544,7 +2580,8 @@ def _travel_route(state: GameState, gamedata: GameData, dest_final: str) -> str 
         status = _travel_hop(state, gamedata, hop)
         if status == "dead":
             return "dead"
-        _warn_overload(state, gamedata)   # R232:途中撿戰利品 / 事件獎勵而超載 → 當下報(長途趕路中途沒有 game_loop 圈,原本要等到抵達;審查發現)
+        _warn_overload(state, gamedata)   # R232:途中撿戰利品 / 事件獎勵而超重 → 當下報(長途趕路中途沒有 game_loop 圈,原本要等到抵達;審查發現)
+        _warn_lapse(state, gamedata)      # 超重修正:長途途中羽落術 / 飽食的負重加成快到期 → 同樣在每跳之後預警(逐跳之間沒有每圈頂端)
         if status == "fought" and hop != dest_final:   # 途中遇襲且未達終點 → 停下(可歇息後再續行)
             ui.message(f"途中的變故打斷了行程,你在{gamedata.location(hop)['name']}停下腳步 ——"
                        f" 歇息後可再啟程前往{name}。", style="yellow")
@@ -7097,8 +7134,9 @@ def game_loop(state: GameState, gamedata: GameData) -> None:
         # 房產「精神飽滿」:依到期刷新現行快取(progression.use_skill 讀;過期則本圈起 xp 回中性)
         housing.refresh_well_rested(state.player, state.time.absolute_hours())
 
-        # 超載(R232):剛超過上限 / 容量被動下降(羽落術到期、下坐騎、疾病)時當下報一次(撿戰利品後的下一圈也會報)
+        # 超重(R232):剛超過上限 / 容量被動下降(羽落術到期、下坐騎、疾病)時當下報一次(撿戰利品後的下一圈也會報)
         _warn_overload(state, gamedata)
+        _warn_lapse(state, gamedata)   # 超重修正:限時負重加成(羽落術 / 飽食)快到期而到期後會超重 → 先預警
 
         # 陣營大事件(動態政局):authored 時間軸觸發城邦易幟,廣播天下大勢
         for ev in worldstate.update(state, gamedata):

@@ -170,7 +170,7 @@ def spell_fatigue_cost(char: Character, gamedata: GameData, spell_id: str) -> in
     raw *= formulas.fatigue_cost_factor(char.skill("athletics"))
     raw *= inventory.cast_fatigue_factor(char, gamedata)   # 法袍(同材質整套)省體施法
     raw *= mastery.cascade_fatigue_factor(char, gamedata)  # 法師「奧術連鎖」:連發省體(乘在法袍折扣之後,獨立)
-    raw *= encumbrance.fatigue_mult(char, gamedata)        # R232 超載:身背重物施法也更耗體(乘在最後;沒超載 ×1.0 → 逐位元組同舊)
+    raw *= encumbrance.fatigue_mult(char, gamedata)        # R232 超重:身背重物施法也更耗體(乘在最後;沒超重 ×1.0 → 逐位元組同舊)
     return max(1, round(raw))
 
 

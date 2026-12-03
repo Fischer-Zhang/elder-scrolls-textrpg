@@ -99,7 +99,9 @@ def _timed_buffs(char: Character, now: int, gamedata: GameData, include_blessing
     """當前限時增益 [{label, remain, cls}]:藥水(potion_buffs)/實用幻術(spell_effects)/
     精神飽滿(well_rested)/(可選)九神祝福。remain=剩餘遊戲時(祝福 label 已內含 → None)。
     純讀,零 char 變動;各系統的到期剔除由 game_loop 各自 update 負責。"""
-    from tesrpg.systems import potion_buff, spellfx, divines, meals
+    from tesrpg.systems import potion_buff, spellfx, divines, meals, encumbrance
+    lapse = {x["key"] for x in encumbrance.lapse_outlook(char, gamedata, now)}   # 超重修正:限時負重加成消退後會超重者(標籤加註)
+    lapse_tag = "(⚠到期後超重)"
     out = []
     for b in getattr(char, "potion_buffs", []) or []:
         if potion_buff._valid(b) and b["expires_at"] > now:
@@ -107,13 +109,16 @@ def _timed_buffs(char: Character, now: int, gamedata: GameData, include_blessing
                         "remain": b["expires_at"] - now, "cls": "good"})
     for e in getattr(char, "spell_effects", []) or []:
         if spellfx._valid(e) and e["expires_at"] > now:
-            out.append({"label": _SPELLFX_CN.get(e.get("kind"), str(e.get("kind"))),
-                        "remain": e["expires_at"] - now, "cls": "good"})
+            label = _SPELLFX_CN.get(e.get("kind"), str(e.get("kind")))
+            if e.get("kind") == "feather" and "feather" in lapse:
+                label += lapse_tag
+            out.append({"label": label, "remain": e["expires_at"] - now, "cls": "good"})
     if getattr(char, "well_rested_until", 0) > now:
         out.append({"label": "精神飽滿(技能成長加速)", "remain": char.well_rested_until - now, "cls": "good"})
     meal = meals.active(char, gamedata, now)       # R231 階段 3:旅店用餐的飽食(單槽;標籤含效果文字)
     if meal:
-        out.append({"label": meals.buff_label(char, gamedata), "remain": meal["expires_at"] - now, "cls": "good"})
+        out.append({"label": meals.buff_label(char, gamedata) + (lapse_tag if "meal" in lapse else ""),
+                    "remain": meal["expires_at"] - now, "cls": "good"})
     if include_blessing:
         b = getattr(char, "divine_blessing", None)
         # blessing_label 不查到期(剔除交 game_loop update)→ 此處自行過濾未到期者,免顯示殘留祝福
@@ -200,7 +205,7 @@ def _hud_view():
     if _hud_gamedata is not None:
         from tesrpg.systems import encumbrance, inventory
         w, mw = inventory.total_weight(c, _hud_gamedata), inventory.max_weight(c, _hud_gamedata)
-        ob = encumbrance.badge(c, _hud_gamedata)         # R232 超載徽記(超載才有:{pct, stage, text, tip};沒超載 None)
+        ob = encumbrance.badge(c, _hud_gamedata)         # R232 超重徽記(超重才有:{pct, stage, text, tip};沒超重 None)
     v = {"name": c.name, "level": c.level, "time": _hud_state.time.label(),
          "hp": [int(c.health), int(c.max_health)],
          "mp": [int(c.magicka), int(c.max_magicka)],
@@ -213,7 +218,7 @@ def _hud_view():
          "buffs": [{"label": b["label"], "remain": b["remain"]} for b in buffs],
          "statuses": statuses,
          "encumbered": bool(w is not None and mw and w > mw * 0.9),   # ⚖ 將滿(>90%)
-         "overload": ob,                                            # R232 ⚖ 超載 N%·階段(有懲罰時取代「將滿」chip;title = 各管道效果)
+         "overload": ob,                                            # R232 ⚖ 超重 N%·階段(有懲罰時取代「將滿」chip;title = 各管道效果)
          "party": _party_status(c, _hud_gamedata), "allies": _allies_status(_hud_allies)}
     if getattr(c, "is_vampire", False):
         from tesrpg.systems import vampirism
@@ -330,7 +335,7 @@ def _sheet_view(char: Character, gamedata: GameData) -> dict:
         "fp": [int(char.fatigue), int(char.max_fatigue)],
         "encumbrance": _inv.max_weight(char, gamedata),     # R200:含羽落術 / 鞍袋(原只讀力量×5 → 有加成時顯示偏低)
         "encumbrance_tip": _carry_tip(char, gamedata),
-        "overload": _overload_badge(char, gamedata),         # R232 超載徽記(沒超載 None)
+        "overload": _overload_badge(char, gamedata),         # R232 超重徽記(沒超重 None)
         "gold": char.gold, "weapon": _plain(weapon_line(char, gamedata)),
         "armor": _armor_display(char, gamedata), "armor_tip": _armor_tip(char, gamedata),
         "barter": _barter_display(char, gamedata), "barter_tip": _barter_tip(char, gamedata),   # R222:議價看得見
@@ -409,7 +414,7 @@ def _player_state_tags(player, gamedata, enemies=()) -> list:
         if evasion >= 1:                                   # R235:閃避併入體力曲線(不再是歸零才砍半的懸崖)
             parts.append(f"閃避−{evasion}%")
             tips.append(f"閃避值 ×{fv['evasion_mult']:.2f}:敵方攻擊命中你的機率最多 +{evasion} 個百分點"
-                        f"(已計入 {pct(formulas.EVASION_TOTAL_CAP)}% 閃避上限與超載;敵方在你出手之後才攻擊,故以出招後的體力計;"
+                        f"(已計入 {pct(formulas.EVASION_TOTAL_CAP)}% 閃避上限與超重;敵方在你出手之後才攻擊,故以出招後的體力計;"
                         f"命中率本來就很低的弱敵,實際增幅較小)")
         if fv["caster"] and power >= 1:
             parts.append(f"法效−{power}%")
@@ -530,7 +535,7 @@ def _inventory_view(char: Character, gamedata: GameData) -> dict:
     mx = inv.max_weight(char, gamedata)
     from tesrpg.systems import encumbrance
     return {"items": items, "weight": float(w), "max": mx, "over": inv.is_overencumbered(char, gamedata), "gold": char.gold,
-            "overload": encumbrance.badge(char, gamedata)}                       # R232:超載 N%·階段 + 效果提示(沒超載 None)
+            "overload": encumbrance.badge(char, gamedata)}                       # R232:超重 N%·階段 + 效果提示(沒超重 None)
 
 
 def _shop_view(char: Character, gamedata: GameData, loc_id: str, qids: list) -> dict:
@@ -546,7 +551,7 @@ def _shop_view(char: Character, gamedata: GameData, loc_id: str, qids: list) -> 
     w, mx = inventory.total_weight(char, gamedata), inventory.max_weight(char, gamedata)
     from tesrpg.systems import encumbrance
     return {"items": items, "gold": char.gold, "weight": float(w), "max": mx, "over": inventory.is_overencumbered(char, gamedata),
-            "overload": encumbrance.badge(char, gamedata)}                       # R232:買到超載前先看得到
+            "overload": encumbrance.badge(char, gamedata)}                       # R232:買到超重前先看得到
 
 
 def shop_panel(char: Character, gamedata: GameData, loc_id: str, qids: list) -> None:
@@ -2489,17 +2494,19 @@ def _carry_tip(char: Character, gamedata: GameData) -> str:
     parts = [f"力量 {char.attr('strength')} → {p['base']}"]
     if p["feather"]:
         parts.append(f"羽落術 +{p['feather']}")
+    if p["meal"]:
+        parts.append(f"飽食 +{p['meal']}")
     if p["saddlebag"]:
         parts.append(f"鞍袋 +{p['saddlebag']}")
     tip = f"負重上限 {_inv.max_weight(char, gamedata)}:" + " · ".join(parts)
     ob = _overload_badge(char, gamedata)
-    if ob:                                              # R232:超載時 hover 一併說目前負重與各管道懲罰(同一份 effects)
+    if ob:                                              # R232:超重時 hover 一併說目前負重與各管道懲罰(同一份 effects)
         tip += f"。目前負重 {_inv.total_weight(char, gamedata):g} → {ob['text']}:{ob['tip']}"
     return tip
 
 
 def _overload_badge(char: Character, gamedata: GameData):
-    """R232 超載徽記 {pct, stage, text, tip}(`encumbrance.badge` 單一出處);沒超載 → None。"""
+    """R232 超重徽記 {pct, stage, text, tip}(`encumbrance.badge` 單一出處);沒超重 → None。"""
     from tesrpg.systems import encumbrance
     return encumbrance.badge(char, gamedata)
 
@@ -2770,7 +2777,7 @@ def inventory_panel(char: Character, gamedata: GameData) -> None:
         tbl.add_row(item_label(gamedata, char, s["id"], s["qty"]))
     w = inv.total_weight(char, gamedata)
     mx = inv.max_weight(char, gamedata)
-    over = " [red]超載![/]" if inv.is_overencumbered(char, gamedata) else ""     # R232:玩家文字統一「超載」(原「超重!」與網頁「⚠超載」兩種寫法)
+    over = " [red]超重![/]" if inv.is_overencumbered(char, gamedata) else ""     # R232 起玩家文字統一一種寫法;2026-12-03 定名「超重」(R232 原用「超載」,與毀滅 100 里程碑「過載」太像)
     foot = Text()
     foot.append(f"負重 {w:g}/{mx}", style=GOLD if w <= mx else "red")
     foot.append(over, style="")

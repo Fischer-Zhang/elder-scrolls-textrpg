@@ -743,7 +743,7 @@ def player_evasion(defender, gamedata: GameData, fatigue_ratio: float | None = N
       1. 總和 = 雜技 + 里程碑 + 敏捷 + 騎射(未夾限)
       2. 體力不足折減 × fatigue_evasion_factor(原 R141「fatigue ≤ 0 → ×0.5」一步砍半;現過半 ×1.0、空體 ×0.5、中間走曲線)
       3. R191 搏命連斬「來不及閃」→ 歸零
-      4. R232 超載:先夾 EVASION_TOTAL_CAP 再乘 evasion_mult(沒超載乘數 1.0 → 不動)
+      4. R232 超重:先夾 EVASION_TOTAL_CAP 再乘 evasion_mult(沒超重乘數 1.0 → 不動)
     fatigue_ratio:None = 防守方當下體力;預覽可傳「出招後」的比例(敵方在玩家出手之後才攻擊)。非玩家恆 0.0。"""
     if not _is_player(defender):
         return 0.0
@@ -756,7 +756,7 @@ def player_evasion(defender, gamedata: GameData, fatigue_ratio: float | None = N
         evasion *= formulas.fatigue_evasion_factor(ratio)
     if _overextended(defender):
         evasion = 0.0    # 來不及閃(只歸零玩家自己的閃避;命中上下限不動)
-    if evasion:          # R232 超載:閃避總和先夾 EVASION_TOTAL_CAP 再乘 (1 − 閃避項)(後夾 → 不被上限遮蔽);沒超載乘數 1.0 → 不動
+    if evasion:          # R232 超重:閃避總和先夾 EVASION_TOTAL_CAP 再乘 (1 − 閃避項)(後夾 → 不被上限遮蔽);沒超重乘數 1.0 → 不動
         _em = encumbrance.evasion_mult(defender, gamedata)
         if _em != 1.0:
             evasion = min(formulas.EVASION_TOTAL_CAP, evasion) * _em
@@ -907,7 +907,7 @@ def fatigue_penalty_view(player, gamedata: GameData | None = None, enemies=()) -
                 純近戰角色不被一個與己無關的「法效−N%」洗版。
       · evasion(R235)= 敵方攻擊命中你的機率「最多增加幾個百分點」(上界)= 閃避被體力折減後少扣的命中:
                 min(上限, 滿體力的最終閃避) − min(上限, 出招後體力的最終閃避)。最終閃避走 player_evasion(resolve_attack
-                同一個函式:總和 → 體力曲線 → R191 歸零 → R232 超載);敵方在玩家出手之後才攻擊 → 用「出招後」的體力比例;
+                同一個函式:總和 → 體力曲線 → R191 歸零 → R232 超重);敵方在玩家出手之後才攻擊 → 用「出招後」的體力比例;
                 被 EVASION_TOTAL_CAP 吸收的損失不算。🔴 與 hit 不同,這裡**不逐敵走命中鏈**:敵方自身的最終命中率還會被
                 HIT_CHANCE_FLOOR / CEIL 夾住,夾限對差值只會縮小(1-Lipschitz)→ 此數字**永不低估**,對「命中率本來就貼著
                 下限的弱敵」(mudcrab / giant_rat 等)實際增幅較小(R235 審查 F1:12,000 組逐位元對帳,低估 0 次、高估只出現在
@@ -1024,7 +1024,7 @@ def misdirect_redirect(player, attacker, foes, gamedata: GameData, rng: RNG, ev:
     if not spec or not is_alive(attacker):
         return None
     others = [f for f in foes if f is not attacker and is_alive(f)]
-    cost = encumbrance.scaled_fatigue(player, gamedata, spec["fatigue_cost"])   # R233:固定耗體乘超載(閘 = 扣除同一個整數)
+    cost = encumbrance.scaled_fatigue(player, gamedata, spec["fatigue_cost"])   # R233:固定耗體乘超重(閘 = 扣除同一個整數)
     if not others or player.fatigue < cost:
         return None
     if not rng.chance(spec["chance"]):
@@ -1062,8 +1062,8 @@ def _overextended(char) -> bool:
 
 
 def _spec_with_scaled_fatigue(spec: dict, key: str, player, gamedata: GameData) -> dict:
-    """R233:技能參數 dict 內的固定耗體乘超載(閘 / 扣除 / 選單標籤 / sim 政策都讀這份 spec → 同源)。
-    空 spec 或沒超載 → **原物返回**(不複製 → 與 mastery getter 的字典逐位元組同、測試鎖的字典相等不動);超載才複製後改值。"""
+    """R233:技能參數 dict 內的固定耗體乘超重(閘 / 扣除 / 選單標籤 / sim 政策都讀這份 spec → 同源)。
+    空 spec 或沒超重 → **原物返回**(不複製 → 與 mastery getter 的字典逐位元組同、測試鎖的字典相等不動);超重才複製後改值。"""
     if not spec:
         return spec
     cost = encumbrance.scaled_fatigue(player, gamedata, spec[key])
@@ -1076,7 +1076,7 @@ def _spec_with_scaled_fatigue(spec: dict, key: str, player, gamedata: GameData) 
 
 def reckless_spec(player, gamedata: GameData) -> dict:
     """當前實際武器(獸形=獸爪/束縛兵刃=None/重盾=block)對應的搏命連斬參數;不適用 → {}。
-    R233:額外耗體(`fatigue`)乘超載(`_spec_with_scaled_fatigue`);其餘欄位不動。"""
+    R233:額外耗體(`fatigue`)乘超重(`_spec_with_scaled_fatigue`);其餘欄位不動。"""
     if not _is_player(player):
         return {}
     return _spec_with_scaled_fatigue(mastery.reckless(player, gamedata, _weapon_profile(player, gamedata)[2]),
@@ -1131,7 +1131,7 @@ def reckless_flurry(player, target, gamedata: GameData, rng: RNG, damage_mult=1.
 # 未選/非徒手/獸形/重甲/未解鎖失衡 → release_ready False、零 rng,既有構築 byte-identical。
 def release_spec(player, gamedata: GameData) -> dict:
     """當前武器(徒手)對應的崩勁釋放參數;不適用(未選/非徒手/獸形/束縛兵刃)→ {}。
-    R233:額外耗體(`fatigue`)乘超載(`_spec_with_scaled_fatigue`);其餘欄位不動。"""
+    R233:額外耗體(`fatigue`)乘超重(`_spec_with_scaled_fatigue`);其餘欄位不動。"""
     if not _is_player(player) or _is_beast(player):
         return {}
     return _spec_with_scaled_fatigue(mastery.release(player, gamedata, _weapon_profile(player, gamedata)[2]),
@@ -1206,7 +1206,7 @@ def _swing_speed(wdef) -> float:
 
 def _hit_chain(attacker, defender, wpn_skill, speed, wmod, fr, defender_blocking, evasion, block_pen,
                aimed: bool = False, sneaking: bool = False, overload_hit: float = 0.0) -> float:
-    """一擊的最終命中率(純讀、零 rng):hit_chance → 武器速度 → 里程碑命中 → 瞄準射 → 踉蹌/遲緩/凍麻 → 超載後減(R232)→ 偷襲下限。
+    """一擊的最終命中率(純讀、零 rng):hit_chance → 武器速度 → 里程碑命中 → 瞄準射 → 踉蹌/遲緩/凍麻 → 超重後減(R232)→ 偷襲下限。
     自 resolve_attack 原樣搬出(逐位元組同舊);擲骰與戰鬥卡片預覽共用,二次夾限(上界 = formulas.HIT_CHANCE_CEIL〔R200 起引用常數,原為寫死 0.95〕;下界 0.05)也一併算入。"""
     chance = formulas.hit_chance(wpn_skill, _agility(attacker), _agility(defender),
                                  fr, defender_blocking, defender_evasion=evasion,
@@ -1223,7 +1223,7 @@ def _hit_chain(attacker, defender, wpn_skill, speed, wmod, fr, defender_blocking
         chance = max(0.05, chance - formulas.slow_hit_penalty(magic.slow_factor(attacker)))
     if (benumb := magic.benumb_hit_penalty(attacker)):   # 凍麻(冰系法術控場):純減命中(magnitude 驅動,各自夾 0.05)
         chance = max(0.05, chance - benumb)
-    if overload_hit:            # R232 超載:身背重物難以發揮 → 命中後減(同踉蹌 / 遲緩 / 凍麻:夾 0.05;放在偷襲下限之前 → 偷襲先機不被吃掉;呼叫端只對玩家攻擊方傳)
+    if overload_hit:            # R232 超重:身背重物難以發揮 → 命中後減(同踉蹌 / 遲緩 / 凍麻:夾 0.05;放在偷襲下限之前 → 偷襲先機不被吃掉;呼叫端只對玩家攻擊方傳)
         chance = min(chance, max(encumbrance.HIT_FLOOR, chance - overload_hit))   # 只減不增:本來就低於 0.05 的命中不會被地板「抬」上去(玩家端已先夾 ≥ 0.05,實際不可達;防呆)
     if sneaking:
         chance = max(chance, formulas.SNEAK_ATTACK_HIT_FLOOR)
@@ -1240,7 +1240,7 @@ def plain_attack_hit_chance(player, enemy, gamedata: GameData, fatigue_ratio: fl
     wmod = mastery.weapon_mod(player, gamedata, wpn_skill_id)
     speed = _swing_speed(_swing_wdef(player, gamedata, beast, bound, great))
     return _hit_chain(player, enemy, wpn_skill, speed, wmod, fatigue_ratio, False, 0.0, formulas.BLOCK_HIT_PENALTY,
-                      overload_hit=encumbrance.hit_penalty(player, gamedata))   # R232 超載:預覽與 resolve_attack 同一個後減
+                      overload_hit=encumbrance.hit_penalty(player, gamedata))   # R232 超重:預覽與 resolve_attack 同一個後減
 
 
 def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
@@ -1280,7 +1280,7 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
     archetype = (bound.get("archetype") if bound else (wdef.get("archetype") if wdef else None))
     speed = _swing_speed(wdef)
     fr = _fatigue_ratio(attacker)
-    # R235:閃避單一出處(總和 → 體力曲線〔原 R141「力竭 ×0.5」〕→ R191 歸零 → R232 超載);戰鬥卡片「閃避−N%」預覽共用同一函式
+    # R235:閃避單一出處(總和 → 體力曲線〔原 R141「力竭 ×0.5」〕→ R191 歸零 → R232 超重);戰鬥卡片「閃避−N%」預覽共用同一函式
     evasion = player_evasion(defender, gamedata)
     _ovx = _is_player(defender) and _overextended(defender)   # R191 搏命連斬:還擊期間門戶大開(純讀;無效果 → False;下方反制 / 練功閘仍讀它)
     block_pen = mastery.block_hit_penalty(defender, gamedata) if defender_blocking else formulas.BLOCK_HIT_PENALTY
@@ -1288,7 +1288,7 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
     # 最終命中率:原樣搬到 _hit_chain(R197;與戰鬥卡片「命中−N%」預覽共用 → 預覽 = 實擲;含 0.95 二次夾限)
     chance = _hit_chain(attacker, defender, wpn_skill, speed, wmod, fr, defender_blocking, evasion, block_pen,
                         aimed=aimed, sneaking=sneaking,
-                        overload_hit=(encumbrance.hit_penalty(attacker, gamedata) if _is_player(attacker) else 0.0))   # R232 超載
+                        overload_hit=(encumbrance.hit_penalty(attacker, gamedata) if _is_player(attacker) else 0.0))   # R232 超重
     skill_events: list[dict] = []
     hit = rng.chance(chance)
     _was_alive = is_alive(defender)   # R194 審查:擊殺 = 這一擊使目標『活→死』(對屍體再打不重複計、含同擊內附魔補的最後一刀)
@@ -1959,7 +1959,7 @@ def attack_fatigue_cost(player: Character, gamedata: GameData | None = None) -> 
         cost *= (1 - mastery.fatigue_cost_bonus(player, gamedata))   # 「不竭之軀」:戰鬥省體
         wsid = None if _bound_effect(player) is not None else gamedata.item(wid).get("skill")   # 獸形用獸爪技能(hand_to_hand),非裝備武器;R204 束縛兵刃不吃休眠武器的里程碑耗體(weapon_mod(None) 回空)
         cost += mastery.weapon_mod(player, gamedata, wsid).get("fatigue", 0)   # 「穿甲箭」draw_fatigue 代價
-        cost *= encumbrance.fatigue_mult(player, gamedata)   # R232 超載:身背重物更耗體(乘在最後,連同穿甲箭的加項一起;沒超載 ×1.0 → 逐位元組同舊)
+        cost *= encumbrance.fatigue_mult(player, gamedata)   # R232 超重:身背重物更耗體(乘在最後,連同穿甲箭的加項一起;沒超重 ×1.0 → 逐位元組同舊)
     return cost
 
 
@@ -1971,7 +1971,7 @@ def player_block_cost(player: Character) -> None:
 
 def player_vanish_cost(player: Character, gamedata: GameData | None = None) -> None:
     """隱遁消耗大量體力(運動越高越省);連續隱遁會耗竭體力,壓制無限風箏。
-    R232:給了 gamedata → 超載再乘 `encumbrance.fatigue_mult`(舊呼叫端 / sim 不帶 → 不動,逐位元組同舊)。"""
+    R232:給了 gamedata → 超重再乘 `encumbrance.fatigue_mult`(舊呼叫端 / sim 不帶 → 不動,逐位元組同舊)。"""
     cost = formulas.VANISH_FATIGUE_COST * formulas.fatigue_cost_factor(player.skill("athletics"))
     if gamedata is not None:
         cost *= encumbrance.fatigue_mult(player, gamedata)
@@ -1984,7 +1984,7 @@ def flee_probability(player: Character, creature: Creature, gamedata: GameData |
     bonus = mastery.escape_bonus(player, gamedata) if gamedata is not None else 0.0
     chance = formulas.flee_chance(_speed(player), _agility(player), _speed(creature), bonus)
     p = min(0.95, chance + formulas.luck_fortune(player.attr("luck")))   # 幸運「時來運轉」
-    if gamedata is not None:        # R232 超載:跑不快 → 夾限之後再減(不被緩肩 / 0.95 遮蔽),不低於既有下限;沒超載 0.0 → 不進分支
+    if gamedata is not None:        # R232 超重:跑不快 → 夾限之後再減(不被緩肩 / 0.95 遮蔽),不低於既有下限;沒超重 0.0 → 不進分支
         pen = encumbrance.flee_penalty(player, gamedata)
         if pen:
             p = max(formulas.FLEE_FLOOR, p - pen)
@@ -2030,7 +2030,7 @@ def stealth_retreat_chance(player: Character, enemies: list, gamedata: GameData 
     bonus = mastery.escape_bonus(player, gamedata) if gamedata is not None else 0.0   # R195 健步如飛
     p = formulas.stealth_retreat_chance(player.skill("sneak"), _speed(player),
                                         foe_speed, len(enemies), bonus)
-    if gamedata is not None:        # R232 超載:身背重物難以悄悄脫身 → 夾限之後再減,不低於既有下限 0.10;沒超載 0.0 → 不進分支
+    if gamedata is not None:        # R232 超重:身背重物難以悄悄脫身 → 夾限之後再減,不低於既有下限 0.10;沒超重 0.0 → 不進分支
         pen = encumbrance.flee_penalty(player, gamedata)
         if pen:
             p = max(encumbrance.RETREAT_FLOOR, p - pen)

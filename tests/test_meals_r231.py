@@ -1,17 +1,18 @@
 """R231 階段 3:旅店用餐與「飽食」(`systems/meals.py` + `data/meals.json` + main.rest_outcome / action_inn 接線)。
 
-規格(使用者「照建議」2026-11-30):旅店菜單(通用菜 + 本省名菜,共 23 道)→ 單槽「飽食」24 遊戲小時:休息回復 ×1.5(體力 / 生命 / 法力,
-時間感知:只有落在窗口內的休息小時加成)+ 每道至多一個非戰鬥附帶(腳程 / 休息法力回復 / 抗疾病);不補血、不致死、只能在旅店點、
-吸血鬼與獸形不能吃;**刻意不給屬性 / 技能 / 負重**(魅力經 attr() 流進議價 / 幻術威力;負重的超載懲罰由 R232 補上;飽食是否附帶負重仍待裁示)。
+規格(使用者「照建議」2026-11-30):旅店菜單(通用菜 + 本省名菜,共 24 道)→ 單槽「飽食」24 遊戲小時:休息回復 ×1.5(體力 / 生命 / 法力,
+時間感知:只有落在窗口內的休息小時加成)+ 每道至多一個非戰鬥附帶(腳程 / 休息法力回復 / 抗疾病 / 負重〔2026-12-03 超重修正加回〕);不補血、不致死、只能在旅店點、
+吸血鬼與獸形不能吃;**刻意不給屬性 / 技能**(魅力經 attr() 流進議價 / 幻術威力);負重 R231 當時刻意不給,R232 補上超重懲罰後由 2026-12-03 的超重修正加回
+(使用者「②加」:負重菜在飽食期間 +N 上限,到期前預警見 test_r240_overweight_batch)。
 
 守衛:
-  1. 資料鎖:階層價 4 / 10 / 25、三類附帶的數值、23 道菜的結構與省份覆蓋、每間旅店的菜單 = 通用 + 本省(改數字會紅,逼你回去對 `sim_camp.py meal` 與文件)。
+  1. 資料鎖:階層價 4 / 10 / 25、四類附帶的數值、24 道菜的結構與省份覆蓋、每間旅店的菜單 = 通用 + 本省(改數字會紅,逼你回去對 `sim_camp.py meal` 與文件)。
   2. 常數鎖:MEAL_HOURS / REST_MULT / EAT_HOURS。
   3. 槽位:點餐(扣金 · 耗時 · 窗口從吃完起算)/ 取代(同道刷新不算)/ 被擋下全不動 / 到期 / 壞值。
   4. 休息:沒吃逐位元組同舊(凍結舊公式 × 全種族 × 星座 × 24 時數 × 多血量)/ 時間感知(窗口剩 N 小時只加成 N 小時)/
      預覽 = 實擲 / 被休息事件切成兩段合計不變。
   5. 腳程 / 抗疾病:單一出處(獨立重建舊式)、下限 0.5、只動該動的鍵。
-  6. 不洩漏:屬性 / 技能 / 負重 / 最大資源不變(含原始碼守衛:加成層 getter 不認得 meal)。
+  6. 不洩漏:屬性 / 技能 / 最大資源不變(含原始碼守衛:加成層 getter 不認得 meal);負重上限只被負重菜動、且只動表上的數字。
   7. 顯示與選單:HUD 限時增益、效果文字(數字由常數算出)、旅店選單 key 帶 `meal:`、取代提示、金幣不足留在菜單、吸血鬼 / 獸形進不了菜單。
   8. 存檔:to_dict / from_dict 往返與夾限、舊檔無欄位、整份存檔載入遷移剔除過期 / 未知菜。
 """
@@ -42,7 +43,7 @@ CAT = gd.meals["meals"]
 
 TIERS = {"ration": 4, "dish": 10, "signature": 25}
 FLAVORS = {"travel": {"dish": 0.10, "signature": 0.15}, "magicka": {"dish": 0.25, "signature": 0.50},
-           "disease": {"dish": 15, "signature": 30}}
+           "disease": {"dish": 15, "signature": 30}, "carry": {"dish": 20}}
 SIGNATURES = {"天際": 2, "晨風": 2, "賽羅迪爾": 2, "黑沼澤": 2, "漢默法爾": 2, "高岩": 2, "瓦倫森林": 2,
               "艾爾斯維爾": 2, "夏暮群島": 2, "邊境": 1}
 
@@ -111,9 +112,9 @@ def test_data_lock_tiers_flavors_and_roster():
     raw = gd.meals
     assert {k: v["price"] for k, v in raw["tiers"].items()} == TIERS
     assert {k: v["values"] for k, v in raw["flavors"].items()} == FLAVORS
-    assert Counter(m["tier"] for m in CAT.values()) == {"ration": 1, "dish": 3, "signature": 19}
+    assert Counter(m["tier"] for m in CAT.values()) == {"ration": 1, "dish": 4, "signature": 19}
     assert Counter(m["province"] for m in CAT.values() if m["tier"] == "signature") == SIGNATURES
-    assert len(CAT) == 23
+    assert len(CAT) == 24
 
 
 def test_every_dish_is_well_formed_and_no_option_is_dominated_inside_one_menu():
@@ -130,7 +131,7 @@ def test_every_dish_is_well_formed_and_no_option_is_dominated_inside_one_menu():
         else:
             assert m["flavor"] in FLAVORS and m["province"] in {v["province"] for v in LOCS.values()}, mid
     common_dishes = [m for m in CAT.values() if m["tier"] == "dish"]
-    assert {m["flavor"] for m in common_dishes} == set(FLAVORS)                         # 三道熟食三類附帶各一
+    assert {m["flavor"] for m in common_dishes} == set(FLAVORS)                         # 四道熟食四類附帶各一
     provs = {v["province"] for v in LOCS.values()}
     assert set(SIGNATURES) == provs                                                     # 所有省份都有名菜(含邊境)
     for lid in INNS:                                                                    # 同一份菜單內沒有 (階層, 附帶) 重複 → 沒有被完全支配的選項
@@ -149,7 +150,7 @@ def test_every_inn_menu_is_common_plus_local_signatures():
         prov = LOCS[lid]["province"]
         want = common + [mid for mid, m in CAT.items() if m.get("province") == prov]
         assert meals.menu(gd, lid) == want, lid
-        assert len(want) == (5 if prov == "邊境" else 6), (lid, prov)
+        assert len(want) == (6 if prov == "邊境" else 7), (lid, prov)
 
 
 # --- 2 常數鎖 --------------------------------------------------------------------------
@@ -505,10 +506,10 @@ def test_effect_text_shows_the_real_gain_when_the_cap_bites():
 # --- 6 不洩漏 --------------------------------------------------------------------------
 def _snapshot(c):
     return ({a: c.attr(a) for a in c.attributes}, {s: c.skill(s) for s in c.skills},
-            inventory.max_weight(c, gd), inventory.max_weight_parts(c, gd), c.max_health, c.max_fatigue, c.max_magicka)
+            c.max_health, c.max_fatigue, c.max_magicka)
 
 
-def test_no_meal_leaks_into_attributes_skills_weight_or_max_resources():
+def test_no_meal_leaks_into_attributes_skills_or_max_resources():
     c = _char()
     base = _snapshot(c)
     assert "personality" in base[0]
@@ -516,15 +517,31 @@ def test_no_meal_leaks_into_attributes_skills_weight_or_max_resources():
         _set_meal(c, 1000, mid, 24)
         assert meals.active(c, gd, 1000), mid                                              # 空轉守衛:飽食真的在
         assert _snapshot(c) == base, mid
-    for fn in (Character.attr, Character.skill, inventory.max_weight, inventory.max_weight_parts, world._barter_parts):
-        assert "meal" not in inspect.getsource(fn), fn.__qualname__                       # 加成層 / 載重 / 議價 getter 不認得 meal
+    for fn in (Character.attr, Character.skill, world._barter_parts):
+        assert "meal" not in inspect.getsource(fn), fn.__qualname__                       # 加成層 / 議價 getter 不認得 meal
+
+
+def test_only_carry_meals_move_the_weight_cap_and_only_by_the_table_value():
+    """超重修正:負重上限只經 `max_weight_parts["meal"]` 一條路被飽食動 —— 負重菜 +表上的數字,其餘菜 / 沒吃 = 與舊式逐位元組同。"""
+    c = _char()
+    parts0, cap0 = inventory.max_weight_parts(c, gd), inventory.max_weight(c, gd)
+    assert parts0["meal"] == 0
+    for mid, m in CAT.items():
+        _set_meal(c, 1000, mid, 24)
+        want = FLAVORS["carry"][m["tier"]] if m.get("flavor") == "carry" else 0
+        parts = inventory.max_weight_parts(c, gd)
+        assert parts["meal"] == want, mid
+        assert {k: v for k, v in parts.items() if k != "meal"} == {k: v for k, v in parts0.items() if k != "meal"}, mid
+        assert inventory.max_weight(c, gd) == cap0 + want, mid
+    assert any(m.get("flavor") == "carry" for m in CAT.values())                           # 空轉守衛:真的有負重菜
 
 
 # --- 7 顯示與選單 ----------------------------------------------------------------------
 def test_effect_text_numbers_come_from_the_tables():
     want = {"travel": {"dish": "腳程 −10%", "signature": "腳程 −15%"},
             "magicka": {"dish": "休息法力回復 ×1.75", "signature": "休息法力回復 ×2"},
-            "disease": {"dish": "抗疾病 +15", "signature": "抗疾病 +30"}}
+            "disease": {"dish": "抗疾病 +15", "signature": "抗疾病 +30"},
+            "carry": {"dish": "負重 +20"}}
     for mid, m in CAT.items():
         text = meals.effect_text(gd, mid)
         assert text.startswith("休息回復 ×1.5"), mid
@@ -614,7 +631,7 @@ def test_stray_menu_keys_are_ignored_quietly():
 
 
 def test_every_dish_description_and_tier_label_reaches_the_player_in_some_inn():
-    """審查補:desc / tiers.label 原本是死資料(玩家永遠看不到)。每間旅店的選單都帶描述與階層名 → 23 道菜每道至少在一間旅店看得到。"""
+    """審查補:desc / tiers.label 原本是死資料(玩家永遠看不到)。每間旅店的選單都帶描述與階層名 → 24 道菜每道至少在一間旅店看得到。"""
     shown = set()
     for lid in INNS:
         st = _state()
@@ -770,6 +787,7 @@ def test_docs_state_the_shipped_numbers():
             f"抗疾病(+{fl['disease']['dish']} / +{fl['disease']['signature']})",
             f"旅速係數減 {fl['travel']['dish']:.2f} / {fl['travel']['signature']:.2f}",           # 腳程的真義(審查補)
             "吸血熱 / 狼人熱的感染機率", f"最多只到 {meals.RESIST_CAP}"]                         # 抗疾病也擋詛咒感染、但有上限(審查發現 + 使用者裁示 (b))
+    must += [f"負重(上限 +{fl['carry']['dish']}", "剩 2 小時"]                              # 超重修正:負重附帶 + 到期預警(數字由資料 / 常數算出)
     for s in must:
         assert s in text, s
     rest = _codex_text("休息與紮營")

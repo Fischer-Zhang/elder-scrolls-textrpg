@@ -7,13 +7,15 @@
   "flavors": {
     "travel":  {"label": "腳程",     "values": {"dish": 0.10, "signature": 0.15}},
     "magicka": {"label": "休息法力回復", "values": {"dish": 0.25, "signature": 0.50}},
-    "disease": {"label": "抗疾病",   "values": {"dish": 15,   "signature": 30}}
+    "disease": {"label": "抗疾病",   "values": {"dish": 15,   "signature": 30}},
+    "carry":   {"label": "負重",     "values": {"dish": 20}}
   },
   "meals": {
     "hardtack":          {"name": "硬麵餅",     "tier": "ration",    "desc": "耐放的行軍乾糧,硬得很,但吃得飽。"},
     "veg_stew":          {"name": "蔬菜燉湯",   "tier": "dish",      "flavor": "disease", "desc": "根莖菜慢火熬成的熱湯,老人家說喝了不易染病。"},
     "meat_wrap":         {"name": "烤肉捲",     "tier": "dish",      "flavor": "travel",  "desc": "薄餅裹著烤肉,邊走邊吃,腳下有勁。"},
     "honey_bread":       {"name": "蜜茶麵包",   "tier": "dish",      "flavor": "magicka", "desc": "蜂蜜與茶香的甜麵包,睡一覺,法力回得快。"},
+    "beef_stew":         {"name": "燉牛肉",     "tier": "dish",      "flavor": "carry",   "desc": "大塊牛肉慢火燉得軟爛,連湯一起吃光,渾身是力,扛得動更多行李。"},
 
     "horker_stew":       {"name": "霍克燉湯",   "tier": "signature", "flavor": "disease", "province": "天際",     "desc": "天際人用霍克肉慢火燉成的濃湯,暖身又驅病。"},
     "skyrim_mead":       {"name": "蜂蜜酒",     "tier": "signature", "flavor": "magicka", "province": "天際",     "desc": "天際的蜂蜜酒,甜中帶勁,喝完睡得又沉又穩,法力回得快。"},

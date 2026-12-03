@@ -1,18 +1,18 @@
-"""R233 固定耗體乘超載(承 R232 · Fable 評估 + 使用者「照建議」)。
+"""R233 固定耗體乘超重(承 R232 · Fable 評估 + 使用者「照建議」)。
 
-R232 只把超載的耗體乘數接在三個「通用耗體函式」(攻擊 / 隱遁 / 施法);招式與指揮類的**固定耗體**(各招寫死的額外耗體)沒盤點,
+R232 只把超重的耗體乘數接在三個「通用耗體函式」(攻擊 / 隱遁 / 施法);招式與指揮類的**固定耗體**(各招寫死的額外耗體)沒盤點,
 HUD 寫「耗體 ×N」卻不含最大的幾筆。R233 把 9 個固定耗體接上同一個乘數:
   體力型:搏命連斬 30(`combat.reckless_spec`)· 崩勁釋放 20(`combat.release_spec`)· 借風騰挪 6(`combat.misdirect_redirect`)·
           盾牆維持 6/回合(`main.run_battle`)
   指揮 / 心智型:致命烙印 15 · 戰旗 10 · 號令 12 · 吸血鬼魅惑 10(皆 `main.run_battle`)· 恫嚇之嚎 25(`lycanthropy.howl`)
 單一出處 `encumbrance.scaled_fatigue(char, gamedata, base)`:乘在**成本計算端**,閘(`fatigue >= 成本`)/ 標籤 / 扣除同一個整數
-(預覽 = 實擲;乘在扣除端會讓閘與標籤用舊值、短付被 `max(0)` 吞掉 —— R193 審查抓過同型)。沒超載原樣回傳 → 逐位元組同舊。
-刻意不乘:盾反耗體(被動、玩家無法拒絕,高超載變負資產 → 另案)· 變回人形(力竭後遺症)· 非戰鬥(撬鎖 / 練習 / 圍城方略 / 嚐一口)·
+(預覽 = 實擲;乘在扣除端會讓閘與標籤用舊值、短付被 `max(0)` 吞掉 —— R193 審查抓過同型)。沒超重原樣回傳 → 逐位元組同舊。
+刻意不乘:盾反耗體(被動、玩家無法拒絕,高超重變負資產 → 另案)· 變回人形(力竭後遺症)· 非戰鬥(撬鎖 / 練習 / 圍城方略 / 嚐一口)·
           鐵布衫體力化傷(傷害轉換)· 死碼 `player_block_cost`。
 
 守衛:
-  1. `scaled_fatigue`:沒超載恆等(連型別)· 公式獨立推導(含 round 平手取偶的黃金值)· gamedata=None 不乘 · 單調。
-  2. 每個固定耗體:選單標籤數字 = 閘的門檻 = 實際扣除量(逐個驅動真實選單與真實 `run_battle`,超載 0 / 0.5 / 1.0)。
+  1. `scaled_fatigue`:沒超重恆等(連型別)· 公式獨立推導(含 round 平手取偶的黃金值)· gamedata=None 不乘 · 單調。
+  2. 每個固定耗體:選單標籤數字 = 閘的門檻 = 實際扣除量(逐個驅動真實選單與真實 `run_battle`,超重 0 / 0.5 / 1.0)。
   3. 兩支 AST 守衛:(a)全專案每個「扣體力」賦值都登記為「已乘」或「豁免 + 理由」(新增扣除沒登記 → 紅燈);
      (b)main.py 內五個固定耗體常數不可「裸用」(標籤 / 閘必須包在 `_fx(...)` / `scaled_fatigue(...)` 裡)。
 """
@@ -47,7 +47,7 @@ def _want(base, o):
 
 @contextmanager
 def _over(o, cap=CAP):
-    """把容量與總重 patch 成「超載比例恰為 o」(o = 0 → 剛好滿載不超);離開必還原(其他測試模組同進程)。"""
+    """把容量與總重 patch 成「超重比例恰為 o」(o = 0 → 剛好滿載不超);離開必還原(其他測試模組同進程)。"""
     saved = (inventory.total_weight, inventory.max_weight)
     inventory.max_weight = lambda c, g=None: cap
     inventory.total_weight = lambda c, g=None: cap * (1 + o)
@@ -92,15 +92,15 @@ def test_scaled_fatigue_is_identity_without_overload_and_follows_the_curve_with_
     bases = (0, 6, 10, 12, 15, 20, 25, 30)
     for base in bases:
         r = E.scaled_fatigue(c, gd, base)
-        assert r == base and type(r) is type(base), base                # 沒超載:原樣回傳(連型別都不變 → 逐位元組同舊)
-        with _over(0.0):                                                # 剛好滿載也不算超載
+        assert r == base and type(r) is type(base), base                # 沒超重:原樣回傳(連型別都不變 → 逐位元組同舊)
+        with _over(0.0):                                                # 剛好滿載也不算超重
             assert E.scaled_fatigue(c, gd, base) == base
         prev = base
         for o in OS:
             with _over(o):
                 got = E.scaled_fatigue(c, gd, base)
                 assert got == _want(base, o) and isinstance(got, int), (base, o, got)
-                assert got >= prev, (base, o)                           # 單調:超載越多成本不減
+                assert got >= prev, (base, o)                           # 單調:超重越多成本不減
                 assert E.scaled_fatigue(c, None, base) == base          # 舊呼叫端不帶 gamedata → 不乘
                 prev = got
     golden = {(30, 1.0): 90, (6, 1.0): 18, (30, 0.5): 51, (20, 0.25): 25, (12, 0.5): 20, (10, 3.0): 30, (10, 0.25): 12}
@@ -124,7 +124,7 @@ def test_reckless_spec_gate_and_deduction_share_one_scaled_cost():
     c = _swordsman()
     wid = combat._weapon_profile(c, gd)[2]
     base = mastery.reckless(c, gd, wid)
-    assert base and combat.reckless_spec(c, gd) == base                 # 沒超載:與 mastery getter 的字典完全相等
+    assert base and combat.reckless_spec(c, gd) == base                 # 沒超重:與 mastery getter 的字典完全相等
     for o in OS_SHOWN[1:]:
         with _over(o):
             spec = combat.reckless_spec(c, gd)
@@ -484,7 +484,7 @@ REGISTRY = {
     ("tesrpg/systems/magic.py", "cast"): (_S, 1, "spell_fatigue_cost("),                      # R232:通用
     ("tesrpg/systems/lycanthropy.py", "howl"): (_S, 1, "scaled_fatigue"),
     ("tesrpg/main.py", "run_battle"): (_S, 5, "scaled_fatigue"),                              # 魅惑 / 戰旗 / 號令 / 烙印 / 盾牆維持
-    ("tesrpg/systems/combat.py", "resolve_attack"): (_X, 2, "盾反耗體(被動、玩家無法拒絕;Fable 評估:高超載變負資產 → 另案)+ 鐵布衫體力化傷(傷害轉換,不是出力成本)"),
+    ("tesrpg/systems/combat.py", "resolve_attack"): (_X, 2, "盾反耗體(被動、玩家無法拒絕;Fable 評估:高超重變負資產 → 另案)+ 鐵布衫體力化傷(傷害轉換,不是出力成本)"),
     ("tesrpg/systems/combat.py", "player_block_cost"): (_X, 1, "死碼:R137 格擋姿態取代整回合格擋、R195 已註記無正式呼叫端"),
     ("tesrpg/systems/lycanthropy.py", "revert"): (_X, 1, "力竭後遺症,不是出力成本"),
     ("tesrpg/main.py", "action_alchemy"): (_X, 1, "非戰鬥:煉金嚐一口"),
@@ -555,7 +555,7 @@ def test_fixed_cost_constants_are_never_used_bare_in_main():
 
 
 def test_fixed_costs_stay_out_of_the_athletics_discount_and_dead_code_is_untouched():
-    """審查事實:固定耗體不吃運動折扣(`fatigue_cost_factor` 只在三個通用函式裡);R233 乘超載 = 只吃罰不吃減(維持「固定就是固定」)。
+    """審查事實:固定耗體不吃運動折扣(`fatigue_cost_factor` 只在三個通用函式裡);R233 乘超重 = 只吃罰不吃減(維持「固定就是固定」)。
     死碼 `player_block_cost` 不改(沒有正式呼叫端,乘了也沒有玩家看得到)。"""
     import inspect
     for fn in (combat.misdirect_redirect, combat.reckless_flurry, combat.release_strike, lycanthropy.howl):
