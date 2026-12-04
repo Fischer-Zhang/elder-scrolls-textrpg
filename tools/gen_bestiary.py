@@ -1,10 +1,12 @@
 """從 data/bestiary.json 生成 BESTIARY.md 怪物圖鑑(資料驅動,杜絕手改漂移)。
 
-跑法:python3 tools/gen_bestiary.py   → 寫出專案根的 BESTIARY.md
+跑法:python3 tools/gen_bestiary.py            → 寫出專案根的 BESTIARY.md
+     python3 tools/gen_bestiary.py --check    → 只比對不寫檔(不一致回 1;新鮮度守門 tests/test_docs_hygiene.py 同源 render())
 改了 bestiary/loot/曲目後重跑即可;數據一律以 JSON 為準(對齊 CLAUDE「數量別盲信」)。
 """
 import json
 import os
+import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "tesrpg", "data")
@@ -119,7 +121,8 @@ BEHAVIOR = """## 行為系統(怪物怎麼打)
 """
 
 
-def main():
+def render():
+    """回傳 (BESTIARY.md 全文, 一行摘要);不寫檔(--check 與守門測試共用)。"""
     order = sorted(BEAST.items(),
                    key=lambda kv: (kv[1].get("danger", 1), kv[1].get("min_level", 0), -kv[1].get("max_health", 0)))
     total = len(BEAST)
@@ -174,10 +177,26 @@ def main():
         out.append("")
 
     text = "\n".join(out) + "\n"
-    with open(os.path.join(ROOT, "BESTIARY.md"), "w", encoding="utf-8") as f:
+    summary = f"BESTIARY.md 已生成:{total} 隻怪、{len(no_rep)} 隻缺曲目、{len(solo)} 隻 SOLO。"
+    return text, summary
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    text, summary = render()
+    path = os.path.join(ROOT, "BESTIARY.md")
+    if "--check" in argv:                       # 只比對、不寫檔
+        current = open(path, encoding="utf-8").read() if os.path.exists(path) else ""
+        if current != text:
+            print("BESTIARY.md 與生成器輸出不一致 → 重跑:python3 tools/gen_bestiary.py")
+            return 1
+        print("BESTIARY.md 已是最新")
+        return 0
+    with open(path, "w", encoding="utf-8") as f:
         f.write(text)
-    print(f"BESTIARY.md 已生成:{total} 隻怪、{len(no_rep)} 隻缺曲目、{len(solo)} 隻 SOLO。")
+    print(summary)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

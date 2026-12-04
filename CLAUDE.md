@@ -74,7 +74,7 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 
 ## 子系統鐵律索引(本體見 handoff §3 `R##`;標籤:`re-sim`=重跑 sim、`recompute`、`migrate`=ensure_*、`save`=存檔相容)
 
-> 每列是**索引摘要**(函式/檔案/紅線重點)。完整條文在 handoff.md §3 `### R##`;瘦身前全表見 git `7ec6d2c:CLAUDE.md`。**新增 R## 時:handoff §3 寫本體、此表加一列 ≤120 字摘要,兩處一起改。**
+> 每列是**索引摘要**(函式/檔案/紅線重點)。完整條文在 handoff.md §3 `### R##`;瘦身前全表見 git `7ec6d2c:CLAUDE.md`。**新增 R## 時:handoff §3 寫本體、此表加一列 ≤120 字摘要(不以「…」結尾、編號遞增接表尾),兩處一起改**;`tests/test_docs_hygiene.py` 守這條並與 handoff 標題對帳。
 
 | R## | 一行要旨 | 標籤 |
 |---|---|---|
