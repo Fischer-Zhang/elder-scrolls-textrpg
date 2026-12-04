@@ -14,5 +14,6 @@ allowed-tools: Bash(bash check.sh:*), Bash(git status), Bash(git log:*), Bash(gi
    - 對抗審查確認的 bug 都修了
    - 回歸測試都補了
    - **handoff.md 已記本輪里程碑**
+   - **本輪解決的舊待辦已回頭標註**(CLAUDE.md 開發流程第 5 階段 a:請 scout 搜 handoff / 程式註解 / 測試 docstring 裡的「待決 / 待使用者 / 未裁示 / 待另案」;本輪新增的「前瞻 / 待決」沒有進 handoff)
 4. 若 handoff.md 尚未記本輪 → **草擬**一條 §1 里程碑摘要(以及任何該新增/退役的 §3 `R##` 鐵律)給我確認後再寫入。**內容需我判斷,勿擅自大改 handoff。**
 5. 全部就緒(全綠 + handoff 已更新)→ 依本專案慣例(R22)**自動 `git commit` & `git push origin main`**;紅燈則停下先修,不提交。

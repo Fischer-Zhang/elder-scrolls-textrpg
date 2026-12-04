@@ -45,6 +45,8 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
    - e. 對抗審查:預設單一 Sonnet 審查子代理(worktree 內);多維 fan-out(Workflow)需使用者明說或 ultracode,見 ops.md §9 → 獨立懷疑者**對抗式驗證**,只留能真實重現的
    - f. 覆核+修正:逐一覆核(有誤報、也有「會引入新 bug 的錯誤修法」)→ 補回歸測試 → 重跑全套
 5. **修改文件 + 提交推送**:同步 `handoff.md`(§1 現況 / §3 鐵律 R##)與必要的 `CLAUDE.md` → **驗證綠即自動 `git commit` & `git push origin main`(本專案慣例,見 handoff §3 R22;不需明說。紅燈則不提交、先修)**。
+   - a. **回頭標註**(R174 反向註記的執行面):提交前,用本輪的 R## / 功能關鍵詞,請 scout 搜(R175:別自讀大文本)handoff、程式註解、測試 docstring 裡含「待決 / 待使用者 / 未裁示 / 待另案」的行;本輪解決或取代了的,就地標〔R### 已…〕(被取代的文字仍依 R174 用刪除線、不刪)。
+   - b. **不累積待辦**:「前瞻 / 待決 / 未量測 / 另案」只在最後訊息告訴使用者,**不進 handoff**,除非使用者要求(§6 條目的來源只能是使用者);有實際發生紀錄的缺陷(能重現、有影響)例外,記進 §7 已知限制。
 
 ## 鐵律總則(跨領域紅線,全文)
 
@@ -333,7 +335,7 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 - [ ] 改了規則/數量/現況 → 同步 `handoff.md`(§3 鐵律 R## / §1 現況)
 - [ ] commit 訊息末加 `Co-Authored-By:` 行 → `git push origin main`
 
-**換 session 前**(= `/sync`):全綠 + sim 穩 + 煙霧通 + 審查確認 bug 修完 + 回歸測試補完 + **handoff.md 已更新本輪里程碑**(且本輪工作已 commit & push)。
+**換 session 前**(= `/sync`):全綠 + sim 穩 + 煙霧通 + 審查確認 bug 修完 + 回歸測試補完 + **handoff.md 已更新本輪里程碑** + **本輪解決的舊待辦已回頭標註**(第 5 階段 a;且本輪工作已 commit & push)。
 
 ## 自動化(`.claude/` 已配置)
 
