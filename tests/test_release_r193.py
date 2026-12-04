@@ -181,7 +181,7 @@ def test_release_below_full_stacks_never_knocks_down():
 def test_release_knockdown_respects_solo_boss_resist():
     """R44 紅線:solo 王抵抗硬控(麻痺)機率 SOLO_CONTROL_RESIST_CHANCE;釋放的擊倒不得繞過。
     踉蹌(軟控)照施,但擊倒與踉蹌互斥(if/elif,R102 起):擊倒判中卻被抵抗時,該擊既無擊倒也無踉蹌 —— 這是沿襲普攻路徑的
-    既有行為(釋放與普攻一致;是否改成「擊倒不成就退為踉蹌」見 handoff R239 待決),本測試把它如實釘住。"""
+    既有行為(釋放與普攻一致;〔2026-12-03 使用者裁示「跟普攻同規則」:維持現況、不退為踉蹌,見 handoff R239〕),本測試把它如實釘住。"""
     gd, c = _monk()
 
     def solo(stacks=8):
