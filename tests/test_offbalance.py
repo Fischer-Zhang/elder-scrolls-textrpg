@@ -41,8 +41,8 @@ def _dummy(gd, tid="bandit"):
 def test_offbalance_accumulates_on_unarmed_hit():
     gd, c = _monk(skill=100)
     foe = _dummy(gd)
-    gain = formulas.offbalance_stack_gain(100)        # skill100 → 3/擊
-    assert gain == 3
+    gain = formulas.offbalance_stack_gain()           # R240:固定 1 層/擊(不隨技能)
+    assert gain == 1
     prev = 0
     for i in range(3):
         combat.resolve_attack(c, foe, gd, RNG(50 + i))
@@ -111,11 +111,12 @@ def test_offbalance_ramp_gated_off_in_heavy_armor():
     assert light_ramp >= light_base and (light_ramp > light_base or light_base == 0)
 
 
-def test_offbalance_gain_scales_with_skill():
-    assert formulas.offbalance_stack_gain(0) == 1
-    assert formulas.offbalance_stack_gain(50) == 2
-    assert formulas.offbalance_stack_gain(100) == 3
-    assert formulas.offbalance_stack_gain(100, 0.6) == 5   # 擒拿手加速:round(3×1.6)
+def test_offbalance_gain_is_fixed_not_skill_scaled():
+    """R240:每擊疊層固定 = 基礎 1 層 + 里程碑額外層;不再有技能階梯(原 skill//50)。"""
+    assert formulas.offbalance_stack_gain() == formulas.OFFBALANCE_BASE_STACK == 1
+    assert formulas.offbalance_stack_gain(bonus=1) == 2          # 擒拿手 +1
+    assert formulas.offbalance_stack_gain(bonus=-3) == 1         # 負值夾 0,不會把層數拉到基礎以下
+    assert not hasattr(formulas, "OFFBALANCE_STACK_PER_SKILL")   # 階梯常數已拆
 
 
 def test_offbalance_caps_at_max():
@@ -180,7 +181,7 @@ def test_offbalance_threshold_triggers_stagger():
     foe = combat.spawn_creature(gd, "wolf", RNG(2))
     foe.health = foe.max_health = 10 ** 7
     staggered = False
-    for i in range(6):
+    for i in range(16):                               # R240:無擒拿手每擊 1 層 → 第 4 次命中才踉蹌,留足揮拳數
         combat.resolve_attack(c, foe, gd, RNG(60 + i))
         if any(e["kind"] == "stagger" and e.get("source") == "offbalance" and e["turns"] > 0
                for e in foe.active_effects):
@@ -223,12 +224,12 @@ def test_offbalance_knockdown_solo_probabilistic():
 
 
 # --- 里程碑「擒拿手」失衡加速 + 對非徒手中性 -----------------------------
-def test_grapple_poise_rate_in_weapon_mod():
+def test_grapple_poise_stacks_in_weapon_mod():
     gd, c = _monk(skill=100, grapple=True)
     wm = mastery.weapon_mod(c, gd, "hand_to_hand")
-    assert abs(wm.get("poise_rate", 0.0) - 0.6) < 1e-9
+    assert wm.get("poise_stacks", 0) == 1 and "poise_rate" not in wm      # R240:額外 +1 層(整數),舊倍率鍵已拆
     # 對非徒手武器技能中性(target 不符)
-    assert mastery.weapon_mod(c, gd, "blade").get("poise_rate", 0.0) == 0.0
+    assert mastery.weapon_mod(c, gd, "blade").get("poise_stacks", 0) == 0
 
 
 def test_grapple_accelerates_offbalance():
@@ -238,7 +239,7 @@ def test_grapple_accelerates_offbalance():
     foe_a = _dummy(gd_a); foe_b = _dummy(gd_b)
     combat.resolve_attack(plain, foe_a, gd_a, RNG(10))
     combat.resolve_attack(grap, foe_b, gd_b, RNG(10))
-    assert magic.offbalance_stacks(foe_b) > magic.offbalance_stacks(foe_a)
+    assert magic.offbalance_stacks(foe_a) == 1 and magic.offbalance_stacks(foe_b) == 2     # R240:固定 1 層、擒拿手 +1
 
 
 # --- 存檔:失衡層暫態不入檔 + 舊存檔 grappler 遷移退 pending ------------

@@ -433,8 +433,9 @@ SUMMON_FIELD_CAP = 3
 # 後續徒手傷害(疊加提升傷害);跨門檻踉蹌、滿頂罕見真擊倒。🔴 只玩家徒手路徑讀寫 → sim 持
 # 匕首 byte-identical。調任一值(尤其 DMG_PER_STACK)務必跑 sim_builds.py(monk)守 solo 不被
 # trivialize、群戰守 R71。
-OFFBALANCE_BASE_STACK         = 1     # 每次徒手命中基礎疊層
-OFFBALANCE_STACK_PER_SKILL    = 50    # 每 50 hand_to_hand 多疊 1 層/擊(「更快削減 at higher level」)
+OFFBALANCE_BASE_STACK         = 1     # 每次徒手命中的疊層(R240:固定、不隨徒手技能;擒拿手另 +1,見 mastery.json grapple 的 poise_stacks)
+# R240 拆除 OFFBALANCE_STACK_PER_SKILL:原「每 50 徒手技能多疊 1 層/擊」階梯,使技能 100 的擒拿手每擊 5 層、第一擊就過踉蹌門檻 4
+#   (魔人×5 擒拿手領先點穴卸力:技能 75 +4pp → 技能 100 +20pp)。
 OFFBALANCE_TURNS              = 3     # 刷新窗口(鏡像 CONDUCT_TURNS;無徒手命中 3 回合 → 整組清)
 OFFBALANCE_MAX_STACKS         = 8     # ramp 上限(=滿頂·真擊倒只在此層數機率觸發)
 OFFBALANCE_STAGGER_THRESHOLD  = 4     # 軟控踉蹌門檻(常見·來源去重·不重置 ramp)
@@ -442,9 +443,11 @@ OFFBALANCE_KNOCKDOWN_CHANCE   = 0.25  # 滿頂時每擊觸發真擊倒(硬控 pa
 OFFBALANCE_DMG_PER_STACK      = 0.04  # 每層 +4% 徒手傷害(cap 8 → +32%);ramp 核心,sim 調
 
 
-def offbalance_stack_gain(skill: int, poise_rate: float = 0.0) -> int:
-    """單次徒手命中疊加的失衡層數(技能越高越快;擒拿手 poise_rate 再加速)。"""
-    return max(1, round((OFFBALANCE_BASE_STACK + skill // OFFBALANCE_STACK_PER_SKILL) * (1 + poise_rate)))
+def offbalance_stack_gain(*, bonus: int = 0) -> int:
+    """單次徒手命中疊加的失衡層數(R240):固定 OFFBALANCE_BASE_STACK,加上里程碑額外層 bonus(擒拿手 +1)。
+    🔴 與徒手技能無關:有效技能被藥水 / 地城詛咒推高壓低,層數都不變(原 (1+技能//50)×(1+poise) 取整階梯已拆)。
+    🔴 keyword-only:舊呼叫 offbalance_stack_gain(skill, poise_rate) 直接 TypeError,不會默默把技能值當成額外層。"""
+    return OFFBALANCE_BASE_STACK + max(0, int(bonus))
 
 
 def offbalance_damage_multiplier(stacks: int) -> float:

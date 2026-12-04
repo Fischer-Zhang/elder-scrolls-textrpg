@@ -35,7 +35,7 @@ OLD_FIST_POWER = 0.10      # 舊 transcend_fist 的 +10% 徒手傷害(對照用:
 VARIANTS = {
     "none":      (None, None, False, None),
     "fist_old":  ("transcend_fist", None, True, None),
-    # 失衡層數只會是 0/5/8(徒手 100·擒拿手:每擊 +5,滿層 8):門檻 4/5 等價、6/8 等價 → 只掃 5(避開滿層 25% 擊倒清層)與 8
+    # 失衡層數(R240 起:無擒拿手每擊 1 層、擒拿手每擊 2 層)= 0/2/4/6/8 → 門檻 5 等價於 6、7 等價於 8;只掃 5(= 6 層放,避開滿層 25% 擊倒清層)與 8(R240 前層數只會是 0/5/8:門檻 4/5 等價、6/8 等價)
     "rel5":      ("transcend_fist", 5, False, None),
     "rel8":      ("transcend_fist", 8, False, None),
     "rel_old":   ("transcend_fist", 5, True, None),

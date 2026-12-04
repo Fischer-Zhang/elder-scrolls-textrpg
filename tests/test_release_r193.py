@@ -204,7 +204,7 @@ def test_release_knockdown_respects_solo_boss_resist():
     assert none_expected - 0.07 <= none / hits <= none_expected + 0.07, (none, hits, none_expected)
     assert stag > para
     # 與普攻在滿層的控場判定同一段程式:無控場占比一致(普攻疊一擊後恰好滿層)
-    start = formulas.OFFBALANCE_MAX_STACKS - formulas.offbalance_stack_gain(c.skill("hand_to_hand"), 0.6)
+    start = formulas.OFFBALANCE_MAX_STACKS - formulas.offbalance_stack_gain(bonus=mastery.weapon_mod(c, gd, "hand_to_hand").get("poise_stacks", 0))
     plain_hits = plain_none = 0
     for seed in range(800):
         f = solo(stacks=start)
@@ -311,7 +311,7 @@ def test_knockdown_roll_is_drawn_only_at_full_stacks_for_plain_and_release():
     """rng 守衛(「普攻路徑逐位元組同舊」的最小可測面):擊倒判定的抽擲只發生在「判定時層數 = 滿層」的命中上,
     未滿層零抽擲;釋放與普攻同一段程式。拿掉「先比層數再抽」的順序會多抽 rng、破壞既有構築的 rng 序列。"""
     gd, c = _monk()
-    gain = formulas.offbalance_stack_gain(c.skill("hand_to_hand"), 0.6)    # 擒拿手夾具
+    gain = formulas.offbalance_stack_gain(bonus=mastery.weapon_mod(c, gd, "hand_to_hand").get("poise_stacks", 0))    # 擒拿手夾具
     full, below = formulas.OFFBALANCE_MAX_STACKS, formulas.OFFBALANCE_MAX_STACKS - 1
     assert 1 <= gain < full                                              # 防空測:一擊會疊、但不會直接疊滿
     cases = [

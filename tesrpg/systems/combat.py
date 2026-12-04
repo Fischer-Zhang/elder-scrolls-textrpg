@@ -1786,7 +1786,7 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
                 stacks = magic.offbalance_stacks(defender)        # 釋放:不累積,讀釋放前層數(release_ready 已保證 ≥ 門檻)
             else:
                 stacks = magic.add_offbalance(defender, formulas.offbalance_stack_gain(
-                    attacker.skill("hand_to_hand"), wmod.get("poise_rate", 0.0)))
+                    bonus=wmod.get("poise_stacks", 0)))        # R240:固定基礎層 + 擒拿手額外層,不讀徒手技能
             if stacks >= formulas.OFFBALANCE_MAX_STACKS \
                     and rng.chance(formulas.OFFBALANCE_KNOCKDOWN_CHANCE):   # 滿頂罕見真擊倒(掀翻在地)
                 magic.apply_control(defender, "paralyze", gamedata, rng, turns=1)   # R44:solo 機率抵抗 + 去重

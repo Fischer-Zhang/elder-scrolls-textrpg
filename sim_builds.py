@@ -112,7 +112,7 @@ def make_monk(h100=None):
     c.attributes.update(strength=100, agility=90, speed=80, endurance=100)
     c.weapon = "fists"
     _equip_set(c, "leather")     # 輕甲(失衡是徒手獨餵軸·與護甲無關;輕甲給閃避、貼 monk 身份)
-    picks = {"hand_to_hand_75": "iron_fists", "hand_to_hand_50": "grapple"}   # grapple = 失衡加速(poise_rate 0.6)
+    picks = {"hand_to_hand_75": "iron_fists", "hand_to_hand_50": "grapple"}   # grapple = 失衡加速(R240:每擊 +1 層)
     if h100:
         picks["hand_to_hand_100"] = h100
     _choices(c, picks)
@@ -594,6 +594,7 @@ RELEASE_AT = 5   # R193 崩勁釋放政策:目標失衡達此層數就釋放。�
                  # 滿層 25% 擊倒清層「之前」釋放(sim_monk n=500:5 層 魔人×5 勝率 62% ≥ 8 層 61%,回合 14.0 < 14.6)
                  # 〔R239 註記:R239 起釋放那一擊也踉蹌 / 擊倒,上列量測是舊規則下的;新規則下 8 層才放在連戰較省體力
                  #  (評估期探針,連戰 HARD〔40 瓶體力藥〕:5 層 18% 對 8 層 53%),canonical 門檻維持 5、不重掃〔2026-12-04 使用者裁示〕→ sim 輸出可比)〕
+                 # 〔R240 註記:疊層改固定制後(無擒拿手每擊 1 層、擒拿手每擊 2 層)層數為 0/2/4/6/8,門檻 5 等價於 6 層;R240 評估量測 6 層最佳(魔人×5 48%;門檻 4 = 不選 33%、門檻 8 = 34%;n=300)〕
 
 
 def _release_act(c, boss, rng, st):

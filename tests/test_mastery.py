@@ -945,7 +945,7 @@ def test_batch1_same_source_aggregation_no_shadow():
     mastery.choose(c, gd, "hand_to_hand_50", "grapple"); mastery.choose(c, gd, "hand_to_hand_75", "iron_fists")
     mastery.choose(c, gd, "hand_to_hand_100", "transcend_fist")     # R193:100 階不再有 power(崩勁釋放走 release 子欄)
     _wm = mastery.weapon_mod(c, gd, "hand_to_hand")                  # weapon_mod 合併:不同節點不同鍵皆保留、互不遮蔽
-    assert abs(_wm.get("power", 0) - 0.15) < 1e-9 and abs(_wm.get("poise_rate", 0) - 0.6) < 1e-9
+    assert abs(_wm.get("power", 0) - 0.15) < 1e-9 and _wm.get("poise_stacks", 0) == 1
     mastery.choose(c, gd, "alchemy_50", "toxin_master"); mastery.choose(c, gd, "alchemy_100", "venom_lord")
     assert mastery.poison_unlocks(c, gd) == {"weaken", "fear"}          # 多節點 union 不遮蔽(R31)
     mastery.choose(c, gd, "heavy_armor_100", "ironhide"); mastery.choose(c, gd, "block_75", "bracing")
