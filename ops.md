@@ -312,10 +312,10 @@ PostToolUse 記帳,Stop 補「代理檢查」的實測數字。R175 起另偵測
 - H1 的讀量只算 Read;`sed -i` 改檔量不到。Bash、Grep 只偵測「印大文本內文」(見「大文本自讀偵測」),不併進讀量。
 - `claude -p`、`claude --agent counsel` 是獨立 process,不經 Agent 工具,不在帳本(§10)。新 session 載入 agent 檔後,走 Agent 工具即可。
 - 帳本只讀尾端 4 MB。
-- `SendMessage` 續用既有 counsel 子代理(又一輪 Opus)不入帳:matcher 不含它。是否算一次 counsel 待使用者定;若算,第二批把 `SendMessage` 加進 matcher 並記收件者(須先實測 PostToolUse 對這個延遲載入的工具是否觸發)。
+- `SendMessage` 續用既有 counsel 子代理(又一輪 Opus)不入帳:matcher 不含它。計次規則見上「續問不計次(R207)」。
 - 兩個同時的 Stop 行程(check-then-act 無鎖)只有在重複接線時才會雙雙提醒;第二次 Stop 有 `stop_hook_active`,不成迴圈。
 - repo 外的改檔(含 `~/.claude/settings.json`)不算實作輪。
-- 第二批(部分做):R192 已把 PreToolUse + `ask` 用在「重型代理派工閘」(見該節);**counsel 第 3 次先問、切 Opus 提醒仍未做**。auto 模式下 `ask` 的實際行為仍待驗(見該節 (e)),驗過再決定 counsel 要不要用同一機制。
+- R192 已把 PreToolUse + `ask` 用在「重型代理派工閘」(見該節);auto 模式下 `ask` 的實際行為仍待驗(見該節 (e))。
 
 ## 14. 重型代理派工前自檢(R192)
 
