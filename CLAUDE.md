@@ -205,19 +205,19 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 | R123 | 恢復系反死靈改制:治療傷害不死(取代 R122 聖光攻擊線)；🔴 只對不死·對活物治療零傷害 → 恢復系對活人零遠程輸出(靠近戰) | re-sim, save-safe |
 | R124 | 試煉指引:門檻觸發提示 + NPC 流言指向 + codex 索引(三層·純衍生)；🔴 零新存檔欄(提示走 session 暫態);加試煉族純改 trials.FAMILIES;NPC 指路純改 npcs.json rumor_trial | save-safe |
 | R125 | UI/UX 打磨批次:導航/自動趕路+戰鬥可讀性+新手清晰(Theme 1+3+4)；🔴 導航走 _quest_target_location_set(route_to 只經 is_visible);戰鬥標籤保 {s,good} 形狀 | save-safe |
-| R126 | 戰鬥中喝藥:回合制用藥(近戰/潛行終獲中場續戰)；🔴 sim 驗(sim_builds 加用藥 fidelity·近戰 fixture 帶 8 治療·… | re-sim, save-safe |
-| R127 | 物理抗性正規化 + 達貢真身(秘術對決·pen-免疫物理牆)；🔴 玩家 cap 使用者拍板中等 25%(知情:apex 潛行滿物抗 4-bandit 死亡 60%… | re-sim, save |
-| R128 | 全怪物物理抗性:按適合程度填入 41 怪；🔴 sim_assassin BYTE-IDENTICAL(意外):assassin 對 tough… | re-sim, content |
-| R129 | 同伴深化:同伴變「類玩家角色」(屬性+技能+裝備驅動戰力)+ 裝備槽戰利品 sink + 戰術傾向；🔴 sim_assassin BYTE-IDENTICAL(隔離 worktree diff HEA… | re-sim, save |
-| R130 | 同伴收尾:血僕/同窩戰士專屬支線+忠誠頂點(補齊平齊)+ fortify_skill 護甲平價；🔴 紅線發現(擴 sim 守衛揪出·[[byte-identical-vacuous-for-new… | re-sim, content |
-| R131 | 元素抗性算法改分兩段(元素層×魔抗層):修「元素+魔抗疊過100歸零」硬牆 → 元素法師可通關；🔴 終王牆守:solo 元素法師 vs 達貢/dagon_true=0%(秘術師 solo dago… | re-sim |
+| R126 | 戰鬥中喝藥:回合制用藥(近戰/潛行終獲中場續戰)；🔴 sim 驗:法系 offense 牆完整守(帶 8 治療仍 out-DPS 不了達貢 720);近戰 vs 達貢軟化但在既有吸血鬼附魔範圍內,治療固定回 50 | re-sim, save-safe |
+| R127 | 物理抗性正規化+達貢真身(pen-免疫物理牆)；🔴 玩家物抗 cap 拍板 25%(知情:4-bandit 死亡 60→25%,軟化 R71 仍存風險);test_player_cap_keeps_group_risk_real_r71 | re-sim, save |
+| R128 | 全怪物物理抗性:按適合程度填入 41 怪(幽體/構造/元素/厚甲/魔神/骨血肉分級)；🔴 sim_assassin byte-identical(solo boss 被 SOLO_SNEAK cap 夾 0%);R128b 物種一致 | re-sim, content |
+| R129 | 同伴深化:同伴變「類玩家角色」(屬性+技能+裝備驅動戰力)+裝備槽戰利品 sink+戰術傾向；🔴 鐵律:同伴戰力走共用玩家公式、生成時烘焙;武器技能夾 ≤80;單同伴孤立牆 0%(sim_party) | re-sim, save |
+| R130 | 同伴收尾:血僕/同窩戰士專屬支線+忠誠頂點+fortify_skill 護甲平價；🔴 byte-identical 對新玩家層是空證據(fight_solo_companion 未套頂點);ally_regen 頂點單刷達貢,使用者拍板接受 | re-sim, content |
+| R131 | 元素抗性算法改分兩段(元素層×魔抗層):修「元素+魔抗疊過100歸零」硬牆；🔴 終王牆守:solo 元素法師 vs 達貢/dagon_true=0%;fused(R78)可元素法師 solo=刻意軟化 | re-sim |
 | R132 | 閃避來源重構:雜技+敏捷雙主軸「單一投入遞減」+ 敏捷通用反射(接受更耐打·放寬 R71)；🔴 硬紅線守:solo 一擊秒殺全 0%·R63 追擊 0%(閃避與偷襲傷正交) | re-sim |
 | R133 | 達貢三形物理抗性階梯 70/50/30(「物理不獨大」終王)；🔴 紅線:偷襲秒殺全 0%(cap 主導·物抗只讓偷襲傷更小) | re-sim, content |
 | R134 | BOSS 召喚爪牙:18 王名冊 + 殺王潰散 + 爪牙三重排除(戰利品/擒魂/擊殺計數)；🔴 平衡:名冊王勝率維持 | re-sim, save-safe, content |
 | R135 | 召喚爪牙擴充:增援變體 5 王 + 瘋神隨機爪牙表 + BESTIARY【召喚】tag(+重大裁決:配爪牙王=帶隊向)；🔴 重大發現+裁決:名冊王多為試煉/進度王·質量閘原只驗完全體 | re-sim, content |
 | R136 | 弓手里程碑重造:75 箭雨(AoE)+ 100 雙側救活(連珠箭/獵手之眼)；🔴 永不吃偷襲倍率(呼叫端硬寫 sneak=False) | re-sim |
 | R137 | w1H/2H 分流:「格擋姿態」取代整回合格擋動作(續戰特化 vs 爆發特化)；🔴 姿態三件套 fatigue>0 閘整組 | re-sim |
-| R138 | 重盾「掩體」:元素卸力係數 + 掩體回氣(重盾防禦端補償·遊戲內可見)+ R138b 元素次序鐵令；🔴 必<攻擊成本(test 鎖)·刻意不 gate fatigue>0(力竭喘息=脫困)③可見性:選… | re-sim |
+| R138 | 重盾「掩體」:元素卸力係數+掩體回氣(遊戲內可見)+R138b 元素次序鐵令；🔴 回氣必<攻擊成本(test 鎖)、刻意不 gate fatigue>0(力竭喘息=脫困);現實邏輯>平衡身份(元素消耗戰知情回落) | re-sim |
 | R139 | 現實邏輯審計批次 1:毒/元素抗性 rubric(無血肉之軀不可被下毒)；🔴 加不死/構造/元素怪必配毒抗(guard 自動把關) | re-sim, content |
 | R140 | 現實邏輯審計批次 2:心智控場豁免(嚇不動白骨與傀儡)；🔴 fear/calm 永不作用 mindless(單點閘·divine 唯一旁路) | re-sim, content |
 | R141 | 現實邏輯審計批次 3:戰鬥公式裝備前提 gate(裸身沒有可反震的厚甲)；🔴 護甲/持盾系 perk 一律走 _armor_tree_active | re-sim |
@@ -225,54 +225,54 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 | R143 | 現實邏輯審計批次 5:煉金材料主題重指派(火鹽不再教你格擋)；🔴 改材料效果必跑全配對 brew-diff | content |
 | R144 | 現實邏輯審計批次 6:世界/行為邏輯(達貢不在路上散步·巨狼真的沒穿甲)；🔴 solo 具名王必 weight:0(白名單 guard) | re-sim, content |
 | R145 | 現實邏輯審計批次 7(群 4·方案 C):板甲擋不住凝視·荊棘反彈不了弩矢；🔴 新怪:凝視/咒標 magic·投射標 ranged·戰吼=物理 | re-sim, content |
-| R146 | 地城互動深化:第三種互動格 FEATURE(祭壇/碑文/機關)；🔴 shrine 安全池(fortify_attribute 排除 strength/fortify… | content |
-| R147 | 運動樹身份化:「調息」續戰(耗一回合換回體·主動招牌招式)；🔴 自動解除 guard_stance/shield_wall(不能持盾喘息=防無限姿態關鍵閘)·耗… | re-sim |
+| R146 | 地城互動深化:第三種互動格 FEATURE；🔴 shrine 安全池(guard 強制):fortify_attribute 排 strength、fortify_skill 排武器/sneak/resist_element,≤單瓶上界 | content |
+| R147 | 運動樹身份化:「調息」續戰(耗一回合換回體·主動招牌招式)；🔴 自動解除 guard_stance/shield_wall(不能持盾喘息=防無限姿態關鍵閘);耗一回合=不攻擊=唯一成本閘 | re-sim |
 | R148 | 血族↔獵群宿仇接進 R96 敵意引擎(選邊詛咒血脈的世界後果)；🔴 加公會宿仇純改 factions.json rivals(對稱雙向) | content |
-| R149 | 元素刃三術招牌狀態:焰刃引燃/霜刃凍麻/雷刃踉蹌；🔴 rider 非 burst→不碰 solo 偷襲夾(專測 imbue 單擊夾 10<<410)/… | re-sim |
-| R150 | 修 R129 同伴戰術傾向:消費端 build-id 誤比對(招牌功能死機制)+ 游擊先點治療者；🔴 byte-identical:未碰 combat/formulas·sim 不設 compani… | save-safe |
-| R151 | 地城 FEATURE 內容擴充:模板 6→26 + 鋪進 26 座泛用地城(依 biome 分味·依 danger 分 loot…；🔴 加特色格純改 dungeon_features.json(shrine 守安全池)+dungeo… | content |
-| R152 | 幻術「狂亂」frenzy:借刀殺人的攻擊向控場(illusion 招牌未交付)；🔴 守 rng.choice([]) IndexError)·非狂亂走既有 pick_player_… | re-sim |
-| R153 | 互動世界地圖:面板內點擊旅行 + 我的位置聚焦 + 手機縮放/滾動陷阱修復；🔴 未碰 combat/formulas/magic → sim_assassin BYTE-IDE… |  |
-| R154 | 角色卡資訊補完:誓福/疾病/附魔充能/魂 token review + 修 renown 死視圖；🔴 sim byte-identical(未碰戰鬥·solo 秒殺 0.0%)·零新存檔欄·R27 … |  |
-| R155 | 新手清晰度批次:預設職業機制說明 + 創角衍生數值預覽 + 系統開場指路 + 種族/星座圖鑑；🔴 sim byte-identical(未碰戰鬥·首戰指路 rng 前 gated ui.mess… |  |
-| R156 | 戰鬥/日誌可讀性:戰鬥流水帳與敘事分離 + 選單分桶 + 屍體/本回合收束；🔴 sim byte-identical(呈現層·sim 走自有 _round·solo 秒殺 0.… |  |
-| R157 | 設定面板:字級 / 深色主題變體 / 減動態 / 操作說明；🔴 純前端·唯一改 index.html·零 Python·client-only localSto… |  |
-| R158 | 存檔槽位 / 多角色:角色名冊主選單 + 遷移 + 原子寫 + 隱退存檔；🔴 存讀檔格式完全不變(R03)·不加任何存檔欄·from_dict 忽略未知鍵·sim byte-… | save-safe |
-| R159 | 服務可發現性:城鎮服務/宗師目錄(codex)+ 修 R153 地圖公會大廳遮蔽回歸；🔴 純 UI/唯讀衍生·零存檔欄·未碰 combat/formulas/magic → sim by… |  |
-| R160 | 名人堂 / 往昔英雄 + 成就補完(誓福按來源 / 試煉 boss / 忠誠弧 · 修 curse-rank 回歸)；🔴 純 UI/持久化·零存檔格式變更(hall.json 獨立檔·不加 Character/Game… | save-safe |
-| R160b | 服務可發現性 II:馬廄/房產進反查通道 + 地點卡就地易讀性(城鎮專精現場可見)；🔴 純 UI/唯讀衍生·零存檔欄·未碰 combat/formulas/magic → sim by… |  |
-| R160c | 服務可發現性 III:世界地圖服務標記/篩選(公會徽 + 篩選高亮 + 最近 X 導航)；🔴 純前端(唯一改 index.html renderMap)·零後端/存檔/combat·payl… |  |
-| R161 | 玩家文字用語一致性大掃除:同概念異詞正規化(承使用者「全面檢查 one-off wording bug·我來決定如何改」)；🔴 純顯示字串+skills.json name·零存檔·combat/formulas 用英文 i… | save-safe |
-| R162 | 戰鬥動作選單瘦身:內容寬 + 無表頭收一片 + 風味備註 hover / 決策數字 chip；🔴 唯一改 index.html·零 Python·零 combat/formulas/存檔 → s… |  |
+| R149 | 元素刃三術招牌狀態:焰刃引燃/霜刃凍麻/雷刃踉蹌；🔴 rider 非 burst→不碰 solo 偷襲夾(專測單擊夾 10<<410)、不破終王牆(戰法師持焰刃 vs dagon720=0/20);soft 控僅減命中非 lock | re-sim |
+| R150 | 修 R129 同伴戰術傾向:build-id 誤比對+游擊先點治療者；🔴 sim 不設 companion_build→tactic 恆 None(byte-identical);test_companion_tactics 證非空測 | save-safe |
+| R151 | 地城 FEATURE 內容擴充:模板 6→26+鋪進 26 座泛用地城；🔴 加特色格純改 dungeon_features.json(shrine 守安全池)+dungeons.json opt-in;隨地城重生勿加持久旗標 | content |
+| R152 | 幻術「狂亂」frenzy:借刀殺人的攻擊向控場(illusion 招牌未交付)；🔴 守 rng.choice([]) IndexError;敵 vs 敵純傷害(resolve_attack 全 _is_player-gated,無環) | re-sim |
+| R153 | 互動世界地圖:面板內點擊旅行+我的位置聚焦+手機縮放/滾動陷阱修復；🔴 未碰 combat/formulas/magic→sim byte-identical;點擊旅行只是 _travel_route 另一入口(rng 同 R114D) |  |
+| R154 | 角色卡資訊補完:誓福/疾病/附魔充能/魂 token review+修 renown 死視圖；🔴 sim byte-identical(未碰戰鬥·solo 秒殺 0.0%)、零新存檔欄、R27 終端 fallback 全保留(只刪確認死碼) |  |
+| R155 | 新手清晰度批次:預設職業機制說明+創角衍生數值預覽+系統開場指路+種族/星座圖鑑；🔴 sim byte-identical(未碰戰鬥;首戰指路 rng 前 gated,game_loop 外 _onset_hinted 恆 None) |  |
+| R156 | 戰鬥/日誌可讀性:戰鬥流水帳與敘事分離+選單分桶+屍體/本回合收束；🔴 逐回合流水帳走 _cmsg/combat_event(ephemeral)、與敘事分離;sim byte-identical(呈現層·sim 走自有 _round) |  |
+| R157 | 設定面板:字級/深色主題變體/減動態/操作說明；🔴 純前端·唯一改 index.html·零 Python·client-only localStorage→sim/run_all 天然不受影響 |  |
+| R158 | 存檔槽位/多角色:角色名冊主選單+遷移+原子寫+隱退存檔；🔴 存讀檔格式完全不變(R03)、不加任何存檔欄,from_dict 忽略未知鍵;新 systems/saves.py 純持久化(MAX_SLOTS=8) | save-safe |
+| R159 | 服務可發現性:城鎮服務/宗師目錄(codex)+修 R153 公會大廳遮蔽回歸；🔴 純 UI/唯讀衍生·零存檔欄→sim byte-identical;回歸因 svc_all 缺公會鍵,修=_GUILD_HALL_CN+_SVC_FULL |  |
+| R160 | 名人堂/往昔英雄+成就補完(誓福按來源/試煉 boss/忠誠弧·修 curse-rank 回歸)；🔴 純 UI/持久化:hall.json 獨立檔、不加 Character/GameState 欄(零存檔格式變更) | save-safe |
+| R160b | 服務可發現性 II:馬廄/房產進反查通道+地點卡就地易讀性(城鎮專精現場可見)；🔴 純 UI/唯讀衍生·零存檔欄;馬廄/房產走 has_stable/house_at accessor、非 service key(不破 R159 詞彙守衛) |  |
+| R160c | 服務可發現性 III:世界地圖服務標記/篩選(公會徽+篩選高亮+最近 X 導航)；🔴 純前端(唯一改 index.html renderMap)·零後端/存檔/combat,payload 已備 svc/svc_all/hops |  |
+| R161 | 玩家文字用語一致性大掃除:同概念異詞正規化(魔力→法力、復原→恢復、秘術→神秘…六正名)；🔴 純顯示字串+skills.json name、零存檔;combat/formulas 用英文 id→sim byte-identical | save-safe |
+| R162 | 戰鬥動作選單瘦身:內容寬+無表頭收一片+風味備註 hover/決策數字 chip；🔴 唯一改 index.html·零 Python/combat/formulas/存檔;偵測=grouped spec 含 flee/leave key |  |
 | R163 | Playwright 真瀏覽器桌面 UI 回歸硬閘門 | test-only |
 | R164 | 桌面戰鬥動作選單可用性 + 首屏密度；🔴 未碰 combat/formulas/存檔 | save-safe |
 | R166 | Web 互動可靠性與精準無障礙；🔴 HTTP 200 不解鎖 | save-safe |
-| R167 | 本回合/故事日誌可讀性:戰果鏡入本回合(方向2)+ 戰鬥動作分類收斂(方向1)；🔴 未碰 combat/formulas/magic 數學·零存檔欄 → sim byte-iden… | save-safe |
+| R167 | 本回合/故事日誌可讀性:戰果鏡入本回合(方向 2)+戰鬥動作分類收斂(方向 1)；🔴 零 combat/formulas/magic·零存檔欄;block 協定不變;loot_report 仍非 ephemeral(戰果靠前端鏡入) | save-safe |
 | R168 | 任務日誌分桶重造:3→6 桶(source 顯式查表)+ 完成數措辭；🔴 加新 source 必登錄查表(test 攔) | save-safe |
-| R169 | 修 R164 回歸:角色卡戰鬥技能欄散版(裸 .combat 選擇器洩漏)；🔴 view 專屬 CSS 選擇器須錨 view root(.card.combat)·勿用裸語義 … |  |
+| R169 | 修 R164 回歸:角色卡戰鬥技能欄散版(裸 .combat 選擇器洩漏)；🔴 view 專屬 CSS 須錨 view root(.card.combat),勿用裸語義 class(combat/magic/stealth 撞 skcol) |  |
 | R171 | 四原則分工:scout(Haiku 唯讀檢索/長文摘要)/ counsel(Opus 唯讀顧問,紅線區設計取捨才找,每里程碑 ≤2)+ 作業指南 ops.md;共享工作樹禁改 git 狀態 | |
 | R172 | 代理使用帳本 hook:PostToolUse 記帳(主對話=agent_type 空)+ Stop 補「代理檢查」實測數字(同輪最多一次);hook 永不擋人、exit 0;里程碑=R## | |
 | R173 | 開發檔案整理第 1 層:只改程式證實過期的事實+已完成清單;刪前逐條清單經使用者簽核;§1 敘事 72 段無 R## 對應,不得當重複砍;build.md 為 6/18 快照 | |
 | R174 | 整理第 2 層:被取代規則一律「刪除線+註記」不刪文字;取代宣告多為取代者自述,真過期僅 8 組;新增「取代」須在被取代處加反向註記 | |
 | R175 | 主對話自讀大文本偵測(ops.md H2 硬規則落地):hook 量 Bash/Grep/Read 的中文長行字數(150 提醒/600 警報)+ H2/H3 收窄為「即將編輯的那一段」;🔴 只記數字不記內文·永不擋人·子代理不計 | |
-| R176 | 夏暮群島(第九省)Phase 1:20 節點 + 海路邊境(僅接瓦倫森林)+ isle 生態(招牌怪全弱電)+ 守護學派毀滅/神秘拆城;🔴 加省必配 MAJOR_CITIES 首府·NPC 城≥3/鎮≥2·跨省只經邊境·頭目 weight0⇒solo·擴格只平移 pos(Phase 2=R177) | re-sim, save-safe, content |
-| R177 | 夏暮群島 Phase 2「風味與深度」:脈動 2 + NPC 委託 7 + 流言/秘密 + 重踞 4 + 地標 4 + 房產/馬廄 2 + 開局 3 + 幻術宗師;🔴 群島神殿只做地標(不設 shrine)·省級事件文字須海陸皆通·重踞變體不越階·在地任務目標須島內可達 | save-safe, content |
+| R176 | 夏暮群島(第九省)Phase 1:20 節點+海路邊境(僅接瓦倫森林)+isle 生態(招牌怪全弱電);🔴 加省必配 MAJOR_CITIES 首府·NPC 城≥3/鎮≥2·跨省只經邊境·頭目 weight0⇒solo·擴格只平移 pos | re-sim, save-safe, content |
+| R177 | 夏暮群島 Phase 2「風味與深度」(脈動/NPC 委託/流言/重踞/地標/房產馬廄/開局/幻術宗師);🔴 群島神殿只做地標(不設 shrine)·省級事件文字須海陸皆通·重踞變體不越階·在地任務目標須島內可達 | save-safe, content |
 | R178 | 獅鷲:野怪 danger 4 + 具名頭目「旋風」阿芙瑪 + 國王避風隘原地改地城 + 獅鷲掠空三選項皆檢定;🔴 具名頭目登場須標 boss.named·加在地非 solo 怪會洗牌該省領主委託·野外改地城先量過路風險 | re-sim, save-safe, content |
 | R179 | 獅鷲收尾:no_bounty 把獅鷲擋在委託素材池外 + 阿芙瑪加心智攻擊「懾魂長唳」(magic·恐懼);🔴 不宜懸賞的生物標 no_bounty·怪物 1 回合硬控對玩家實際不生效(既有引擎時序,待決) | re-sim, save-safe, content |
 | R180 | 自動趕路避險:角色存路線偏好三檔(不限/避開地城/避開高危 danger≥4),只過濾途中節點;🔴 起點終點豁免·到不了就明說絕不改走·入口共用 route_to/routes_from·預設 off 逐位元組不變 | save |
-| R181 | 回合照字面(`turns:N`=持有者 N 個行動):怪物 on_hit 控場對玩家 +1、敵方護盾 +1、閃身反打踉蹌 t1→t2;🔴 dot/召喚物不補·同種硬控連損 ≤1·sim_assassin 看不到此維度須看 sim_builds | re-sim |
+| R181 | 回合照字面(`turns:N`=持有者 N 個行動):怪物 on_hit 控場對玩家+1、敵方護盾+1、閃身反打踉蹌 t1→t2;🔴 dot/召喚物不補·同種硬控連損 ≤1·sim_assassin 看不到此維度須看 sim_builds | re-sim |
 | R182 | 盾擊破勢衰弱照字面:`weaken_turns` = 怪物 N 次出手(施加處 +1;原只 1 次);🔴 stagger 的 turns:2 本意=1 次出手不動·持續型要 N 次出手在施加處 +1 | re-sim |
-| R183 | 閃身反打每次閃過各自判定(取代 R34 每回合一次):反擊機率與回體力每次各算;反擊仍限物理近戰(元素/遠程不反擊·R145);🔴 N 怪同回合最多 N 次反擊/踉蹌·輕甲閃避 build 不在 sim_builds 矩陣〔R185 曾試均分後已取消〕 | re-sim |
-| R184 | 單槽附帶狀態「後解鎖覆蓋先前」:weapon_mod.on_hit_status / spell_on_hit 依解鎖門檻排序、不依 JSON 列序(原低階反蓋高階);🔴 單槽取最後一個走 `_chosen_options_by_unlock`,相加/取最大維持列序保浮點順序 | save-safe |
-| R185 | ~~閃身反打「圍攻分神」:反擊機率 ÷ 在場存活敵數(修風暴之舞單側穩賺)~~〔2026-11-17 使用者取消,程式碼已還原;風暴之舞維持 R183 行為,改由「修幻影步」補平差距;分析紀錄見 handoff §3 R185,守衛段原碼見 `fbac259`〕 | re-sim |
-| R186 | 幻影步(輕甲 100 `phantom_step`)改「殘影連襲」:閃過**任何**敵攻凝殘影(≤3,被傷散一層)→ 主動耗盡連擊最低血敵;與保留的 +0.06 平調閃避並存(選項兼帶 evasion_bonus,由 getter 聚合,雜技線構築仍被 cap 擋);傷害 1.0(使用者拍板「兩者都做」);🔴 連襲每擊 sneak=False(不碰 solo 夾)·不碰任何上限/R132·殘影=戰鬥內 active_effect 邊界必清(含 preserve_buffs)·開放閘 `afterimage_ready` main/sim 共用;sim_assassin 既有輸出 byte-identical + 新增守衛段(風暴管物理近戰/幻影步管元素群) | re-sim |
-| R187 | 閃避上限遮蔽節點重設計(第一組):雜技 100 凌風身法→借風騰挪(閃過 30% 讓那一擊誤中另一敵·耗體)、偵察 75 臨陣預判→臨危備戰(潛近失敗仍備戰);兩者兼帶舊平調閃避(同源聚合仍夾 cap);+「氣勢」守終王牆(殘影擊耗氣勢·親手斬殺回氣勢·爪牙不計);🔴 不碰任何上限·改額外出手類機制必量 solo 終王牆(含 BOSS 召喚爪牙);續:開戰氣勢 3→2(最大超線 +4.8) | re-sim, save |
-| R188 | 戰鬥內常駐效果哨兵修正:格擋姿態/盾牆/戰旗/號令 turns 99→`combat.PERSISTENT_TURNS`(HUD 不再倒數「格擋姿態98」、99 回合不失效)+ 迴身反打/風暴之舞效果文補「僅物理近戰」;🔴 新增戰鬥內常駐效果一律用此常數(tick −1,勿用 99)·離戰必 clear() | save-safe |
-| R189 | 刀劍 100 兩邊不對等:precision 鋒芒畢露(命中 +5% 被 0.95 夾死)→「看破」(打中踉蹌目標補傷 +20%·各來源踉蹌的讀取窗口由 R190 統一(餘韻));使用者通則:**所有 100 階要有改變行為的機制**(純數值不算);🔴 只認踉蹌(持續型控場會刷常駐加成破牆)·不碰任何上限·迅捷連斬不動 | re-sim, save |
-| R190 | 狀態讀取一致化:`magic.apply_control` 統一留 2 回合「餘韻」echo(applied/blocked 皆留·六態·敵方·只供讀取)+ `combat.afflicted` 唯一讀取入口(看破/獵手之眼);取代 R189 逐點 `exposed`;使用者通則:同一狀態不得因來源(t1/t2、誰施加)被不同對待(buff 同理);🔴 獵手之眼不縮·看破 R=0.20 知情接受三來源全疊極端構築 +5.8 | re-sim |
-| R191 | 刀劍 100 savage 改主動戰技「搏命連斬」(以攻對攻:連斬兩記·第二記 ×0.6·耗 30 體·目標沒倒下會還擊〔不可閃避/舉盾〕);🔴 每記 sneak=False·`overextended` 只存在於還擊內·未選零 rng·守衛 sim_reckless.py(群戰/牆/相當性 ⚠) | re-sim, save-safe |
-| R192 | 重型代理派工閘:ops.md §14 四題自檢(方向誰定/共用工具先建/紙面先於原型/告知成本得同意)+ PreToolUse `ask` 硬閘(指定 Fable/Opus 或同輪第 2 個重型代理;scout/counsel 豁免);🔴 只問不擋(R172「hook 永不阻擋」唯一例外·絕不 deny·fail-open·`SLG_OPS_GATE=off`);互動/auto 模式下 ask 行為待驗 | |
-| R193 | 徒手 100 逐選項功能化(使用者通則:100 階逐選項都要有機制):化勁通玄 → 主動戰技「崩勁釋放」(失衡≥4層一口氣釋放·每層+20%·耗20體)+ 鐵布衫 → 「體力化傷」(物理傷害 20% 由體力代扣·減傷後);🔴 sneak=False·零 rng 未選·sim_monk.py 守衛 | re-sim, save-safe |
+| R183 | 閃身反打每次閃過各自判定(取代 R34 每回合一次);反擊仍限物理近戰(元素/遠程不反擊·R145);🔴 N 怪同回合最多 N 次反擊/踉蹌·輕甲閃避 build 不在 sim_builds 矩陣〔R185 曾試均分後已取消〕 | re-sim |
+| R184 | 單槽附帶狀態「後解鎖覆蓋先前」:weapon_mod.on_hit_status/spell_on_hit 依解鎖門檻排序、非 JSON 列序；🔴 單槽取最後一個走 _chosen_options_by_unlock,相加/取最大維持列序 | save-safe |
+| R185 | ~~閃身反打「圍攻分神」:反擊機率÷在場存活敵數(修風暴之舞單側穩賺)~~〔2026-11-17 使用者取消,程式碼已還原;風暴之舞維持 R183 行為,改修幻影步;分析見 handoff R185,守衛段原碼見 `fbac259`〕 | re-sim |
+| R186 | 幻影步(輕甲 100)改「殘影連襲」:閃過任何敵攻凝殘影(≤3)→主動耗盡連擊最低血敵；🔴 連襲每擊 sneak=False·不碰任何上限/R132·殘影戰鬥內必清·閘 afterimage_ready main/sim 共用 | re-sim |
+| R187 | 閃避上限遮蔽節點重設計(第一組):雜技 100 借風騰挪·偵察 75 臨危備戰(兼帶舊平調閃避);+「氣勢」守終王牆;🔴 不碰任何上限;改額外出手類機制必量 solo 終王牆(含 BOSS 召喚爪牙);開戰氣勢 3→2 | re-sim, save |
+| R188 | 戰鬥內常駐效果哨兵修正:格擋姿態/盾牆/戰旗/號令 turns 99→combat.PERSISTENT_TURNS(HUD 不再倒數、不失效)；🔴 新增戰鬥內常駐效果一律用此常數(tick −1,勿用 99)·離戰必 clear() | save-safe |
+| R189 | 刀劍 100 兩邊不對等:鋒芒畢露(命中+5% 被 0.95 夾死)→「看破」(打中踉蹌目標補傷+20%·讀取窗口由 R190 統一);使用者通則:所有 100 階要有改變行為的機制；🔴 只認踉蹌(持續型控場會刷常駐加成破牆)·不碰上限 | re-sim, save |
+| R190 | 狀態讀取一致化:magic.apply_control 統一留 2 回合「餘韻」+combat.afflicted 唯一讀取入口(取代 R189);使用者通則:同狀態不因來源異待；🔴 餘韻只供讀取;看破 R=0.20 知情接受 | re-sim |
+| R191 | 刀劍 100 savage 改主動戰技「搏命連斬」(連斬兩記·第二記 ×0.6·耗 30 體·沒倒下會還擊〔不可閃避/舉盾〕)；🔴 每記 sneak=False·overextended 只存在於還擊內·守衛 sim_reckless.py | re-sim, save-safe |
+| R192 | 重型代理派工閘:ops §14 四題自檢+PreToolUse ask 硬閘(Fable/Opus 或同輪第 2 個;scout/counsel 豁免)；🔴 只問不擋(R172 唯一例外)·SLG_OPS_GATE=off;ask 行為待驗 |  |
+| R193 | 徒手 100 逐選項功能化:化勁通玄→「崩勁釋放」(失衡≥4 層釋放·每層+20%·耗 20 體)+鐵布衫→「體力化傷」(物理傷害 20% 由體力代扣)；🔴 sneak=False·零 rng 未選·sim_monk.py 守衛 | re-sim, save-safe |
 | R194 | 運動 100 逐選項功能化(R193 續·使用者拍板「開 R147 有限例外·照校準版」):二次呼吸=一氣呵成(行動時體力 ≤25% → 免耗回合回一次調息量·一場一次)/ 無盡之軀=殺勢回體(親手擊殺回 3% 最大體力·爪牙不算);🔴 免費但結構上有限·不碰力竭懸崖·零 rng·未選 byte-identical;新 sim_dungeon.py(整趟地城全清+boss·單場 sim 看不到體力壓力) | re-sim, save-safe |
 | R195 | 運動 50「長途健步」→「健步如飛」:逃跑/潛行撤退成功率 +0.15(`escape_bonus`·緩肩/夾限之前·兼帶舊 −0.10 旅速·opt_id marathon 不變零遷移;R147 移除的 flee_bonus 以此重接,與節氣對立);🔴 未選逐位元組不變·預覽=實擲·戰中逃跑對快手夾限無感=依原型分流;守衛 sim_flee.py(逃跑原不在任何 sim 路徑) | re-sim, save-safe |
 | R196 | 事件檢定:運動檢定首批 8 選項(附加尾端·失敗複製同事件既有檢定)+ 事件選項顯示成功率(金 chip·`events.check_chance` 單一出處 = 預覽=實擲·四捨五入);🔴 零存檔欄·sim 不走事件 → byte-identical 不當安全證據 | save-safe, content |
