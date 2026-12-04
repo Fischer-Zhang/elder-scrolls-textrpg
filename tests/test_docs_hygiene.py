@@ -4,7 +4,8 @@
 1. CLAUDE.md「子系統鐵律索引」每列:摘要 ≤ INDEX_ROW_MAX 字、不以「…」(機械截斷記號)結尾;
    R 編號嚴格遞增且唯一(新列接表尾)。
 2. 索引 ↔ handoff.md 里程碑標題(### R##)雙向對帳:每個本體都有索引列、每個索引列都有本體。
-3. 活文件(README / DESIGN / ops / BUFFS / build / CLAUDE.md)不指向不存在的檔案(占位符走白名單)。
+3. 活文件(README / DESIGN / ops / BUFFS / build / CLAUDE.md,以及 handoff 的 §0、§2、§4–§8)不指向不存在的檔案(占位符走白名單);
+   handoff §1(現況敘事)與 §3(規則簿本體)是歷史記載,不掃。
 4. BESTIARY.md 與 tools/gen_bestiary.py 的輸出逐字相同(新鮮度)。
 
 為什麼守:CLAUDE.md 11/09 瘦身到 38 KB 後,24 天內又長到 76.6 KB —— 「每列 ≤120 字」只靠自覺,
@@ -25,7 +26,7 @@ TRUNCATION_MARK = "…"                # 舊的機械截斷(瘦身腳本)把摘�
 LIVE_DOCS = ("README.md", "DESIGN.md", "ops.md", "BUFFS.md", "build.md", "CLAUDE.md")
 
 # 文字裡看起來像檔案、實際是占位符 / 家目錄路徑 / 環境變數路徑的,不當死引用
-REF_ALLOW_EXACT = {"檔名.py", "JSON/BESTIARY.md", "settings.json", "settings.local.json", "hall.json"}
+REF_ALLOW_EXACT = {"檔名.py", "JSON/BESTIARY.md", "settings.json", "settings.local.json", "hall.json", "save.json"}
 REF_ALLOW_PREFIX = ("CLAUDE_PROJECT_DIR/",)
 _SKIP_DIRS = {".git", "__pycache__", "node_modules", ".pytest_cache", "ledger"}
 
@@ -126,10 +127,15 @@ def _ref_exists(tok, rel, base):
     return tok in base
 
 
+_STRUCK = re.compile(r"~~.+?~~")
+
+
 def dead_file_refs(text, rel, base):
-    """{路徑 token: 首次出現行號};只列 repo 裡找不到的。"""
+    """{路徑 token: 首次出現行號};只列 repo 裡找不到的。
+    ~~刪除線~~ 內的文字不掃:那是 R174 慣例標出的「已被取代 / 已移除」舊文字(旁邊附〔註記〕),舊檔名本來就不存在。"""
     dead = {}
     for ln, line in enumerate(text.splitlines(), 1):
+        line = _STRUCK.sub("", line)
         for m in _FILE_RE.finditer(line):
             tok = m.group(1)
             if tok in REF_ALLOW_EXACT or tok.startswith(REF_ALLOW_PREFIX) or "N.json" in tok or "slot" in tok:
@@ -137,6 +143,19 @@ def dead_file_refs(text, rel, base):
             if not _ref_exists(tok, rel, base):
                 dead.setdefault(tok, ln)
     return dead
+
+
+LIVE_HANDOFF_SECTIONS = ("## 0.", "## 2.", "## 4.", "## 5.", "## 6.", "## 7.", "## 8.")
+
+
+def handoff_live_text(text):
+    """只留 handoff 的活區(§0、§2、§4–§8),其餘行換成空行(行號不變,報錯時對得上檔案)。"""
+    out, live = [], False
+    for line in text.splitlines():
+        if line.startswith("## "):
+            live = line.startswith(LIVE_HANDOFF_SECTIONS)
+        out.append(line if live else "")
+    return "\n".join(out)
 
 
 # ───────────────────────── 真實檔案的守門 ─────────────────────────
@@ -172,6 +191,13 @@ def test_live_docs_have_no_dead_file_references():
             bad.append(f"{doc}:{ln} → {tok}")
     assert not bad, ("活文件指向不存在的檔案(改正路徑,或確為占位符就加進 REF_ALLOW_EXACT):\n  "
                      + "\n  ".join(bad[:15]))
+
+
+def test_handoff_live_sections_have_no_dead_file_references():
+    rel, base = repo_files()
+    dead = dead_file_refs(handoff_live_text(_read("handoff.md")), rel, base)
+    assert not dead, ("handoff 活區(§0、§2、§4–§8)指向不存在的檔案(改正路徑,或標註〔已更名 / 已移除〕後把確為占位符的加進 REF_ALLOW_EXACT):\n  "
+                      + "\n  ".join(f"L{ln} → {tok}" for tok, ln in list(dead.items())[:15]))
 
 
 def test_bestiary_md_is_fresh():
@@ -236,6 +262,20 @@ def test_dead_ref_checker_flags_missing_files_and_honors_the_allowlist():
             "壞的:ghost.py、systems/missing.py;占位符:檔名.py、~/.tesrpg/saves/slotN.json、"
             "CLAUDE_PROJECT_DIR/.claude/hooks/ops_ledger.py、JSON/BESTIARY.md")
     assert set(dead_file_refs(text, rel, base)) == {"ghost.py", "systems/missing.py"}, dead_file_refs(text, rel, base)
+    # R174 慣例:刪除線內的舊檔名不算死引用;刪除線外的仍要被抓
+    struck = "舊:~~新 `sim_conj100.py` 的紙面方案~~〔已被 R203 取代〕;但 ghost2.py 沒有被劃掉"
+    assert set(dead_file_refs(struck, rel, base)) == {"ghost2.py"}, dead_file_refs(struck, rel, base)
+
+
+def test_handoff_live_text_masks_history_and_keeps_live_sections():
+    text = "\n".join(["# t", "## 0. 環境", "活區 ghost0.py", "## 1. 現況", "歷史 ghost1.py",
+                      "## 3. 規則簿", "### R01", "歷史 ghost3.py", "## 4. 開發節奏", "活區 ghost4.py",
+                      "## 6. 下一步", "活區 ghost6.py"])
+    masked = handoff_live_text(text)
+    assert len(masked.splitlines()) == len(text.splitlines()), "行號必須保持不變"
+    rel, base = {"README.md"}, {"README.md"}
+    assert set(dead_file_refs(masked, rel, base)) == {"ghost0.py", "ghost4.py", "ghost6.py"}, \
+        "§1 / §3 的歷史死引用不該被掃到,§0 / §4 / §6 的必須被掃到"
 
 
 def run():

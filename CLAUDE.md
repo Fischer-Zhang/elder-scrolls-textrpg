@@ -258,7 +258,7 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 | R176 | 夏暮群島(第九省)Phase 1:20 節點+海路邊境(僅接瓦倫森林)+isle 生態(招牌怪全弱電);🔴 加省必配 MAJOR_CITIES 首府·NPC 城≥3/鎮≥2·跨省只經邊境·頭目 weight0⇒solo·擴格只平移 pos | re-sim, save-safe, content |
 | R177 | 夏暮群島 Phase 2「風味與深度」(脈動/NPC 委託/流言/重踞/地標/房產馬廄/開局/幻術宗師);🔴 群島神殿只做地標(不設 shrine)·省級事件文字須海陸皆通·重踞變體不越階·在地任務目標須島內可達 | save-safe, content |
 | R178 | 獅鷲:野怪 danger 4 + 具名頭目「旋風」阿芙瑪 + 國王避風隘原地改地城 + 獅鷲掠空三選項皆檢定;🔴 具名頭目登場須標 boss.named·加在地非 solo 怪會洗牌該省領主委託·野外改地城先量過路風險 | re-sim, save-safe, content |
-| R179 | 獅鷲收尾:no_bounty 把獅鷲擋在委託素材池外 + 阿芙瑪加心智攻擊「懾魂長唳」(magic·恐懼);🔴 不宜懸賞的生物標 no_bounty·怪物 1 回合硬控對玩家實際不生效(既有引擎時序,待決) | re-sim, save-safe, content |
+| R179 | 獅鷲收尾:no_bounty 把獅鷲擋在委託素材池外 + 阿芙瑪加心智攻擊「懾魂長唳」(magic·恐懼);🔴 不宜懸賞的生物標 no_bounty·怪物 1 回合硬控對玩家實際不生效(~~既有引擎時序,待決~~〔R181 已修〕) | re-sim, save-safe, content |
 | R180 | 自動趕路避險:角色存路線偏好三檔(不限/避開地城/避開高危 danger≥4),只過濾途中節點;🔴 起點終點豁免·到不了就明說絕不改走·入口共用 route_to/routes_from·預設 off 逐位元組不變 | save |
 | R181 | 回合照字面(`turns:N`=持有者 N 個行動):怪物 on_hit 控場對玩家+1、敵方護盾+1、閃身反打踉蹌 t1→t2;🔴 dot/召喚物不補·同種硬控連損 ≤1·sim_assassin 看不到此維度須看 sim_builds | re-sim |
 | R182 | 盾擊破勢衰弱照字面:`weaken_turns` = 怪物 N 次出手(施加處 +1;原只 1 次);🔴 stagger 的 turns:2 本意=1 次出手不動·持續型要 N 次出手在施加處 +1 | re-sim |
@@ -286,7 +286,7 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 | R204 | 束縛兵刃一致性 + 束縛騎士:巨劍/戰斧雙手形不配盾·重盾下束縛皆不可凝(堵達貢牆)·耗體用自身速度·反擊同屬元素·可備戰預凝;偷襲倍率維持會吃;🔴 刃傷只看召喚+力量 | re-sim, save-safe |
 | R205 | 召喚 50 換案:束縛精通→戰陣號令(玩家召喚物集火;party.ally_target 單一決策點·main/sim 共用);🔴 無節點逐位元組同·舊 opt_id 靠 ensure 清空重選;單王略差=設計代價;束縛兵刃不再吃里程碑 | re-sim, save-safe |
 | R206 | 小問題清倉:流言線索回溯認列(拿掉已清守衛;🔴 日後勿把「已清地城接任務即時完成」當 bug,repeatable 除外)·閃身反打日誌(事件 `counter`)·死資料(per_level / escort)·遲緩文案·破折號守衛 | re-sim, save-safe, content |
-| R207 | 待決項裁決收尾:速度屬性說明改「追擊·逃跑·潛行撤退」·跨技能經驗平價 / 極致死靈師對達貢=不處理·R175 續問規則(催交報告不計次,見 ops.md)·R138 龜殼施法者排下一個獨立里程碑(先量測);過期說明=註記不刪 | content |
+| R207 | 待決項裁決收尾:速度屬性說明改「追擊·逃跑·潛行撤退」·跨技能經驗平價/極致死靈師對達貢=不處理·R175 續問規則(催交報告不計次,見 ops.md)·~~R138 龜殼施法者排下個獨立里程碑~~〔R220 已做〕;過期說明=註記不刪 | content |
 | R208 | 起手包定位:弓手專精→潛行系+starting_weapon 固定起手武器(刺客/盜賊匕首·弓手弓·純施法學徒法杖〔素杖無焦點〕);🔴 改技能 spec 歸類全存檔回溯·刪職業 id 舊檔崩;改刺客包 sim 非 byte-id | save-safe, content |
 | R209 | 職業差異化:盜賊偏好→敏捷+魅力·~~魔靈伴只留召喚系(no_starter_schools,死靈法師保留)~~〔R210 取代〕·斥候起手弓·出身推薦補強；🔴 刺客起手包(偏好/專精/主修)不動=sim byte-id | save-safe, content |
 | R210 | 法師系起手法術重排:classes.json starting_spells 完整清單;擒魂術只給召喚師/死靈法師·魔靈伴只給召喚師·亡者復生不起手;~~🔴 weapon_imbue 無重施去重(待決)~~〔R211 已修〕 | content, save-safe |
