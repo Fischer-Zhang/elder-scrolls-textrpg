@@ -77,7 +77,7 @@ scout 沒有 Bash,讀不了 git 歷史。`git log` 之類由主對話自己跑,�
 
 **上限:** 每里程碑 counsel 最多 2 次。里程碑以提交訊息開頭的 R## 界定:同一個 R## 的多次提交(`R171`、`R171 續`、`R171 續2`)算同一個里程碑;字尾字母算不同里程碑(`R114C` ≠ `R114`);沒有 R## 前綴的提交略過。第 3 次要先在對話裡寫一句理由,經使用者同意才呼叫。
 
-**續問不計次(R207,使用者 2026-11-22「照建議」):** 因撞回合上限、沒交報告而用 SendMessage 叫醒代理「催交報告」**不算**一次;用 SendMessage「追問新問題」才算一次。根因防線:簡報寫明「第 N 回合前必須交報告」(本 session 顧問 / scout 共 4 次撞上限沒交報告;範圍縮到 ≤8 次工具呼叫的 scout 都準時交)。(R175 的「總量 / session 門檻」使用者同意不加硬門檻。)
+**催交報告不計次、追問新問題計一次(R207,使用者 2026-11-22「照建議」):** 因撞回合上限、沒交報告而用 SendMessage 叫醒代理「催交報告」**不算**一次;用 SendMessage「追問新問題」才算一次。根因防線:簡報寫明「第 N 回合前必須交報告」(本 session 顧問 / scout 共 4 次撞上限沒交報告;範圍縮到 ≤8 次工具呼叫的 scout 都準時交)。(R175 的「總量 / session 門檻」使用者同意不加硬門檻。)
 
 ## 5. counsel 簡報模板
 
@@ -312,7 +312,7 @@ PostToolUse 記帳,Stop 補「代理檢查」的實測數字。R175 起另偵測
 - H1 的讀量只算 Read;`sed -i` 改檔量不到。Bash、Grep 只偵測「印大文本內文」(見「大文本自讀偵測」),不併進讀量。
 - `claude -p`、`claude --agent counsel` 是獨立 process,不經 Agent 工具,不在帳本(§10)。新 session 載入 agent 檔後,走 Agent 工具即可。
 - 帳本只讀尾端 4 MB。
-- `SendMessage` 續用既有 counsel 子代理(又一輪 Opus)不入帳:matcher 不含它。計次規則見上「續問不計次(R207)」。
+- `SendMessage` 續用既有 counsel 子代理(又一輪 Opus)不入帳:matcher 不含它。計次規則見上「催交報告不計次、追問新問題計一次(R207)」。
 - 兩個同時的 Stop 行程(check-then-act 無鎖)只有在重複接線時才會雙雙提醒;第二次 Stop 有 `stop_hook_active`,不成迴圈。
 - repo 外的改檔(含 `~/.claude/settings.json`)不算實作輪。
 - R192 已把 PreToolUse + `ask` 用在「重型代理派工閘」(見該節);auto 模式下 `ask` 的實際行為仍待驗(見該節 (e))。
