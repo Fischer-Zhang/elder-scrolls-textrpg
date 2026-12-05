@@ -321,7 +321,7 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 | R228 | 投資商店第二階改制「商會門路」:不再擴大目錄,改向商會訂貨(價=現買價×1.25·下次補貨到貨·不退款;存檔欄 shop_orders)；🔴 同省無貨可訂的店(邊境四鎮)不賣第二階·訂的貨不上架(偷不到)·選單 key 帶 order: | re-sim, save |
 | R229 | 交易 100 重設計:側 2「商會網路」(腳夫寄賣+行情簿)/側 1「行商押運」(押貨單,freight.py)；🔴 不碰賣價上限·賣乾淨貨的新管道夾 clean_count·物品出口必看 inventory.is_freight | re-sim, save-safe, content |
 | R230 | 經濟介面摩擦 tripwire:價格夾限 R223/R225③ 是「介面摩擦」的保險;test_trade_friction_r230 鎖買賣每型 2~4 點擊且無批次入口；🔴 任何讓買賣更省點擊的 QoL 讓測試紅=先重評夾限,不改測試 | re-sim |
-| R231 | 時間成本里程碑:紮營遭襲(camp.py)+旅店飽食(meals.py,休息回復×1.5)；🔴 改 K/安頓期/段長跑 sim_camp,改 REST_MULT/MEAL_HOURS 跑 sim_camp meal;可選 C 期限內容待裁示 | re-sim, save |
+| R231 | 時間成本里程碑:紮營遭襲(camp.py)+旅店飽食(meals.py,休息回復×1.5)；🔴 改 K/安頓期/段長跑 sim_camp,改 REST_MULT/MEAL_HOURS 跑 sim_camp meal;可選 C 期限內容不做 | re-sim, save |
 | R232 | 超載懲罰:encumbrance.py 單一出處,u=min(o,1)^1.5;滿載旅行+100%/耗體×3/命中−0.30/閃避×0.40；🔴 全部後夾·不改任何上限·沒超載恆等;超載判斷只走 encumbrance.overload | re-sim |
 | R233 | 固定耗體乘超載(R232 後續):encumbrance.scaled_fatigue 單一出處,乘在成本端;乘 9 個招式；🔴 新增「扣體力」位置須在 test_fixed_fatigue_r233 AST 表登記「已乘/豁免+理由」 | re-sim |
 | R234 | 等待/狀態檢查的 pgrep -f 自我比對提醒(ops hook W1,waitlint_text):只認指令位置且在引號外的 pgrep/pkill -f；🔴 只提醒給模型·不阻擋·不入帳·SLG_OPS_WAITLINT=off |  |
