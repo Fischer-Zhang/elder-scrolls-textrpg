@@ -24,7 +24,7 @@
 - 只記路徑、行數、Agent 的派工標籤(description 前 60 字);不存檔案內容、prompt、工具輸出、指令文字。
   R175 另記:Read/Bash/Grep 輸出的「中文長行字數」與位元組數、命中的大文本檔名、Write/Edit 內容是否提到大文本(只記檔名清單,當 taint 標記)。
 - 看不到 Stop 的 last_assistant_message 就無從判斷模型是否已寫「代理檢查」:放行並留 skip_no_msg 記錄(永不擋人)。
-- 已知缺口:matcher 不含 SendMessage,續用既有 counsel 不入帳(是否算一次待使用者定,見 ops.md §13)。
+- 已知缺口:matcher 不含 SendMessage,續用既有 counsel 不入帳(計次規則見 ops.md §4〔R207〕:催交報告不算、追問新問題算一次,後者要人工計)。
   R175 已知缺口:以 Bash heredoc 建的腳本檔不會被 taint;`git add x && python …` 這類以 git 開頭的複合指令會被當 git 豁免;
   輸出被重導到檔案再讀,只有「讀」那一步(若走 Read)才入帳;背景 Bash 的 BashOutput/TaskOutput、MCP 檔案讀取工具不在 matcher;
   用 fold/cut 把大文本切成 ≤40 字短行(或滴漏式小讀)量不到——指標只計「>40 字的中文長行」,Stop 提醒附的 session 累計只顯示、不設門檻。

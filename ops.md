@@ -66,7 +66,7 @@ scout 沒有 Bash,讀不了 git 歷史。`git log` 之類由主對話自己跑,�
 符合下列任一條,才派 counsel:
 
 - **O1 紅線區的設計取捨:** 改動落在下列區域,而且有兩個以上可行設計要選。已拍板數值的落地、補測試、純重構都不算。
-  - re-sim 區:`tesrpg/formulas.py`、`tesrpg/systems/combat.py`(check.sh 會自動跑 sim 的兩檔),加上 `tesrpg/systems/magic.py`、`tesrpg/systems/enchanting.py`。
+  - re-sim 區:`tesrpg/formulas.py`、`tesrpg/systems/combat.py`(改到時 check.sh 自動跑全部 sim),加上 `tesrpg/systems/magic.py`(改到時自動跑 `sim_assassin.py` 與召喚守衛 `sim_conj.py`)、`tesrpg/systems/enchanting.py`(不自動跑任何 sim:目前沒有 sim 量得到它)。
   - 存檔區:`tesrpg/models/character.py`、`tesrpg/state.py`、`tesrpg/systems/save_migrations.py`、`tesrpg/systems/saves.py`。
 - **O2 全專案共用的收斂點:** `magic.apply_control`、`resolve_attack`、`stats.recompute_max_resources`、`ensure_*` 遷移;或一個設計同時跨三個以上 systems 模組。
 - **O3 驗證違反預期,自查一輪後仍解釋不了:** 預期 byte-identical 的 sim 出現位移、同一測試修兩次仍紅、真瀏覽器回歸定位不了。

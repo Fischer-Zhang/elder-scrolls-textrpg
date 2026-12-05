@@ -42,7 +42,7 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
    - b. 真瀏覽器回歸 `tests/browser_ui.py`:Chromium 走正式 `index.html`+HTTP/SSE+`/input`,驗桌面版面/互動/持久化;**不可缺依賴就 skip**
    - c. 平衡模擬:改戰鬥常數跑 `sim_assassin.py`,勝率/回合數不退化
    - d. 無頭煙霧:WebBackend 自動作答驅動 `main()`(或 patch `ui.menu`/`Console(file=StringIO())`)抓 traceback
-   - e. 對抗審查:預設單一 Sonnet 審查子代理(worktree 內);多維 fan-out(Workflow)需使用者明說或 ultracode,見 ops.md §9 → 獨立懷疑者**對抗式驗證**,只留能真實重現的
+   - e. 對抗審查:預設單一 Sonnet 審查子代理(worktree 內);多維 fan-out(Workflow)需使用者明說或 ultracode,見 ops.md §9 → 獨立懷疑者**對抗式驗證**,只留能真實重現的(仍在背景跑時不擋提交,見「自動提交閘門」)
    - f. 覆核+修正:逐一覆核(有誤報、也有「會引入新 bug 的錯誤修法」)→ 補回歸測試 → 重跑全套
 5. **修改文件 + 提交推送**:同步 `handoff.md`(§1 現況 / §3 鐵律 R##)與必要的 `CLAUDE.md` → **驗證綠即自動 `git commit` & `git push origin main`(本專案慣例,見 handoff §3 R22;不需明說。紅燈則不提交、先修)**。
    - a. **回頭標註**(R174 反向註記的執行面):提交前,用本輪的 R## / 功能關鍵詞,請 scout 搜(R175:別自讀大文本)handoff、程式註解、測試 docstring 裡含「待決 / 待使用者 / 未裁示 / 待另案」的行;本輪解決或取代了的,就地標〔R### 已…〕(被取代的文字仍依 R174 用刪除線、不刪)。
@@ -61,6 +61,14 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 - **內容優先純改 `data/*.json`**(地點/怪/物品/法術/任務/事件/開局/里程碑),不動邏輯。
 - **獲利宣稱檢核(ops.md §15)**:寫進文件 / 回報 / 守衛的「迴圈 / 套利 / 有利可圖 / 漏洞」宣稱,先過四項 —— 條件(最佳情境標明)/ 庫存上限 / 中間動作成本 / 每點擊口徑;缺一項只能寫「待量測」;守衛把成本算多了同樣是錯(R229 魂石 +64% 錯判、押貨單漏算規避的教訓)。
 - **數量別盲信**:文件中的技能/地點/測試數是快照;有疑義以 `run_all.py` 輸出、`len(gamedata.skills)`、JSON 為準並順手更新。
+
+## 設計通則(提案與設計時逐條過;另見上方總則的現實邏輯優先 R138b、狀態讀取一致 R190)
+
+- **100 階要有改變行為的機制**(使用者通則,R189 / R193):每個 100 階選項都要能改變玩法;純數值(命中 / 傷害 / 護甲 / 威力)不算。
+- **里程碑不為單一職業改**(使用者通則,R236):判準 = 同一節點的兩個選項各在某職業情境勝過對方,才算有取捨。
+- **誓福 / 神祇加成按原典**(使用者鐵令,R115):原典加成會破紅線時只通知、列出數值,由使用者定;不擅自換成安全屬性。
+- **新內容優先整合進既有系統**(使用者偏好,R88):提案前先查主題重疊的系統,優先掛到冷系統的階級 / 進度上,不另起平行派系。
+- **預覽 = 實擲**(R199 / R200 / R237):給玩家看的數字與行動閘,走和結算同一條計算,不另算一份。
 
 ## 協作分工(四原則;細則見 ops.md)
 
@@ -329,18 +337,20 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 **提交是自動的**:驗證全綠 → `git commit` & `git push origin main`(本專案慣例,**不需使用者明說**;紅燈則不提交、先修)。推送前先過這道閘(一鍵 `/check` = `bash check.sh`):
 - [ ] `python3 tests/run_all.py` 全綠(讀結尾印的模組數,勿信文件數字)
 - [ ] `python3 tests/browser_ui.py` 真 Chromium 桌面 UI 回歸全綠(不可 skip)
-- [ ] 觸戰鬥/施法/刺客/附魔常數 → `PYTHONPATH=. python3 sim_assassin.py`(或 `./check.sh --sim`)
+- [ ] 觸戰鬥/施法/刺客/附魔常數 → `PYTHONPATH=. python3 sim_assassin.py`(或 `./check.sh --sim`;`check.sh` 只在改到 `formulas.py` / `combat.py` / `magic.py` 時自動跑,常數在資料 JSON 或其他模組時要自己跑。注意:它不載入 `enchanting.py`、不走玩家施法 `magic.cast`,這兩處的改動它量不到;`enchanting.py` 目前沒有任何模擬量得到,只有單元測試守著)
 - [ ] 觸價格 / 折扣 / 銷贓 / 配方 / 物品底價 → `PYTHONPATH=. python3 sim_economy.py`(`check.sh` 偵測到相關檔會自動跑;看 ⚠ 行)
 - [ ] 編譯檢查通過(`check.sh` 已含完整 `py_compile`)
 - [ ] `~/.tesrpg/` 是真實存檔:`check.sh`(含 `--smoke`)不碰,也不要用腳本清
 - [ ] 改了規則/數量/現況 → 同步 `handoff.md`(§3 鐵律 R## / §1 現況)
 - [ ] commit 訊息末加 `Co-Authored-By:` 行 → `git push origin main`
 
+**不必等背景審查**:確定性閘門過了就提交 —— `check.sh` 全綠、該跑的 sim 都跑過且 `⚠` 已人眼覆核(sim 只印不擋)、煙霧通過。仍在背景跑的對抗審查(開發流程 4e)不擋提交;審查事後確認的 bug 補一個 follow-up 提交(使用者 2026-06-24 糾正,R84)。
+
 **換 session 前**(= `/sync`):全綠 + sim 穩 + 煙霧通 + 審查確認 bug 修完 + 回歸測試補完 + **handoff.md 已更新本輪里程碑** + **本輪解決的舊待辦已回頭標註**(第 5 階段 a;且本輪工作已 commit & push)。
 
 ## 自動化(`.claude/` 已配置)
 
-- `check.sh` — 單指令驗證鏈(完整 `py_compile` → `run_all.py` → Playwright/Chromium 桌面 UI 硬閘門 → 偵測到改 `formulas.py`/`combat.py` 或 `--sim` 才跑 sim 並標出 `⚠` 行;改到價格 / 銷贓 / 配方 / 物品底價相關檔則自動跑 `sim_economy.py`(R222)→ `--smoke` 才跑煙霧,只寫暫存目錄,不碰玩家存檔)。
+- `check.sh` — 單指令驗證鏈(完整 `py_compile` → `run_all.py` → Playwright/Chromium 桌面 UI 硬閘門 → 改到 `formulas.py`/`combat.py` 或帶 `--sim` 跑全部 sim 並標出 `⚠` 行;其餘按檔觸發:`magic.py` → `sim_assassin.py` + `sim_conj.py`、召喚相關檔 → `sim_conj.py`、AI 戰爭相關檔 → `sim_worldwar.py`、價格 / 銷贓 / 配方 / 物品底價相關檔 → `sim_economy.py`(R222)→ `--smoke` 才跑煙霧,只寫暫存目錄,不碰玩家存檔)。
 - `/check` slash-command = `bash check.sh`;`/sync` = 跑 `check.sh --smoke` + 印換 session 檢查表 + 提示更新 handoff.md。
 - `.claude/hooks/ops_ledger.py` — 代理使用帳本 + Stop 補「代理檢查」數字(R172,設計與接線 JSON 見 ops.md §13);試跑階段接在 gitignore 的 `settings.local.json`,數字驗證後才升格 `settings.json`。帳本 `.claude/ledger/`(gitignore)。R175 加主對話自讀大文本偵測(Bash/Grep/Read 的中文長行字數;`SLG_OPS_BIGDOC=off` 關閉);R192 加 PreToolUse 重型代理派工閘(`pre` 子命令;`SLG_OPS_GATE=off` 關閉;規則見 ops.md §14);R234 加 `post` 的 W1 提醒(`pgrep -f` 自我比對;`SLG_OPS_WAITLINT=off` 關閉;見 ops.md §13);接線由 `python3 .claude/hooks/ops_ledger.py wiring` 產生,使用者自行寫入 settings(WIRING 新增 PreToolUse 後,`test_wiring_subcommand_equals_constant_and_ops_md_snippet` 會在 settings.local.json 未更新前紅燈——重跑 wiring 即可)。
 - `.claude/settings.json` 已預許可唯讀測試/sim/git 指令(減少權限詢問)。`git commit`/`push` **不**預許可(刻意保留可見),但依本專案慣例驗證綠後仍自動執行(見上「自動提交閘門」/ handoff §3 R22)。

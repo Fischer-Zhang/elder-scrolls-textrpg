@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # 一鍵驗證鏈 — 流亡者 (tesrpg)。對應 CLAUDE.md「自動提交閘門」。
 # 用法:
-#   bash check.sh            # 編譯 → 全測試;若 git diff 動到戰鬥常數則自動跑平衡模擬
-#   bash check.sh --sim      # 強制跑 sim_assassin.py + sim_reckless.py + sim_monk.py + sim_dungeon.py + sim_flee.py + sim_conj.py + sim_economy.py(平衡回歸)
+#   bash check.sh            # 編譯 → 全測試 → 真瀏覽器;依 git diff 動到的檔自動跑對應平衡模擬
+#   bash check.sh --sim      # 強制跑 sim_assassin / reckless / monk / dungeon / flee / conj / worldwar / economy(平衡回歸)
 #   bash check.sh --smoke    # 額外跑無頭煙霧(save/load 往返,只寫暫存目錄,不碰玩家存檔)
 #   bash check.sh --sim --smoke
 # 非零退出 = 有步驟未過。需要 python3 + git;真瀏覽器回歸另需 Playwright dev 依賴。
@@ -49,12 +49,20 @@ PYTHONPATH=. python3 tests/browser_ui.py || fail "真瀏覽器回歸失敗"
 CHANGED="$( { git diff --name-only HEAD; git ls-files --others --exclude-standard; } 2>/dev/null || true )"
 changed_matches() { grep -qE "$1" <<<"$CHANGED"; }
 
-# 3) 平衡模擬:--sim,或 git diff(含未暫存)動到 formulas.py / combat.py 就自動跑
+# 3) 平衡模擬:--sim,或 git diff(含未暫存)動到 formulas.py / combat.py 就跑全部 sim(RUN_SIM=1 帶動 3a ~ 3c);
+#    只動到 magic.py(控場 / 狀態 / 抗性 / 護盾是戰鬥受擊端)→ 本段只補跑 sim_assassin.py(召喚守衛見 3a,本來就會跑)。
+#    enchanting.py 不觸發:sim_assassin 不載入它(2026-12-05 cProfile 量過),跑了也量不到。
+#    守衛 tests/test_check_sh_triggers.py 會抽出第 3 ~ 3c 段用假的 python3 執行。
 if [ "$RUN_SIM" = 0 ] && changed_matches 'tesrpg/formulas\.py|tesrpg/systems/combat\.py'; then
   RUN_SIM=1
   echo "ℹ 偵測到 formulas.py / combat.py 變更 → 自動跑平衡模擬"
 fi
-if [ "$RUN_SIM" = 1 ]; then
+RUN_ASSASSIN_SIM=$RUN_SIM
+if [ "$RUN_ASSASSIN_SIM" = 0 ] && changed_matches 'tesrpg/systems/magic\.py'; then
+  RUN_ASSASSIN_SIM=1
+  echo "ℹ 偵測到 magic.py 變更 → 自動跑 sim_assassin.py"
+fi
+if [ "$RUN_ASSASSIN_SIM" = 1 ]; then
   step "sim_assassin.py(平衡回歸 — 守刺客紅線)"
   SIM_OUT="$(PYTHONPATH=. python3 sim_assassin.py)" || fail "sim 執行失敗"
   echo "$SIM_OUT"
@@ -64,6 +72,8 @@ if [ "$RUN_SIM" = 1 ]; then
   else
     echo "✓ sim 無 ⚠ 旗標"
   fi
+fi
+if [ "$RUN_SIM" = 1 ]; then
   step "sim_reckless.py(R191 搏命連斬群戰/終王牆守衛;約 3 分鐘)"
   RK_OUT="$(PYTHONPATH=. python3 sim_reckless.py)" || fail "sim_reckless 執行失敗"
   echo "$RK_OUT"
