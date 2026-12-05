@@ -495,8 +495,8 @@ def _est_foe_hit(c, foe):
 
 
 def _want_reckless(c, tgt, st):
-    if not combat.reckless_ready(c, gd):
-        return False
+    if not combat.reckless_ready(c, gd) or not hasattr(tgt, "attack"):
+        return False                                             # 連斬的還擊走怪物招式表;sim_duel 的 Character 對手不適用(怪物恆有 attack)
     spec = combat.reckless_spec(c, gd)
     alive = st.get("enemies") or [tgt]
     one = _est_hit(c, tgt)

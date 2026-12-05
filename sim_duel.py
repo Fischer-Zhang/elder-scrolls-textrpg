@@ -6,6 +6,8 @@
   - 此處主表 = **正面對決(face-off)**:無回合1免費偷襲;潛行 build 仍可靠隱遁(vanish)中途重入潛行→
     **無夾偷襲**(對 build 不受 solo 夾)→ 隱遁成功即可能一擊。先手以「半數對局各先手」公平化。
   - per-build policy 沿用 sim_builds(法師/戰法改讀對手 entity_resist);法師開場石肌、低血治療;戰士純輸出。
+    本檔沒有改寫的構築(徒手 / 重盾 / 束縛騎士 / 聖騎士)直接用 sim_builds 的政策與姿態設定;不帶藥水(同上述原有構築);
+    搏命連斬在互鬥中不使用(其還擊走怪物招式表,見 sim_builds._want_reckless)。
   - 排除戴德拉誓福 + 自附魔(同 sim_builds)。逾時(60 回合)以剩血% 高者判勝。
 """
 import sim_builds as S
@@ -71,23 +73,30 @@ def _atk_act(c, opp, rng, st):
     combat.player_attack_cost(c, gd); combat.resolve_attack(c, opp, gd, rng)
 
 
-POLICY = {"assassin": _sneak_act, "archer": _sneak_act, "warrior_1H": _atk_act,
+# 本檔只改寫「對手是 Character」時需要不同打法的構築(讀對手 entity_resist、隱遁用 st["skip"]);其餘沿用
+# sim_builds 的同簽名政策,sim_builds 新增構築時這裡自動跟上(守衛 tests/test_sim_duel_policy.py)。
+POLICY = {**S._POLICY,
+          "assassin": _sneak_act, "archer": _sneak_act, "warrior_1H": _atk_act,
           "warrior_2H": _atk_act, "shield_reflect": _atk_act, "battlemage": _bm_act,
-          "mage_fire": _mage_act, "mage_frost": _mage_act, "mage_shock": _mage_act}
+          "mage_fire": _mage_act, "mage_frost": _mage_act, "mage_shock": _mage_act,
+          "arcanist": _mage_act}
 
 
 def _post(c):
     mr = formulas.magicka_regen_combat(c.attr("willpower"))
     if mr and c.birthsign != "atronach" and c.magicka < c.max_magicka:
         c.magicka = min(c.max_magicka, c.magicka + mr)
+    br = combat.bunker_fatigue_regen(c, gd)   # R138 重盾掩體回氣(同 sim_builds._regen;非重盾姿態 → 0)
+    if br and c.fatigue < c.max_fatigue:
+        c.fatigue = min(c.max_fatigue, c.fatigue + br)
     magic.tick_effects(c, gd); stats.clamp_resources(c)
 
 
 def duel(nameA, nameB, seed, a_first, ambush=False, max_rounds=60):
     b = {"A": S.BUILDS[nameA](), "B": S.BUILDS[nameB]()}
     nm = {"A": nameA, "B": nameB}
-    st = {"A": {"opening": ambush and a_first, "vanish": 0, "skip": False},
-          "B": {"opening": ambush and not a_first, "vanish": 0, "skip": False}}
+    st = {"A": {"opening": ambush and a_first, "vanish": 0, "skip": False, "use_stance": nameA in S._STANCE_BUILDS},
+          "B": {"opening": ambush and not a_first, "vanish": 0, "skip": False, "use_stance": nameB in S._STANCE_BUILDS}}
     rng = RNG(seed)
     seq = ["A", "B"] if a_first else ["B", "A"]
     for _ in range(max_rounds):
@@ -124,10 +133,11 @@ if __name__ == "__main__":
     names = list(S.BUILDS)
     print("== build 互鬥勝率矩陣(face-off·無開場偷襲·先手公平化·n=200;列=攻方 A vs 欄=B)==")
     print("   ⚠ 非正典(無 PvP);對 build 無 SOLO_SNEAK 夾 → 隱遁→偷襲可一擊。對角=鏡像(~50%)。")
-    print(f"  {'A \\\\ B':12}" + "".join(f"{n:>11}" for n in names))
+    w = max(len(n) for n in names) + 1                      # 欄寬依最長構築名
+    print(f"  {'A \\\\ B':{w}}" + "".join(f"{n:>{w}}" for n in names))
     for a in names:
-        row = "".join(f"{winrate(a, b):>10.0%} " for b in names)
-        print(f"  {a:12}{row}")
+        row = "".join(f"{winrate(a, b):>{w}.0%}" for b in names)
+        print(f"  {a:{w}}{row}", flush=True)
     print("\n== 參考:ambush(潛行 build 拿到開場偷襲·固定先手)→ 勝率(展示退化:開場即秒)==")
     for a in ("assassin", "archer"):
         for d in ("mage_fire", "warrior_1H", "warrior_2H"):
