@@ -3998,6 +3998,18 @@ R88 讓**盜賊公會**拿到階級解鎖招牌動詞(斯庫瑪走私),但**戰�
 - 舊待辦清點(同日,使用者「照建議」):三段清點 §3,約 170 個子項。§3 開頭加總註記(§3 的前瞻 / 待決是當時紀錄,現行待辦只看 §6);已做掉或另有裁示的就地標註;運動 100 回體數值與風暴之舞的量測裁示不追蹤、軍官費維持現狀;紮營遭襲頻率列入 §6 第 5 條。
 - `sim_duel.py`:缺 8 個構築的出招政策(一跑就 `KeyError: 'monk'`),缺的沿用 `sim_builds`(秘術構築沿用本檔的法師政策);重盾掩體回氣一併帶入;`sim_builds._want_reckless` 對非怪物目標不出搏命連斬。原有 9 構築的互打結果與 `sim_builds` 的怪物戰結果和改前一致。守衛 `tests/test_sim_duel_policy.py`。
 
+### R241 · 安全技能「高危鎖加難(S1)」:danger 5 鎖 +15、danger 6 +20,讓 75 / 100 階下限節點重新有作用(使用者 2026-12-06 拍板「只做 S1,然後收尾」;承 §6 原第 4 條)
+
+- **目的**:安全 7 個節點中 4 個(機關通曉 / 撬鎖名家 / 巧手不折 / 神偷之手)量到幾乎沒作用;根因在鎖太容易 —— 撬鎖成功率 `clamp(0.10 + (安全 − 鎖)×0.03, 0.05, 0.95)`,S1 之前全遊戲最高鎖 72,安全 75 以上幾乎全 95%;撬鎖名家下限 0.30 要鎖 > 安全 + 6.7、神偷之手 0.50 要鎖 > 安全 + 13.3,從不生效。
+- **規則(純資料)**:`tesrpg/data/dungeons.json` 的 danger 5 `loot_locked` 上下界 +15、danger 6 +20(43 座 = 37 + 6;danger ≤ 4 不動,保留練功緩坡)。程式、存檔欄、`mastery.json`、撬鎖 / 陷阱公式、寶箱生成、地城規則一律未動。
+- **效果**(每趟全清,72 座 × 20 種子真實生成器;安全 75 含撬鎖名家、100 含神偷之手):平均成功率 danger 5 安全 75 88% → 51%、安全 100 95% → 95%;danger 6 安全 75 63% → 31%、安全 100 95% → 77%。75 階一對的每趟開鎖器(安全 75):出貨前兩者與「都沒選」幾乎相同(danger 5 皆 10;danger 6 為 20 / 20 / 16);S1 danger 5 = 21 / 19 / 15、danger 6 = 100 / 39 / 56(都沒選 / 撬鎖名家 / 巧手不折)。S2(+30 / +40)名家處處壓過巧手 → 不採。
+- **同寬平移不動亂數流**:`generate()` 的 `randint(lo, hi)` 只看寬度 → 上下界同時平移,怪 / 箱 / 陷阱位置與內容逐格相同(60/60 組種子)。
+- **影響面**:danger 5~6 共 43 座,其中 40 座是任務 / 特殊地城;代價落在安全 50~75 刷這些地城(danger 5 安全 60 在 25 次嘗試預算內箱值約 98% → 42%,Fable 量測、未重現);練功約 60 → 65 趟(Fable 量測);練到 100 約 750 根開鎖器不變。
+- **評估過、不做**:零件系統、下注式開鎖 + 補貨週期、探囊取物(失敗可逃離重擲)、暗門 / 捷徑 / 察機、破窗潛入、封門小歇 / 反鎖退路、挑揀 / 做手腳、掂量、S2、陷阱改難 —— 原因全在 `security_redesign.md` 第 4 節。出貨後仍在的限制記 §7。
+- **驗證**:`check.sh` 全綠(210 個測試模組,含真 Chromium 回歸與 `sim_economy` 經濟守衛);新增 `test_security_s1_r241` 5 個守衛(釘值、下限生效、平移不擾動亂數流、sim 不讀鎖等;突變驗證:S1 之前的乾淨 worktree 跑同一個測試,釘值與下限生效兩條變紅);資料 diff 只有 43 座 `loot_locked` 的數字(JSON 逐項比對、排版不變);`sim_dungeon / sim_flee / sim_camp / sim_economy` 與乾淨 worktree **輸出逐位元組相同**。
+- **代理**:scout 2、counsel 3(第 3 次為使用者明說要顧問給方案)、Fable 1(整案再審,約 16.4 萬 token);審查模式:設計階段 Fable 審查,資料改動以 JSON 逐項比對 + 乾淨 worktree 對照驗證,未另派實作審查。
+- **🔴 守則**:調任何地城鎖難度只改 JSON 且**上下界同寬平移**(改寬度會位移亂數流);守 `test_security_s1_r241` 的釘值(改了要回頭重算 `security_redesign.md` 的成功率表);日後把撬鎖 / 陷阱接進任何 sim,要回來重量 S1。
+
 ## 4. 開發節奏(~~ultracode 開著 → 每個功能都這樣做~~〔2026-12-05 標註:現行流程以 `CLAUDE.md` 為準,審查預設見第 6 步〕)
 
 > 完整五階段流程(評估 → 決定方向 → 實作 → 驗證 → 文件 + 提交)見 `CLAUDE.md`「開發流程」;以下是「驗證」段的細節。**驗證綠後依 R22 自動 `commit` & `push origin main`。**
@@ -4042,11 +4054,11 @@ R88 讓**盜賊公會**拿到階級解鎖招牌動詞(斯庫瑪走私),但**戰�
    2026-11-22 快照(依效果鍵判讀、未逐條讀效果文):22 節點 44 選項中約 19 個選項仍是純數值,分布在 15 個技能;其後 R203 / R229 已做掉其中 3 個(下列劃掉),餘約 16、未重數:`alchemy_100 panacea`、~~`alteration_100 pure_form`~~〔R215 已功能化為「元素護膚」〕、`block_100 iron_bastion`、`blunt_100 sunder`、~~`conjuration_100 lasting_summon`~~〔R203 已功能化為「永契之僕」〕 / `undead_dominion`、`destruction_100 overload`(威力 +20% 換耗魔 ×1.3 的取捨型,算不算純數值待使用者認定)、`heavy_armor_100 ironhide`、`illusion_100 mind_mastery`、~~`mercantile_100 master_trader` / `charisma`~~〔R229 已功能化為「行商押運」/「商會網路」〕、`mysticism_100 soul_siphon`、`restoration_100 divine_grace`、`scout_100 battle_master` / `first_blood`、`security_100 master_thief`〔2026-12-04 併入下方第 4 條〕、`smithing_100 legendary_smith` / `temper_mastery`、`sneak_100 shadowblade`。邊緣另 3 個:`sneak_100 shadowstep`、`restoration_100 everflow`、`acrobatics_100 aerial_ambush`。
    - 排後:`blunt_100 sunder` / `heavy_armor_100 ironhide` / `block_100 iron_bastion`(W3)貼著使用者延後的夾限議題,動工前先問;其餘約 10 節點為 W4。使用者一次只修一個專業。
 3. **命中 / 閃避 / 護甲夾限重議**(使用者:之後再議,不主動排)。
-4. **安全技能整體重新設計**(使用者 2026-12-04「決定重新設計整個安全技能」;範圍 = 整個技能,含公式與 25 / 50 / 75 / 100 全部節點,不只 100 階)。
+4. ~~**安全技能整體重新設計**(使用者 2026-12-04「決定重新設計整個安全技能」;範圍 = 整個技能,含公式與 25 / 50 / 75 / 100 全部節點,不只 100 階)~~〔2026-12-06 **R241 已結案**:使用者「只做 S1,然後收尾」—— 只出貨「高危鎖加難」(`dungeons.json` danger 5 鎖上下界 +15、danger 6 +20),節點與其餘規則未動;評估過、不做的方案與原因見 [security_redesign.md](security_redesign.md),出貨後仍在的限制見 §7〕。以下四行是結案前的盤點紀錄。
    已盤點(未改任何檔;鎖 / 陷阱取樣自真實地城生成器,72 座 × 20 種子):~~8 個選項~~〔2026-12-05 核對:實為 7 個〕3 死 1 邊際。死:`trapwise`(避陷下限 30%,要敏捷 < 25 才起作用,全部種族 × 星座 × 職業最低敏捷 35)、`master_floor`(撬鎖下限 30%,安全 75 時只影響 0.3–0.4% 的鎖)、`master_thief`(下限 50%,影響 0% 的鎖;全遊戲最高鎖 72,安全 100 時成功率 95%)。邊際:`pick_thrift`(每箱省 0.13 → 0.03 根,約 0.8 → 0.2 金,對照每箱約 60 金)。
    根因:① 機率飽和(撬鎖成功率安全 85 時 94%;避陷、行竊同被上限吃掉)② 撬鎖失敗幾乎無代價(1 根開鎖器底價 6 金 + 2 體力,可「連試到開」;出自 §1 里程碑歷程的「撬鎖改制」)③ 陷阱賭注小(避陷由敏捷主導;每趟 2–7.5 個陷阱,失手 danger×2~4)。
    邊界與通則:R35(floor 為 MAX 軸,新效果優先布林 / SUM 軸)、R36 當時的邊界(不碰戰鬥傷害 / 偷襲倍率;security≠scout;行竊練潛行是使用者拍板)、R189(100 階要有改變行為的機制)、R236(同節點兩邊各在某情境勝過對方)、經濟鐵律(sim_economy / ops §15)。流程:評估 → 整個技能的紙面方案 → 使用者刪減 → 實作。
-   **2026-12-05:紙面階段完成(主對話 + 顧問 + Fable 續審),程式未改;結論、量測與五題待裁示見 [security_redesign.md](security_redesign.md),下個 session 接續。**
+   ~~**2026-12-05:紙面階段完成(主對話 + 顧問 + Fable 續審),程式未改;結論、量測與五題待裁示見 [security_redesign.md](security_redesign.md),下個 session 接續。**~~〔R241 已取代:該檔已改寫為結案紀錄〕
 5. **紮營遭襲頻率(R231)**:使用者實際玩過後再決定要不要調 `camp.K_AMBUSH`(現值 0.5);改值要跑 `sim_camp.py`(使用者 2026-12-05「照建議」:維持開著)。
 
 ### 設計註記與裁決紀錄(不是代辦)
@@ -4067,6 +4079,7 @@ R88 讓**盜賊公會**拿到階級解鎖招牌動詞(斯庫瑪走私),但**戰�
 - **品質精煉(2026-06,承健康分析)**:① **base-write 紅線靜態守門** `test_redline_base.py`:AST 掃 `tesrpg/**/*.py`,斷言對 base 儲存(`char.skills`/`attributes`/`base_max_health`)的寫入只在白名單 `{creation, progression, stats}` 發生 → 把「絕不寫 base、加成走疊加層」這條**最高紅線從人工守變機器守**(零執行期開銷,附反向驗證證 scanner 有效);② 補 3 個薄專屬測試 `test_crime`/`test_enchanting`/`test_inventory`(原僅整合測試覆蓋)。**刻意不做** main.py dispatch dict 化(161 elif god-module 大重構·純美觀·回歸風險高)。純動 `tests/`、零產品碼 → `sim_assassin` byte-identical;`run_all` 71→**75**(自動探索 +4)。
 - **測試基建補強(2026-06,承外部測試分析)**:① **`test_web.py` 是唯一退出「`globals()` 自動收集」慣例的模組**(手寫 16 行 `run()` 清單)→ 改為自動收集(保留 `reload(ui)` 頭還原真輸入原語 + `_restore()` 尾清 `ui._web`)→ **全模組統一自動收集,補上「新增 `test_` 忘了加進清單→靜默漏跑」最後一個破口**;② 新 **`test_data_schema.py`** 集中守 `trainers`/`armor_sets`/`birthsigns`/`world_events`/`dialogue` 的 schema + **交叉引用**(每個外鍵須指向真實存在物 → 打錯 id/斷鏈在資料層即攔,免成靜默死內容)。**自我維護優先**:交叉引用對照活 `gamedata`(照既有形狀加內容免動測試);少數 enum 白名單對照 `inventory`/`worldstate` dispatch(加全新種類才需更新=登錄提醒)。**變異測試證有牙**(7/7 故意壞外鍵全被抓、還原全綠);現行資料零違規。**校準特例**(避免誤判):跳過 `_doc` meta 鍵、`world_events.trigger.requires` 可引外部旗標(`oblivion_crisis_ended`)故不斷言、`dialogue` faction 可為政治集團(`imperial`/`independent`)或 `@npc` 佔位符故不斷言。純動 `tests/`、零產品碼 → `sim_assassin` byte-identical;`run_all` 78→**79**。**外部分析校正**:該分析把 migration 列為最大缺口屬**高估**(35 檔 to_dict/from_dict 往返 + `test_state` 舊存檔遷移測試已守)→ 真缺口是資料 schema;pytest/平行化建議對本專案(無 pip/pytest、順序執行)**moot**,刻意未採。
 - **解耦小步:save_migrations registry(2026-06,承外部架構分析)**:外部 agent 的耦合分析**逐條查證幾乎全對**(main.py god-module、run_battle 混太多、from_dict 區域 import 10 系統 + 11 ensure_*、SAVE_VERSION 只寫不讀、Character 權威+推導快取混層、gamedata 載入副作用、console.py 混雜);但多為**有意識務實取捨**,大重構(#4 dispatch 已 CLAUDE.md 明文拒、#5 run_battle / #6 Character / #7 console 拆)高回歸風險、與「最小改動·byte-identical」衝突,**刻意只採最低風險的 #1**。把 `GameState.from_dict` 的 11 個 `ensure_*` + 區域 import 抽到新 **`systems/save_migrations.py:run_load_migrations(player, time, gamedata)`**(順序逐字不變、仍 idempotent 全跑、不做 version-gating);from_dict 改一行委派 + 順手讀 `d.get("version")` 存 `gs.loaded_version`(執行期屬性·`to_dict` 不變 → **零存檔格式變更**)。加系統的載入遷移 = registry 加一行,免再動 from_dict。**反循環**:save_migrations module-top import 各系統(無一 import state)、from_dict 區域 import save_migrations。**行為等價**由既有 `test_state`(roundtrip + 舊存檔遷移)照樣綠證明;新 `test_load_migrations_idempotent_and_runs`(剝技能→補回證 registry 有跑 + 冪等 + 讀 version)。純動 state/新模組/測試、不碰 combat/formulas → `sim_assassin` 不適用(且 sim 直建角色不走載入)。`run_all` **79** 全綠。
+- **安全技能(R241 出貨後,皆已量到;非待辦)**:① 神偷之手(100)下限 0.50 要鎖 > 113,S1 最高鎖 92 → 仍是死選項且是純數值,不符 R189,100 階目前只有賊眼有效;② 機關通曉(50)要敏捷 < 40 − 0.3×安全,全構築敏捷 ≥ 40 → 永不生效;③ 巧手不折(75)為弱邊(S1 danger 5 每趟省 6 根,撬鎖名家在 danger 6 省 61 根);④ 不打架刷寶箱仍在(偵查 25 繞怪可拿 87~90% 的箱,S1 只動 danger 5~6、安全 100 在 danger 6 也有 77%);⑤ 沒有任何 sim 量得到撬鎖 / 陷阱。量測與重現見 `security_redesign.md` 第 3、6 節。
 
 ---
 

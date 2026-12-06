@@ -331,6 +331,7 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 | R238 | sim_reckless 守衛重校(R236 通則;零遊戲行為):單格輸給皆不選/相當性降 ℹ,新增「節點被支配」(judge() 純函式)；🔴 新守衛不得把單格/parity 做成 ⚠·資訊行不含 ⚠ 字元〔check.sh 判讀〕 | re-sim |
 | R239 | 徒手 100 崩勁釋放修正(取代 R193「釋放不踉蹌/不擊倒」):釋放那一擊命中可踉蹌(≥4 層)/滿 8 層 25% 擊倒；🔴 病因=釋放失去普攻自帶踉蹌,非體力;命中清層;~~下案=疊層改由擒拿手給~~〔R240 已做〕 | re-sim, save-safe |
 | R240 | 失衡疊層固定制:每擊 1 層、擒拿手 +1(不隨技能,取代 R102 的 skill//50 階梯);🔴 poise_rate 改 poise_stacks、公式 keyword-only;25 階解鎖閘不動 | re-sim, save-safe |
+| R241 | 安全技能高危鎖加難 S1:dungeons.json danger 5 鎖上下界 +15、danger 6 +20(純資料、同寬平移不動亂數流);其餘方案全不做,見 security_redesign.md | content |
 
 ## 自動提交閘門 / 換 session 前檢查表
 
