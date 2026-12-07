@@ -969,8 +969,13 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
     _lurk_on = combat.has_lurk(player) and bool(combat.lurk_spec(player, gamedata))
     _lurk_tag = ""
     if _lurk_on:
-        _lurk_tag = (f"潛伏維持{ui.pct(combat.lurk_hold_chance(player, len([e for e in enemies if combat.is_alive(e)])))}%"
-                     f"·耗{combat.lurk_spec(player, gamedata)['upkeep']}體")
+        _lurk_up = combat.lurk_spec(player, gamedata)["upkeep"]
+        _lurk_low = player.fatigue < _lurk_up
+        if _lurk_low:   # 審查 F3:付不起維持費 → 選了不擲維持、潛伏直接結束(不扣剩餘體力);標籤如實說,不再標一個不會發生的機率
+            _lurk_tag = f"體力不足(需{_lurk_up})·潛伏將結束"
+        else:
+            _lurk_tag = (f"潛伏維持{ui.pct(combat.lurk_hold_chance(player, len([e for e in enemies if combat.is_alive(e)])))}%"
+                         f"·耗{_lurk_up}體")
     castable = _combat_castable(player, gamedata)   # R121 靈視/靈識僅地城揭露·排除;R204 握法衝突的束縛兵刃不列
     if any(magic.bound_conflict(player, gamedata, s) for s in player.spells):
         _hint_once("bound_grip", "（束縛兵刃的握法:雙手形〔束縛巨劍 / 戰斧〕不能與盾同持,雙手重盾下任何束縛兵刃都凝不出 —— 戰前先卸下盾牌。)")
@@ -978,8 +983,9 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
         if combat.casting_locked(player, gamedata):   # R220:雙手重盾姿態 → 仍列出但標「鎖定」(選了只會告知原因、不耗回合;與 magic.cast 的閘同一個判定)
             opts.append(("cast", "施法（鎖定 · 先收起格擋姿態)"))
         elif _lurk_on:
-            opts.append(_combat_option("cast", f"施法（{_lurk_tag.replace('·', ' · ')} · 對敵施法會現身)",
-                                       f"{_lurk_tag}·對敵施法會現身"))   # R242:自身 / 友方目標 = 安靜動作(機率與維持費同時寫進完整標籤 → 終端退路與測試讀得到)
+            _cast_note = "" if _lurk_low else " · 僅療傷 / 護盾 / 增益 / 召喚類法術不現身"   # 審查 F2:無戰鬥效果的法術(隱形 / 羽落…)與對敵法術都會現身
+            opts.append(_combat_option("cast", f"施法（{_lurk_tag.replace('·', ' · ')}{_cast_note})",
+                                       f"{_lurk_tag}" + ("" if _lurk_low else "·僅增益類不現身")))   # R242:機率與維持費同時寫進完整標籤 → 終端退路與測試讀得到
         else:
             opts.append(("cast", "施法"))
     if powers.usable_in(player, state, gamedata, "combat"):
@@ -1015,8 +1021,14 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
         left = "∞" if vcap >= 99 else (vcap - vanish_used)
         # R71:隱遁不再閃避(敵照常攻擊)→ 純重獲偷襲先機;標籤如實說明
         _vn_lurk = combat.lurk_can_enter(player, enemies, gamedata)   # R242:選了踏影·潛伏且無 solo 首領 → 成功後可潛伏
-        opts.append(_combat_option("vanish", f"隱遁再襲（重獲偷襲·不閃避·成功率 {pct}%,剩 {left} 次{'·成功可潛伏' if _vn_lurk else ''})",
-                                   f"偷襲·不閃避·{pct}%·剩{left}次{'·成功可潛伏' if _vn_lurk else ''}"))
+        if combat.has_lurk(player):    # 已在潛伏:成功 = 延續潛伏;失敗 = 連潛伏與先機一起丟(標籤如實警示)
+            _vn_tail, _vn_chip = "·潛伏中:失敗會失去潛伏與先機", "·潛伏中失敗失先機"
+        elif _vn_lurk:
+            _vn_tail = _vn_chip = "·成功可潛伏"
+        else:
+            _vn_tail = _vn_chip = ""
+        opts.append(_combat_option("vanish", f"隱遁再襲（重獲偷襲·不閃避·成功率 {pct}%,剩 {left} 次{_vn_tail})",
+                                   f"偷襲·不閃避·{pct}%·剩{left}次{_vn_chip}"))
     # 弓手「散兵」武技:持弓 + 選了對應 marksman 里程碑才開放(瞄準射 75 / 牽制射 50 / 散兵走位 50)
     # —— 不再「裝備弓即免費全給」;散兵走位選了即可用(解鎖自帶,不再要 sneak 隱遁),仍受每場 vanish 次數上限。
     if (gamedata.item(player.weapon).get("archetype") == "bow"
@@ -1746,7 +1758,7 @@ def run_battle(state: GameState, gamedata: GameData, enemies, companions=None,
                 ui.combat_event(combat.resolve_attack(player, tgt, gamedata, state.rng,
                                                       sneak_attack=sneak), gamedata)
         elif action["type"] == "cast":
-            _cast_action(action)
+            action["cast_ok"] = bool(_cast_action(action).get("ok", True))   # R242 審查 F2:失敗的施法(無屍體 / 靈魂不足…)沒有效果,不算潛伏的安靜動作
         elif action["type"] == "item":   # R126 戰鬥中用藥(耗一回合;use_item 支援治療/續資源/淨疾/限時強化)
             _cmsg(inventory.use_item(player, gamedata, action["item_id"], state) or "你飲下藥水。", style="green")   # R167 方向1:戰鬥動作走本回合(不污染永久故事日誌)
         elif action["type"] == "rest":   # R147 運動「調息」:耗一回合換回體(不攻擊=唯一成本閘)
@@ -1876,6 +1888,22 @@ def run_battle(state: GameState, gamedata: GameData, enemies, companions=None,
         if not combat.is_alive(player):
             continue
 
+        # ---- R242 踏影·潛伏:安靜動作之後、同伴階段之前擲維持檢定 ----
+        # 維持 → 這一輪敵人命中你 −LURK_HIT_PENALTY(combat._hit_chain)、有友方時更常去打友方(pick_player_side_target);
+        # 失守 → 潛伏結束、先機消失,這一輪敵人攻擊視為突襲(overextended:閃避與格擋不計;沿用 R191 的效果,輪末移除)。
+        # 🔴 審查 F1:必須在同伴階段「之前」擲 —— 選單標的維持機率用的是玩家出手前的存活敵數,同伴先殺敵再擲會讓實擲高於預覽
+        #    (預覽 = 實擲)。held / found 只被敵人階段讀取(命中鏈防守側 / 目標挑選 / 突襲),同伴階段不讀 → 提前擲不改任何結算。
+        _ambush = None
+        if _lurk_quiet and combat.is_alive(player):
+            _lr = combat.lurk_resolve_round(player, enemies, state.rng)
+            if _lr == "held":
+                _cmsg("敵人在陰影中四下搜尋,沒能找到你。", style="cyan")
+            elif _lr == "found":
+                opening = False
+                _ambush = {"kind": "overextended", "turns": 1}
+                player.active_effects.append(_ambush)
+                _cmsg("你被搜出來了!敵人趁你露出的破綻搶攻。", style="bold red")
+
         # ---- 同伴階段(輔助型先試支援施法,否則攻擊一個隨機存活敵人)----
         for a in battle["allies"]:
             if not alive_e():
@@ -1917,19 +1945,6 @@ def run_battle(state: GameState, gamedata: GameData, enemies, companions=None,
         # R134 殺王=爪牙潰散(玩家/同伴階段擊殺召主 → 爪牙不再行動,即刻潰散)
         if combat.scatter_orphan_summons(enemies, gamedata):
             _cmsg("失去召主的爪牙化作餘燼,潰散於風中。", style="magenta")
-        # ---- R242 踏影·潛伏:安靜動作之後、敵人行動之前擲維持檢定 ----
-        # 維持 → 這一輪敵人命中你 −LURK_HIT_PENALTY(combat._hit_chain)、有友方時更常去打友方(pick_player_side_target);
-        # 失守 → 潛伏結束、先機消失,這一輪敵人攻擊視為突襲(overextended:閃避與格擋不計;沿用 R191 的效果,輪末移除)。
-        _ambush = None
-        if _lurk_quiet and combat.is_alive(player):
-            _lr = combat.lurk_resolve_round(player, enemies, state.rng)
-            if _lr == "held":
-                _cmsg("敵人在陰影中四下搜尋,沒能找到你。", style="cyan")
-            elif _lr == "found":
-                opening = False
-                _ambush = {"kind": "overextended", "turns": 1}
-                player.active_effects.append(_ambush)
-                _cmsg("你被搜出來了!敵人趁你露出的破綻搶攻。", style="bold red")
         # ---- 敵人階段(各自挑我方一個目標)----R71:隱遁不再無敵 → 敵人照常攻擊(隱遁只重置偷襲,防禦純靠 evasion)----
         for e in enemies:
             if not combat.is_alive(player):

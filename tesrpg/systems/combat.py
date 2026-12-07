@@ -1201,7 +1201,7 @@ def has_lurk(char) -> bool:
 
 
 def lurk_held(char) -> bool:
-    """本輪維持檢定已通過(只在敵人階段內為真;`_hit_chain` 與 `pick_player_side_target` 讀它)。"""
+    """本輪維持檢定已通過(擲在同伴階段之前、敵人階段結束後清除;只有 `_hit_chain` 防守側與敵方目標挑選 `pick_player_side_target` 讀它)。"""
     e = _lurk_effect(char)
     return bool(e and e.get("held"))
 
@@ -1240,13 +1240,14 @@ def lurk_hold_chance(player, n_alive: int) -> float:
 
 
 def lurk_pay_upkeep(player, gamedata: GameData) -> bool:
-    """扣本回合維持體力(R233:`lurk_spec` 已乘超重)。回 False = 體力不夠付 → 呼叫端結束潛伏(不算被搜出)。"""
+    """扣本回合維持體力(R233:`lurk_spec` 已乘超重)。回 False = 體力不夠付 → 呼叫端結束潛伏(不算被搜出),
+    且**不扣**剩餘體力(審查 F3:原先扣到 0 卻回 False,標籤說耗 N 實際耗光剩餘;選單在付不起時標「體力不足·潛伏將結束」)。
+    邊界:體力恰等於維持費 = 付得起(付完剩 0)。"""
     spec = lurk_spec(player, gamedata)
-    if not spec:
+    if not spec or player.fatigue < spec["upkeep"]:
         return False
-    paid = player.fatigue >= spec["upkeep"]
     player.fatigue = max(0, player.fatigue - spec["upkeep"])
-    return paid
+    return True
 
 
 def lurk_resolve_round(player, enemies: list, rng: RNG) -> str:
@@ -1271,16 +1272,30 @@ def lurk_clear_held(player) -> None:
         e["held"] = False
 
 
+# 潛伏的「安靜法術」= 自身 / 友方目標、**且有實際戰鬥效果**的類別(白名單)。審查 F2:只看 target 欄會讓羽落 / 念力 / 偵知 / 魅惑 / 隱形等
+# 沒有戰鬥效果的自身法術(與無事可除的驅散 / 淨疫、失敗的施法)全算安靜 → 變成花 8 體力 + 法力的「純等待」,與「沒有純等待動作」矛盾。
+# 兩個集合合起來必須涵蓋 spells.json 所有自身 / 友方目標法術的 effect.kind(tests/test_sneak100_r242 的分類守衛):新增法術類別時強迫明確歸類。
+LURK_QUIET_SPELL_KINDS = frozenset({"heal", "shield", "ward", "bound_weapon", "weapon_imbue", "summon", "reanimate",
+                                    "apply_status", "empower", "restore_fatigue"})
+LURK_LOUD_SPELL_KINDS = frozenset({"feather", "telekinesis", "detect_life", "charm", "invisibility", "scry",   # 非戰鬥效果
+                                   "dispel", "cure_disease"})          # 只在身上有東西可除時才有效果 → 一律算現身(寧可保守)
+
+
 def lurk_quiet_action(action: dict, gamedata: GameData, enemies: list) -> bool:
-    """潛伏中這個行動算不算「安靜動作」(維持潛伏):喝藥、塗毒、自身 / 友方目標的非敵對法術(含召喚)。
-    其餘(攻擊 / 敵對法術 / 逃跑 / 戰技…)一律結束潛伏。法術目標欄:enemy / all = 敵對;self / ally / allies = 安靜;
-    例外:自身目標的法術若實際指向敵人(聖騎士灼燒不死)→ 敵對。"""
+    """潛伏中這個行動算不算「安靜動作」(維持潛伏):喝藥、塗毒、自身 / 友方目標且有實際戰鬥效果的法術(含召喚)。
+    其餘(攻擊 / 敵對法術 / 無戰鬥效果的法術 / 失敗的施法 / 逃跑 / 戰技…)一律結束潛伏。法術目標欄:enemy / all = 敵對;
+    self / ally / allies = 看效果類別(`LURK_QUIET_SPELL_KINDS`);例外:自身目標的法術若實際指向敵人(聖騎士灼燒不死)→ 敵對;
+    `action["cast_ok"]` 為 False(run_battle 在施法後記下;無屍體 / 靈魂不足…的失敗施法沒有任何效果)→ 現身。"""
     t = action.get("type")
     if t in ("item", "coat"):
         return True
     if t == "cast":
+        if action.get("cast_ok") is False:
+            return False
         sp = gamedata.spells.get(action.get("spell_id"), {})
         if sp.get("target") not in ("self", "ally", "allies"):
+            return False
+        if (sp.get("effect") or {}).get("kind") not in LURK_QUIET_SPELL_KINDS:
             return False
         tgt = action.get("target")
         return tgt is None or not any(tgt is e for e in enemies)

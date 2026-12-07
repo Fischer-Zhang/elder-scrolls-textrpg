@@ -151,7 +151,7 @@
 | perk | kind | 數值 | 疊加 |
 |---|---|---|---|
 | 影刃·割喉 shadowblade(R242 取代舊「偷襲倍率 ×1.2」) | 主動戰技 | `mastery.throat_cut`:hp_frac 0.6、fatigue 20(乘超重);窗口 = 偷襲後的下一個行動(踉蹌餘韻 + 匕首流血);非首領且血量 ≤ 60% → 處決(零 rng、無視護甲物抗)、solo 首領 → 再施踉蹌 + 流血(不處決、無直接傷害) | 🔴**不再乘進 sneak_mult 鏈**(偷襲傷害與未選逐位元組同);弓的偷襲沒有流血 → 弓手用不了 |
-| 踏影·潛伏 shadowstep(R242 取代舊「隱遁成功率保底 0.15」) | 戰鬥內狀態 `lurk` | 隱遁成功後進入;安靜動作(喝藥 / 塗毒 / 自身·友方目標的非敵對法術)每次付 upkeep 8 體(乘超重)並擲維持檢定 = `restealth_chance`(used = 已潛伏回合、不吃連環踏影 / 翻滾;≥4 敵 ≈ 5%);維持 → 敵人命中你 −0.30(`LURK_HIT_PENALTY`,夾 0.05)、有友方時敵人打你的機率 0.55→0.15(`LURK_PLAYER_AGGRO`);失守 → 先機消失 + 該輪敵人攻擊視為突襲(overextended:閃避 / 格擋不計) | 🔴首領存活時進不去(`lurk_can_enter`);戰鬥內常駐(`BATTLE_LOCAL_KINDS`,離戰整包清);無「純等待」動作 |
+| 踏影·潛伏 shadowstep(R242 取代舊「隱遁成功率保底 0.15」) | 戰鬥內狀態 `lurk` | 隱遁成功後進入;安靜動作(喝藥 / 塗毒 / 自身·友方目標且有戰鬥效果的法術〔`combat.LURK_QUIET_SPELL_KINDS` 白名單;羽落 / 念力 / 隱形 / 驅散 / 淨疫與失敗的施法算現身〕)每次付 upkeep 8 體(乘超重;付不起 → 潛伏結束且不扣剩餘體力)並在**同伴階段之前**擲維持檢定(預覽 = 實擲) = `restealth_chance`(used = 已潛伏回合、不吃連環踏影 / 翻滾;≥4 敵 ≈ 5%);維持 → 敵人命中你 −0.30(`LURK_HIT_PENALTY`,夾 0.05)、有友方時敵人打你的機率 0.55→0.15(`LURK_PLAYER_AGGRO`);失守 → 先機消失 + 該輪敵人攻擊視為突襲(overextended:閃避 / 格擋不計) | 🔴首領存活時進不去(`lurk_can_enter`);戰鬥內常駐(`BATTLE_LOCAL_KINDS`,離戰整包清);無「純等待」動作 |
 | 致命烙印 deathmark | 破甲+耗體 | pen +0.35、fatigue15、turns4、cd6 | 🔴僅 follow-up(`not sneaking` 閘);最終 pen 夾0.85 |
 | approach_bonus | 偷襲機率 | 各 0.10/0.10/0.12(相加最高0.22) | 只動搶開場頻率,夾[0.05,0.97] |
 | 武器流派 weapon_mod | 傷害/命中/破甲 | power(偷襲前套)blade0.08(R191:刀劍 100 savage +0.12 已改主動戰技搏命連斬)、鈍器0.10、徒手0.15(R103:25 節點 fist_basics +0.05 已移除→改授 offbalance_unlock;R193:徒手 100 transcend_fist +0.10 已改主動戰技崩勁釋放,見失衡 ramp 列);hit/pen/recoil/fatigue/poise_stacks(擒拿手每擊 +1 層〔R240;原 poise_rate 0.6 倍率〕)/on_hit | 🔴power 偷襲倍率**之前**算但不吃倍率;同 target 相加、on_hit 取最後;poise_stacks 僅 hand_to_hand 命中時讀 |
