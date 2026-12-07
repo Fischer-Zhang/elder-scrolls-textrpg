@@ -979,6 +979,24 @@ def is_staggered(creature) -> bool:
     return any(e["kind"] == "stagger" and e["turns"] > 0 for e in creature.active_effects)
 
 
+def has_bleed(creature) -> bool:
+    """身上是否有流血(R242 影刃·割喉的資格讀取)。流血 = `{"kind": "dot", "element": "bleed"}`,來源是匕首的偷襲殘響
+    (combat.resolve_attack;弓只留踉蹌)。純讀、零 rng;流血是 DoT 不是控場 → 不走 `combat.afflicted`(那個只讀控場狀態)。"""
+    return any(e.get("kind") == "dot" and e.get("element") == "bleed" and e.get("turns", 0) > 0
+               for e in getattr(creature, "active_effects", []))
+
+
+def refresh_bleed(creature, magnitude: int, turns: int) -> None:
+    """R242 割喉對 solo 首領「再劃一刀」:刷新**同一道**流血(magnitude / turns 各取較大值、不疊第二道);沒有就新增。
+    與偷襲殘響同形(無 source 欄),所以 tick_effects / has_bleed 不需要認識新東西。"""
+    for e in getattr(creature, "active_effects", []):
+        if e.get("kind") == "dot" and e.get("element") == "bleed" and e.get("turns", 0) > 0:
+            e["magnitude"] = max(e.get("magnitude", 0), magnitude)
+            e["turns"] = max(e.get("turns", 0), turns)
+            return
+    creature.active_effects.append({"kind": "dot", "element": "bleed", "magnitude": magnitude, "turns": turns})
+
+
 def is_slowed(creature) -> bool:
     """中毒遲緩(R31 遲緩毒):降速度 + 命中(非失能,仍會行動)。"""
     return any(e["kind"] == "slow" and e["turns"] > 0 for e in creature.active_effects)

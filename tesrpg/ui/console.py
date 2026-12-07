@@ -2630,11 +2630,12 @@ _STATUS_TAG = {
     "guard_stance": "格擋姿態",   # R137:攻擊變緩·舉盾卸力減傷(常駐)
     "afterimage": "殘影",         # R186 幻影步:輕甲 100 殘影層(尾綴顯層數 ×N,見 _tag_num)
     "momentum": "氣勢",           # R187 解法二:殘影擊燃料(尾綴顯點數 ×N,見 _tag_num)
+    "lurk": "潛伏",               # R242 踏影·潛伏:隱遁成功後的持續狀態(常駐哨兵 → 不顯回合數)
 }
 _BUFF_KINDS = {"shield", "regen", "ward", "consecration", "empower", "berserk_buff",   # 增益(綠)
                "bound_weapon", "weapon_imbue", "resonance", "cascade",
                "battle_standard", "rally_banner", "shield_wall", "ride_evasion", "taunt", "guard_stance",
-               "afterimage", "momentum"}
+               "afterimage", "momentum", "lurk"}
 # 純內部記帳/冷卻標記 —— 不顯示於戰鬥卡片(避免 deathmark_cd/support_cd/atk_cooldown 等洩漏)
 _HIDDEN_TAG_KINDS = {"support_cd", "deathmark_cd", "atk_cooldown", "triage_ready", "prep_used", "second_breath_spent",   # R194 一氣呵成本場已用記帳
                      "quick_seal_spent",   # R203c 瞬發契印本場已用記帳(狀態由 _player_state_tags 的「瞬發契印 可用/已用」呈現)

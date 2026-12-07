@@ -859,11 +859,11 @@ def _repeat_option(player, gamedata: GameData, enemies: list, allies: list, mem)
 # D2:戰鬥動作分桶(scannable);grouped_menu 連續編號、回同 key → 下方 dispatch 完全不變。
 _COMBAT_BUCKETS = {
     "repeat": "攻擊", "attack": "攻擊", "aimed": "攻擊", "crippling": "攻擊",
-    "skirmish": "攻擊", "volley": "攻擊", "phantom_flurry": "攻擊", "reckless": "攻擊", "release": "攻擊", "charge": "攻擊", "skirmish_ride": "攻擊",
+    "skirmish": "攻擊", "volley": "攻擊", "phantom_flurry": "攻擊", "reckless": "攻擊", "release": "攻擊", "throat_cut": "攻擊", "charge": "攻擊", "skirmish_ride": "攻擊",
     "cast": "威能·戰技", "power": "威能·戰技", "racial_power": "威能·戰技",
     "standard": "威能·戰技", "rally": "威能·戰技", "vampire_charm": "威能·戰技", "deathmark": "威能·戰技",
     "guard": "架式", "wall": "架式",
-    "vanish": "應變", "item": "應變", "rest": "應變",
+    "vanish": "應變", "item": "應變", "coat": "應變", "rest": "應變",
     "leave": "脫戰", "flee": "脫戰",
 }
 _COMBAT_BUCKET_ORDER = ["攻擊", "威能·戰技", "架式", "應變", "脫戰"]
@@ -964,12 +964,22 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
     _rep = _repeat_option(player, gamedata, enemies, allies, mem)   # R113:一鍵重複上次動作(置頂)
     if _rep is not None:
         opts.insert(0, ("repeat", _rep))
+    # R242 踏影·潛伏:潛伏中,喝藥 / 塗毒 / 自身或友方目標的法術是「安靜動作」(維持潛伏、不丟偷襲先機),選單把維持機率與維持費標在選項上
+    # (預覽 = 實擲:機率走 combat.lurk_hold_chance、維持費走 combat.lurk_spec,與 run_battle 的維持檢定 / 扣體同一個出處)。
+    _lurk_on = combat.has_lurk(player) and bool(combat.lurk_spec(player, gamedata))
+    _lurk_tag = ""
+    if _lurk_on:
+        _lurk_tag = (f"潛伏維持{ui.pct(combat.lurk_hold_chance(player, len([e for e in enemies if combat.is_alive(e)])))}%"
+                     f"·耗{combat.lurk_spec(player, gamedata)['upkeep']}體")
     castable = _combat_castable(player, gamedata)   # R121 靈視/靈識僅地城揭露·排除;R204 握法衝突的束縛兵刃不列
     if any(magic.bound_conflict(player, gamedata, s) for s in player.spells):
         _hint_once("bound_grip", "（束縛兵刃的握法:雙手形〔束縛巨劍 / 戰斧〕不能與盾同持,雙手重盾下任何束縛兵刃都凝不出 —— 戰前先卸下盾牌。)")
     if castable and not player.beast_form:   # R144 現實邏輯:巨狼之爪無法結印施法
         if combat.casting_locked(player, gamedata):   # R220:雙手重盾姿態 → 仍列出但標「鎖定」(選了只會告知原因、不耗回合;與 magic.cast 的閘同一個判定)
             opts.append(("cast", "施法（鎖定 · 先收起格擋姿態)"))
+        elif _lurk_on:
+            opts.append(_combat_option("cast", f"施法（{_lurk_tag.replace('·', ' · ')} · 對敵施法會現身)",
+                                       f"{_lurk_tag}·對敵施法會現身"))   # R242:自身 / 友方目標 = 安靜動作(機率與維持費同時寫進完整標籤 → 終端退路與測試讀得到)
         else:
             opts.append(("cast", "施法"))
     if powers.usable_in(player, state, gamedata, "combat"):
@@ -1004,8 +1014,9 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
         pct = ui.pct(combat.vanish_chance(player, n_alive, vanish_used, gamedata))
         left = "∞" if vcap >= 99 else (vcap - vanish_used)
         # R71:隱遁不再閃避(敵照常攻擊)→ 純重獲偷襲先機;標籤如實說明
-        opts.append(_combat_option("vanish", f"隱遁再襲（重獲偷襲·不閃避·成功率 {pct}%,剩 {left} 次)",
-                                   f"偷襲·不閃避·{pct}%·剩{left}次"))
+        _vn_lurk = combat.lurk_can_enter(player, enemies, gamedata)   # R242:選了踏影·潛伏且無 solo 首領 → 成功後可潛伏
+        opts.append(_combat_option("vanish", f"隱遁再襲（重獲偷襲·不閃避·成功率 {pct}%,剩 {left} 次{'·成功可潛伏' if _vn_lurk else ''})",
+                                   f"偷襲·不閃避·{pct}%·剩{left}次{'·成功可潛伏' if _vn_lurk else ''}"))
     # 弓手「散兵」武技:持弓 + 選了對應 marksman 里程碑才開放(瞄準射 75 / 牽制射 50 / 散兵走位 50)
     # —— 不再「裝備弓即免費全給」;散兵走位選了即可用(解鎖自帶,不再要 sneak 隱遁),仍受每場 vanish 次數上限。
     if (gamedata.item(player.weapon).get("archetype") == "bow"
@@ -1015,7 +1026,9 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
         if mastery.has_bow_technique(player, gamedata, "crippling"):
             opts.append(_combat_option("crippling", "牽制射（削弱目標攻勢)", "削弱攻勢"))
         if mastery.has_bow_technique(player, gamedata, "skirmish") and vanish_used < vcap:
-            opts.append(_combat_option("skirmish", "散兵走位（射一箭後遁走)", "射後遁走"))
+            _sk_lurk = combat.lurk_can_enter(player, enemies, gamedata)   # R242:散兵走位的隱遁成功也能進潛伏 → 標籤同隱遁選項如實說明
+            opts.append(_combat_option("skirmish", f"散兵走位（射一箭後遁走{'·成功可潛伏' if _sk_lurk else ''})",
+                                       f"射後遁走{'·成功可潛伏' if _sk_lurk else ''}"))
         if mastery.has_bow_technique(player, gamedata, "volley") and sum(1 for e in enemies if combat.is_alive(e)) >= 2:
             _vp = ui.pct(formulas.VOLLEY_DAMAGE_FACTOR)      # R200:取自常數,不再寫死 60%
             opts.append(_combat_option("volley", f"箭雨（齊射全體 {_vp}% 傷害 · 倍耗體)", f"全體{_vp}%·倍耗體"))   # R136:單敵時無意義 → 不顯示
@@ -1061,6 +1074,14 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
                                    f"崩勁（釋放目標全部失衡層數 · 一記重擊 每層 +{_rl_pct}% 傷害 · 需目標失衡達 {_rl['min_stacks']} 層 · "
                                    f"不吃偷襲 · 命中後踉蹌(滿層時有機會改為擊倒),層數歸零(落空保留) · 額外耗 {_rl['fatigue']} 體力)",
                                    f"失衡≥{_rl['min_stacks']}層·每層+{_rl_pct}%·耗{_rl['fatigue']}體"))
+    # R242 影刃·割喉(sneak_100 shadowblade):主動戰技 —— 對帶著踉蹌 + 流血的目標割喉(非首領血量 ≤ 門檻 → 處決;solo 首領 → 再劃一刀)。
+    # 開放條件走 combat.throat_cut_mode(與實擲、sim 共用同一個判定 → 預覽 = 實擲)。
+    _tc = combat.throat_cut_spec(player, gamedata)
+    if _tc and any(combat.throat_cut_mode(player, e, gamedata) for e in enemies):
+        _tc_pct = int(round(_tc["hp_frac"] * 100))
+        opts.append(_combat_option("throat_cut",
+                                   f"🗡 割喉（對踉蹌 + 流血的目標 · 非首領血量 ≤ {_tc_pct}% 當場處決 · solo 首領改為再劃一刀 · 耗 {_tc['fatigue']} 體力)",
+                                   f"處決≤{_tc_pct}%血·首領再劃一刀·耗{_tc['fatigue']}體"))
     # 坐騎戰技(僅野外騎乘遭遇的第一回合;戰馬+近戰=衝鋒、獵馬+弓=騎射)
     if mounted and first_round and mounts.can_charge(player, gamedata, True):
         opts.append(_combat_option("charge", "🐎 衝鋒（坐騎開場突擊 · 長槍藉馬勢洞穿)", "開場突擊·長槍加成"))
@@ -1106,7 +1127,12 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
         opts.append(_combat_option("leave", "🕊 從容離去（敵意已全平息 · 安然脫身)", "安全脫戰"))
     # R126 戰鬥中用藥(耗一回合):持有消耗品時提供 —— 治療/續資源/淨疾/限時強化(use_item 全支援)
     if any(gamedata.item(s["id"]).get("kind") == "potion" for s in player.inventory):
-        opts.append(_combat_option("item", "🧪 用藥（喝下藥水 · 耗一回合)", "喝藥·耗1回合"))
+        opts.append(_combat_option("item", "🧪 用藥（喝下藥水 · 耗一回合" + (f" · {_lurk_tag.replace('·', ' · ')}" if _lurk_on else "") + ")",
+                                   "喝藥·耗1回合" + (f"·{_lurk_tag}" if _lurk_on else "")))
+    # R242 潛伏專屬:戰鬥內塗毒(原本只有備戰階段有;複用 inventory.coat_weapon)。只在潛伏中開放,耗一個潛伏回合。
+    if (_lurk_on and player.weapon != "fists"
+            and any(gamedata.item(s["id"]).get("kind") == "poison" for s in player.inventory)):
+        opts.append(_combat_option("coat", f"🧪 塗毒（潛伏中 · 把毒藥抹上刃口 · {_lurk_tag.replace('·', ' · ')})", f"抹毒上刃·{_lurk_tag}"))
     # R147 運動「調息」(耗一回合換回體·自動解除姿態):體力未滿時提供;運動越高、選開源里程碑回越多
     if player.fatigue < player.max_fatigue:
         _rest_amt = formulas.rest_fatigue_amount(player.skill("athletics")) + mastery.rest_bonus(player, gamedata)
@@ -1209,6 +1235,21 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
         if tgt is None:
             return _back()
         return {"type": "release", "target": tgt}
+    if choice == "throat_cut":                  # R242 割喉:只列「此刻割得下去」的敵人(選單閘 = combat.throat_cut_mode)
+        _tc_targets = [e for e in enemies if combat.throat_cut_mode(state.player, e, gamedata)]
+        tgt = _choose_enemy_target(state, gamedata, _tc_targets, allies, last=_last_tgt)
+        if tgt is None:
+            return _back()
+        return {"type": "throat_cut", "target": tgt}
+    if choice == "coat":                        # R242 潛伏中塗毒:選一瓶毒藥(執行走 run_battle 的 coat 分支,算一個潛伏回合)
+        poisons = list(dict.fromkeys(
+            s["id"] for s in player.inventory if gamedata.item(s["id"]).get("kind") == "poison"))
+        pid = ui.menu("塗哪瓶毒?(潛伏中的安靜動作)",
+                      [(p, f"{gamedata.item_name(p)} ×{inventory.count_item(player, p)}") for p in poisons],
+                      allow_back=True) if poisons else None
+        if pid is None:
+            return _back()
+        return {"type": "coat", "item_id": pid}
     if choice in ("aimed", "crippling", "skirmish", "deathmark", "charge", "skirmish_ride", "vampire_charm", "reckless"):   # 皆先選敵方目標(散兵武技 / 刺客烙印 / 坐騎戰技 / 吸血鬼魅惑)
         tgt = _choose_enemy_target(state, gamedata, enemies, allies, last=_last_tgt)
         if tgt is None:
@@ -1514,6 +1555,8 @@ def run_battle(state: GameState, gamedata: GameData, enemies, companions=None,
             tally_casualties()
             return "fled_enemy"
         vanish_success = False        # 本回合是否成功隱遁(R71:成功 → 只重置偷襲;不再跳過敵人階段)
+        _was_lurk = combat.has_lurk(player)   # R242 踏影·潛伏:進入本回合時是否處於潛伏(本回合的行動決定潛伏維持與否)
+        _lurk_quiet = False                    # 本回合是否做了「安靜動作」(維持檢定只在做了安靜動作的那一輪擲)
         # 怪物硬控(R43):恐懼/麻痺 → 玩家本回合無法行動 → 跳過選單與玩家階段(同伴/敵人照常,回合末 tick 解除)。
         # 防禦雙軌第二道(命中後)已由 willpower resisted_mind 機率擋下;此處只結算「已成功上身」的硬控。
         if magic.is_incapacitated(player):
@@ -1623,6 +1666,9 @@ def run_battle(state: GameState, gamedata: GameData, enemies, companions=None,
                     if combat.try_vanish(player, len(alive_e()), attempt, state.rng, gamedata):
                         vanish_success = True
                         _cmsg("你射出一箭,旋即翻身遁走 —— 重獲偷襲先機。", style="bold magenta")
+                        if combat.lurk_can_enter(player, enemies, gamedata):   # R242:散兵走位的隱遁成功也能進入潛伏
+                            combat.lurk_enter(player)
+                            _cmsg("你伏身暗處屏住氣息 —— 可以趁機做些準備,也可以直接出手。", style="bold magenta")
                     else:
                         _cmsg("你射後欲走,卻被敵人緊咬不放。", style="grey70")
                 if action["type"] in ("aimed", "crippling"):
@@ -1662,6 +1708,23 @@ def run_battle(state: GameState, gamedata: GameData, enemies, companions=None,
                 _rev = combat.release_strike(player, tgt, gamedata, state.rng, damage_mult=_df)
                 if _rev is not None:
                     ui.combat_event(_rev, gamedata)
+        elif action["type"] == "throat_cut":   # R242 影刃·割喉:非首領 ≤ 門檻血量 → 處決;solo 首領 → 再劃一刀(重施踉蹌 + 流血)
+            tgt = action["target"]
+            if combat.is_alive(tgt):
+                _tcr = combat.throat_cut(player, tgt, gamedata, state.rng)
+                if _tcr["mode"] == "execute":
+                    _cmsg(f"你自陰影中欺近,一刀割開{tgt.name}的喉嚨 —— 牠倒下了。", style="bold red")
+                elif _tcr["mode"] == "wound":
+                    _cmsg(f"你在{tgt.name}的舊傷上再劃一刀 —— 牠踉蹌失措,傷口重新裂開(每回合流血 {_tcr['bleed']})。", style="bold red")
+                else:
+                    _cmsg("此刻割不下去。", style="grey70")
+                if _tcr["mode"] is not None:   # 做什麼練什麼:割喉練潛行(同隱遁成功 / 偷襲命中的 COMBAT_SNEAK_XP)
+                    ui.show_events(progression.use_skill(player, gamedata, "sneak", formulas.COMBAT_SNEAK_XP), gamedata, combat=True)
+        elif action["type"] == "coat":   # R242 潛伏中塗毒(複用備戰的 inventory.coat_weapon;戰鬥內原本沒有這個入口;算一個潛伏回合)
+            if inventory.coat_weapon(player, gamedata, action["item_id"]):
+                _cmsg(f"你屏息把{gamedata.item_name(action['item_id'])}抹上了刃口。", style="green")
+            else:
+                _cmsg("這瓶毒塗不上去。", style="grey70")
         elif action["type"] == "charge":   # 坐騎「衝鋒」(開場;近戰/長槍;不走偷襲倍率,受 solo 夾限)
             tgt = action["target"]
             if combat.is_alive(tgt):
@@ -1781,11 +1844,27 @@ def run_battle(state: GameState, gamedata: GameData, enemies, companions=None,
                                                      formulas.COMBAT_DODGE_XP), gamedata, combat=True)   # R167 #6
                 _cmsg("你遁回陰影,重獲偷襲先機 —— 但敵人並未被甩脫,下一擊將再度致命。",
                            style="bold magenta")
+                if combat.lurk_can_enter(player, enemies, gamedata):   # R242 踏影·潛伏:選了且無 solo 首領 → 進入潛伏
+                    combat.lurk_enter(player)
+                    _cmsg("你屏住氣息融入陰影 —— 接下來可以趁機做些準備(喝藥、補增益、塗毒),也可以直接出手。", style="bold magenta")
             else:
                 _cmsg("隱遁失敗!你的身形仍暴露在敵人眼前。", style="red")
 
-        # 隱遁成功 → 重新點亮偷襲(下一次攻擊再吃 sneak 倍率);其餘行動後敵人已警覺
-        opening = vanish_success
+        # R242 踏影·潛伏:進入本回合時在潛伏 → 安靜動作(喝藥 / 塗毒 / 自身或友方目標的非敵對法術)維持,其餘一律現身
+        # (出手 = 偷襲,吃先機;敵對法術 / 逃跑 / 戰技…也現身)。維持要付維持體力;付不起 → 潛伏結束(不算被搜出、沒有突襲)。
+        if _was_lurk:
+            if vanish_success:
+                pass   # 潛伏中再度隱遁 / 散兵走位成功 = 重新藏好:潛伏延續(已潛伏回合數不重置;這一輪不算安靜動作,敵人照常攻擊 R71)
+            elif combat.is_alive(player) and combat.lurk_quiet_action(action, gamedata, enemies):
+                _lurk_quiet = True
+                if not combat.lurk_pay_upkeep(player, gamedata):
+                    combat.lurk_end(player)
+                    _lurk_quiet = False
+                    _cmsg("你體力不繼,屏不住氣息了 —— 潛伏結束。", style="grey70")
+            else:
+                combat.lurk_end(player)
+        # 隱遁成功 → 重新點亮偷襲(下一次攻擊再吃 sneak 倍率);R242:潛伏中先機不因安靜動作而消失;其餘行動後敵人已警覺
+        opening = vanish_success or combat.has_lurk(player)
 
         # 玩家階段可能殺死(被擒魂的)敵人 → 統一記錄(涵蓋單體/AoE/星座之力)
         for e in enemies:
@@ -1838,6 +1917,19 @@ def run_battle(state: GameState, gamedata: GameData, enemies, companions=None,
         # R134 殺王=爪牙潰散(玩家/同伴階段擊殺召主 → 爪牙不再行動,即刻潰散)
         if combat.scatter_orphan_summons(enemies, gamedata):
             _cmsg("失去召主的爪牙化作餘燼,潰散於風中。", style="magenta")
+        # ---- R242 踏影·潛伏:安靜動作之後、敵人行動之前擲維持檢定 ----
+        # 維持 → 這一輪敵人命中你 −LURK_HIT_PENALTY(combat._hit_chain)、有友方時更常去打友方(pick_player_side_target);
+        # 失守 → 潛伏結束、先機消失,這一輪敵人攻擊視為突襲(overextended:閃避與格擋不計;沿用 R191 的效果,輪末移除)。
+        _ambush = None
+        if _lurk_quiet and combat.is_alive(player):
+            _lr = combat.lurk_resolve_round(player, enemies, state.rng)
+            if _lr == "held":
+                _cmsg("敵人在陰影中四下搜尋,沒能找到你。", style="cyan")
+            elif _lr == "found":
+                opening = False
+                _ambush = {"kind": "overextended", "turns": 1}
+                player.active_effects.append(_ambush)
+                _cmsg("你被搜出來了!敵人趁你露出的破綻搶攻。", style="bold red")
         # ---- 敵人階段(各自挑我方一個目標)----R71:隱遁不再無敵 → 敵人照常攻擊(隱遁只重置偷襲,防禦純靠 evasion)----
         for e in enemies:
             if not combat.is_alive(player):
@@ -1888,6 +1980,9 @@ def run_battle(state: GameState, gamedata: GameData, enemies, companions=None,
             _infect_player(ev)    # 疾病傳染:依種類分派(與 R191 搏命連斬的還擊共用)
         for e in enemies:          # 敵人階段可能因「重甲反震」反殺被擒魂的敵 → 補記擒魂(免漏靈魂石)
             note_trap(e)
+        combat.lurk_clear_held(player)                                  # R242:維持只管這一輪敵人階段
+        if _ambush is not None and _ambush in player.active_effects:
+            player.active_effects.remove(_ambush)                       # 突襲只存在於這一輪(不跨回合)
 
         # ---- 回合結束:持續傷害/狀態計時 ----
         # 意志「施法續航」:戰鬥每回合被動回魔(base-40 中性;巨魔像座不自然回魔,沿用既有設定)

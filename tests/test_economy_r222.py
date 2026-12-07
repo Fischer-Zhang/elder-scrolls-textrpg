@@ -27,6 +27,7 @@ import tesrpg.ui.console as ui
 ui.console = Console(file=io.StringIO(), force_terminal=True, width=100)
 
 import sim_economy as E
+from tesrpg import formulas as F
 from tesrpg import main as M
 from tesrpg.rng import RNG
 from tesrpg.state import GameState
@@ -282,11 +283,15 @@ def test_income_and_sink_measurements_run_on_real_data():
         assert abs(world.sell_price(c, gd, "ruby") - round(50 * sell)) <= 1
 
 
-# --- 7 影刃說明 -------------------------------------------------------------
-def test_shadowblade_description_states_the_real_multiplier():
-    opt = next(o for n in gd.mastery for o in n["options"] if o["opt_id"] == "shadowblade")
-    assert f"×{1 + opt['mult_bonus']:g}" in opt["desc"], opt["desc"]      # 資料 0.2 → 說明須寫 ×1.2
-    assert "×1.5" not in opt["desc"]
+# --- 7 影刃 / 踏影說明(R242:兩者都改成戰技,說明須寫資料裡的真數字)------------------------
+def test_sneak100_descriptions_state_the_real_numbers():
+    opts = {o["opt_id"]: o for n in gd.mastery if n["id"] == "sneak_100" for o in n["options"]}
+    cut, lurk = opts["shadowblade"], opts["shadowstep"]
+    assert f"{round(cut['hp_frac'] * 100)}%" in cut["desc"], cut["desc"]          # 資料 0.6 → 說明須寫 60%
+    assert f"{cut['fatigue']} 體力" in cut["desc"], cut["desc"]                     # 資料 20 → 說明須寫 20 體力
+    assert f"{lurk['upkeep']} 體力" in lurk["desc"], lurk["desc"]                   # 資料 8 → 說明須寫 8 體力
+    assert f"{round(F.LURK_HIT_PENALTY * 100)}%" in lurk["desc"], lurk["desc"]      # 常數 0.30 → 說明須寫 30%
+    assert "×1.2" not in cut["desc"] and "×1.5" not in cut["desc"]                  # 舊倍率說明不得殘留
 
 
 # --- 8 突變:守衛真的會紅 ------------------------------------------------------

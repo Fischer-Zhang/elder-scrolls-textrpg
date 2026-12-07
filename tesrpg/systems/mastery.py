@@ -49,10 +49,12 @@ _IMPLEMENTED_KINDS = {
     "enchant_potency", "fear_on_hit", "regen_on_low", "merchant_bonus",
     "poison_unlock",   # 煉金深化(R31):解鎖特殊毒型家族(weaken/slow/fear)+ 毒效延長
 
-    # P4 潛行系:閃避、隱遁下限、偷襲倍率(刺客 apex,受 >3 敵反制)、連環隱遁(無重複遞減)、
+    # P4 潛行系:閃避、隱遁下限、連環隱遁(無重複遞減)、
     # 潛近頻率、輕甲潛行減噪、偵查備戰、弱點揭露門檻、開鎖器不折、補貨量、威嚇下限。
+    # R242 潛行 100 重設計:影刃 sneak_mult_bonus(偷襲倍率 ×1.2)→ throat_cut 割喉戰技;踏影 vanish_floor 0.15 → lurk 潛伏狀態機
+    # (vanish_floor kind 仍保留:雜技 75 翻滾還在用)。
     "vanish_unlock",   # 潛行 25:解鎖戰中隱遁(單一 perk 自動授予;gate 走 has_vanish=門檻已達)
-    "evasion_bonus", "vanish_floor", "sneak_mult_bonus", "vanish_relentless", "approach_bonus",
+    "evasion_bonus", "vanish_floor", "throat_cut", "lurk", "vanish_relentless", "approach_bonus",
     "armor_sneak_relief", "prep_bonus", "recon_resist_read", "pick_no_break",
     "restock_bonus", "intimidate_floor",
     # speechcraft 功能化(混合):衛兵說退槓桿、戰陣號令(鼓舞盟友)。
@@ -598,15 +600,29 @@ def momentum(char, gamedata: GameData) -> dict:
 
 
 def vanish_floor(char, gamedata: GameData) -> float:
-    """踏影/翻滾脫離:隱遁成功率的保底下限(多來源取最高:acrobatics 0.10 vs sneak 0.15)。"""
+    """翻滾脫離:隱遁成功率的保底下限(多來源取最高;R242 起出貨資料只剩 acrobatics_75 tumble 0.10 一個來源,sneak 的 0.15 已隨踏影改成「潛伏」移除)。"""
     return max((o.get("floor", 0.0)
                for o in _chosen_options_by_kind(char, gamedata, "vanish_floor")), default=0.0)
 
 
-def sneak_mult_bonus(char, gamedata: GameData) -> float:
-    """影刃·暗殺宗師:偷襲倍率額外 ×(1+mult_bonus)。刺客 apex 的核心 —— 對 ≤3 敵可無傷清場;
-    反制不靠秒殺率上限,而靠『>3 敵潛匿大減 + 隱遁耗體』(見 formulas)。調此值務必重跑 sim_assassin.py。"""
-    return _param(char, gamedata, "sneak_mult_bonus", "mult_bonus", 0.0)
+def throat_cut(char, gamedata: GameData) -> dict:
+    """R242 影刃·割喉(sneak_100 shadowblade):戰技參數 {"hp_frac": 處決血量門檻, "fatigue": 耗體};未選 / 非玩家 → {}。
+    取代舊的偷襲倍率 ×1.2(`sneak_mult_bonus`,對首領被 40% 夾限吞掉、對非首領怪本來就多被秒殺 → 量測 ≈ 0)。
+    純讀 getter、零 rng;耗體乘超重由 `combat.throat_cut_spec` 處理(R233:固定耗體單一出處)。"""
+    e = _chosen_option_by_kind(char, gamedata, "throat_cut")
+    if not e:
+        return {}
+    return {"hp_frac": float(e.get("hp_frac", 0.6)), "fatigue": int(e.get("fatigue", 20))}
+
+
+def lurk_spec(char, gamedata: GameData) -> dict:
+    """R242 踏影·潛伏(sneak_100 shadowstep):潛伏參數 {"upkeep": 每個潛伏回合維持體力};未選 / 非玩家 → {}。
+    取代舊的隱遁保底 0.15(只在 ≥4 敵或第 3 次嘗試才起作用 → 群戰死亡率 Δ 0.0 ± 0.9pp)。
+    維持體力乘超重由 `combat.lurk_spec` 處理(R233);維持檢定 / 減傷常數在 formulas(LURK_*)。"""
+    e = _chosen_option_by_kind(char, gamedata, "lurk")
+    if not e:
+        return {}
+    return {"upkeep": int(e.get("upkeep", 8))}
 
 
 def has_vanish(char, gamedata: GameData) -> bool:

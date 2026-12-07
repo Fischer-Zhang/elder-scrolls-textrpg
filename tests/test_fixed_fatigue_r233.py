@@ -479,6 +479,8 @@ REGISTRY = {
     ("tesrpg/systems/combat.py", "misdirect_redirect"): (_S, 1, "scaled_fatigue"),
     ("tesrpg/systems/combat.py", "reckless_flurry"): (_S, 1, "reckless_spec("),
     ("tesrpg/systems/combat.py", "release_strike"): (_S, 1, "release_spec("),
+    ("tesrpg/systems/combat.py", "throat_cut"): (_S, 1, "throat_cut_spec("),                  # R242:影刃·割喉(耗體乘超重)
+    ("tesrpg/systems/combat.py", "lurk_pay_upkeep"): (_S, 1, "lurk_spec("),                   # R242:踏影·潛伏(每回合維持乘超重)
     ("tesrpg/systems/combat.py", "player_attack_cost"): (_S, 1, "attack_fatigue_cost("),      # R232:通用(`fatigue_mult`)
     ("tesrpg/systems/combat.py", "player_vanish_cost"): (_S, 1, "fatigue_mult("),             # R232:通用
     ("tesrpg/systems/magic.py", "cast"): (_S, 1, "spell_fatigue_cost("),                      # R232:通用

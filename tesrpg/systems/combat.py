@@ -132,7 +132,8 @@ def pick_player_side_target(player: Character, allies: list, rng: RNG):
                 if any(e.get("kind") == "taunt" and e.get("turns", 0) > 0 for e in getattr(a, "active_effects", []))]
     if taunters and rng.chance(TAUNT_AGGRO_CHANCE):
         return rng.choice(taunters)
-    if not living_allies or rng.chance(0.55):
+    # R242 踏影·潛伏:維持成功的那一輪敵人更常去打友方(只換機率,rng 呼叫順序不變;未潛伏 → 0.55 → 與舊版逐位元組同)
+    if not living_allies or rng.chance(formulas.LURK_PLAYER_AGGRO if lurk_held(player) else 0.55):
         return player
     return rng.choice(living_allies)
 
@@ -487,7 +488,9 @@ QUICK_SEAL_SPENT = "quick_seal_spent"
 # R215 變化 75「瞬發護體」(alteration_75 · opt_id quick_ward;使用者 2026-11-25 拍板):每場第一道**自我護盾**法術免耗回合,結構同上、記帳獨立
 QUICK_WARD_SPENT = "quick_ward_spent"
 # 每場戰鬥重新開始時要剝掉的戰鬥內累積 / 記帳效果(main.run_battle 入戰與備戰後共用單一出處;新增同類記帳效果請加在這裡)
-BATTLE_LOCAL_KINDS = ("cascade", "afterimage", "momentum", "second_breath_spent", QUICK_SEAL_SPENT, QUICK_WARD_SPENT)
+# R242 潛伏狀態(踏影·潛伏):戰鬥內持續狀態,離戰 / 入戰整包清、preserve_buffs 剝除(不跨地城樓層帶著潛伏走)。
+LURK_KIND = "lurk"
+BATTLE_LOCAL_KINDS = ("cascade", "afterimage", "momentum", "second_breath_spent", QUICK_SEAL_SPENT, QUICK_WARD_SPENT, LURK_KIND)
 
 
 def _quick_seal_used(player) -> bool:
@@ -1119,6 +1122,171 @@ def reckless_flurry(player, target, gamedata: GameData, rng: RNG, damage_mult=1.
         yield ("counter", ev)
 
 
+# ---- R242 潛行 100 重設計:影刃·割喉 / 踏影·潛伏(sneak_100;使用者 2026-12-07 拍板 N1 + M1)----
+# 取代舊的「偷襲倍率 ×1.2」與「隱遁成功率保底 0.15」:量測兩者對結局的影響都 ≈ 0(影刃:48 隻 solo 王中 43 隻本來就超過 40% 夾限;
+# 踏影:保底只在 ≥4 敵或第 3 次嘗試才起作用,群戰死亡率 Δ 0.0 ± 0.9pp)。
+# 🔴 兩者對 solo 首領都不改變任何傷害數字:割喉對首領只重新施加踉蹌 + 流血(不處決);潛伏在 solo 首領存活時無法進入。
+# 🔴 兩者皆純讀 getter + 戰技 / 狀態:未選 → 全部回中性、零 rng,既有構築逐位元組不變(除了被取代的 ×1.2 本身)。
+
+# ·· N1 影刃·割喉:偷襲沒殺掉時匕首留下踉蹌 + 流血(resolve_attack 的暗殺殘響);下一個行動可主動「割喉」。
+def throat_cut_spec(player, gamedata: GameData) -> dict:
+    """割喉參數 {"hp_frac": 處決血量門檻, "fatigue": 耗體};未選 / 獸形 / 非玩家 → {}。
+    R233:耗體乘超重(`_spec_with_scaled_fatigue`;閘 / 扣除 / 選單標籤都讀這份 → 預覽 = 實擲)。"""
+    if not _is_player(player) or _is_beast(player):
+        return {}
+    return _spec_with_scaled_fatigue(mastery.throat_cut(player, gamedata), "fatigue", player, gamedata)
+
+
+def _bloodless(target, gamedata: GameData) -> bool:
+    """無血肉之軀(白骨 / 幽魂 / 構造體 / 元素 / 蛛類 / 植物 …)= 毒免疫:沒有喉嚨可割(R138b 現實邏輯)。
+    判準沿用 R139 rubric「無血肉 / 無代謝之軀不可被下毒」,且與毒傷害走同一個函式(`resist_multiplier(…, "poison")` 為 0 即免疫)→
+    日後新增無血肉怪只要依 R139 配毒免疫,就自動沒有喉嚨可割,不需另外維護一份清單。"""
+    return formulas.resist_multiplier(magic.entity_resist(target, gamedata), "poison") <= 0.0
+
+
+def throat_cut_mode(player, target, gamedata: GameData) -> str | None:
+    """對 target 能不能割喉、屬哪種結果(選單閘 / 實擲 / sim 共用同一個判定):
+      'execute'  非首領且血量 ≤ hp_frac × 最大血 → 當場處決;
+      'wound'    solo 首領 → 不處決,改為再劃一刀(重新施加踉蹌 + 流血;使用者 2026-12-07「給踉蹌+流血」);
+      None       不可用。
+    資格:已選 ∧ 目標活著 ∧ 有血有喉(非 `_bloodless`)∧ 體力付得起 ∧ 目標此刻帶踉蹌(走 `afflicted` 唯一入口,含 2 回合餘韻 →
+    窗口 = 偷襲後的下一個行動)∧ 身上有流血(`magic.has_bleed`;只有匕首的偷襲會留下流血,弓只留踉蹌)。"""
+    spec = throat_cut_spec(player, gamedata)
+    if not spec or not is_alive(target) or player.fatigue < spec["fatigue"]:
+        return None
+    if not (afflicted(target, ("stagger",)) and magic.has_bleed(target)) or _bloodless(target, gamedata):
+        return None
+    if _is_solo(target, gamedata):
+        return "wound"
+    mx = getattr(target, "max_health", 0) or _get_hp(target)
+    return "execute" if _get_hp(target) <= spec["hp_frac"] * mx else None
+
+
+def throat_cut(player, target, gamedata: GameData, rng: RNG) -> dict:
+    """割喉(R242)。回傳 {"mode": "execute"|"wound"|None, "killed": bool, "bleed": int?};不可用 → mode None(不扣體力)。
+    execute:不擲命中 / 傷害骰、無視護甲與物抗;玩家親手擊殺 → 氣勢 / 殺勢回體照算(與 resolve_attack 同一組呼叫);
+    戰利品 / 任務 / 擒魂由戰鬥結束的統一結算處理(同任何擊殺)。
+    wound:軟控走 `magic.apply_control`(R44)、流血走 `magic.refresh_bleed`(同一道傷口刷新、不疊第二道)。"""
+    mode = throat_cut_mode(player, target, gamedata)
+    if mode is None:
+        return {"mode": None, "killed": False}
+    spec = throat_cut_spec(player, gamedata)
+    player.fatigue = max(0, player.fatigue - spec["fatigue"])
+    if mode == "execute":
+        _set_hp(target, 0)
+        momentum_on_kill(player, target, gamedata)
+        fatigue_on_kill(player, target, gamedata)
+        return {"mode": mode, "killed": True}
+    magic.apply_control(target, "stagger", gamedata, rng, turns=1)
+    mag = formulas.sneak_bleed_magnitude(player.skill("sneak"), player.skill("alchemy"))
+    magic.refresh_bleed(target, mag, formulas.SNEAK_BLEED_TURNS)
+    return {"mode": mode, "killed": False, "bleed": mag}
+
+
+# ·· M1 踏影·潛伏:隱遁成功後的持續狀態(戰鬥內 effect `lurk`,PERSISTENT_TURNS;離戰整包清)。
+# 潛伏中做「安靜動作」(喝藥 / 塗毒 / 自身或友方目標的非敵對法術)不丟偷襲先機;每個安靜動作之後、敵人行動之前擲維持檢定:
+#   維持 → 這一輪敵人命中你 −LURK_HIT_PENALTY、有友方時更常去打友方(LURK_PLAYER_AGGRO);
+#   失守 → 潛伏結束、先機消失,這一輪敵人攻擊視為突襲(overextended:閃避與格擋不計)。
+# 維持機率 = `restealth_chance`(used = 已潛伏回合數;不吃連環踏影 / 翻滾)→ >3 敵陡降,大群反制天然成立;純等待不存在(沒有這個行動)。
+def _lurk_effect(char) -> dict | None:
+    for e in getattr(char, "active_effects", []):
+        if e.get("kind") == LURK_KIND and e.get("turns", 0) > 0:
+            return e
+    return None
+
+
+def has_lurk(char) -> bool:
+    """此刻是否處於潛伏狀態(含「已進入、本輪尚未維持檢定」)。"""
+    return _lurk_effect(char) is not None
+
+
+def lurk_held(char) -> bool:
+    """本輪維持檢定已通過(只在敵人階段內為真;`_hit_chain` 與 `pick_player_side_target` 讀它)。"""
+    e = _lurk_effect(char)
+    return bool(e and e.get("held"))
+
+
+def lurk_rounds(char) -> int:
+    e = _lurk_effect(char)
+    return int(e.get("rounds", 0)) if e else 0
+
+
+def lurk_spec(player, gamedata: GameData) -> dict:
+    """潛伏參數 {"upkeep": 每個潛伏回合維持體力};未選 / 獸形 / 非玩家 → {}。R233:維持量乘超重(單一出處)。"""
+    if not _is_player(player) or _is_beast(player):
+        return {}
+    return _spec_with_scaled_fatigue(mastery.lurk_spec(player, gamedata), "upkeep", player, gamedata)
+
+
+def lurk_can_enter(player, enemies: list, gamedata: GameData) -> bool:
+    """隱遁成功時能否進入潛伏:已選 ∧ 場上無 solo 首領存活(首領死咬,躲不了;維持現行「隱遁只重獲先機」)。"""
+    return bool(lurk_spec(player, gamedata)) and not any(is_alive(e) and _is_solo(e, gamedata) for e in enemies)
+
+
+def lurk_enter(player) -> None:
+    if not has_lurk(player):
+        player.active_effects.append({"kind": LURK_KIND, "turns": PERSISTENT_TURNS, "rounds": 0, "held": False})
+
+
+def lurk_end(player) -> None:
+    player.active_effects[:] = [e for e in player.active_effects if e.get("kind") != LURK_KIND]
+
+
+def lurk_hold_chance(player, n_alive: int) -> float:
+    """維持檢定機率(選單預覽與實擲共用的單一出處)。直接用隱遁成功率公式:1 敵 90 / 65 / 40 / 15%、2 敵 72 / 47 / 22 / 5%、
+    3 敵 54 / 29 / 5%、≥4 敵 ≈ 5%(潛行 100、雜技 0;已潛伏回合數 0 / 1 / 2 / 3)。刻意 relentless=False、floor=0:不與連環踏影 / 翻滾綁死。"""
+    return formulas.restealth_chance(player.skill("sneak"), player.skill("acrobatics"), max(1, n_alive),
+                                     lurk_rounds(player), False, 0.0)
+
+
+def lurk_pay_upkeep(player, gamedata: GameData) -> bool:
+    """扣本回合維持體力(R233:`lurk_spec` 已乘超重)。回 False = 體力不夠付 → 呼叫端結束潛伏(不算被搜出)。"""
+    spec = lurk_spec(player, gamedata)
+    if not spec:
+        return False
+    paid = player.fatigue >= spec["upkeep"]
+    player.fatigue = max(0, player.fatigue - spec["upkeep"])
+    return paid
+
+
+def lurk_resolve_round(player, enemies: list, rng: RNG) -> str:
+    """安靜動作之後、敵人行動之前的維持檢定(單一決策點;main 與 sim 共用):
+    回 'held'(維持:設 held 旗標,已潛伏回合 +1)/ 'found'(失守:潛伏結束)/ 'none'(不在潛伏中)。
+    呼叫端負責 'found' 時的後果(先機消失 + 這一輪敵人攻擊加 overextended)。"""
+    e = _lurk_effect(player)
+    if e is None:
+        return "none"
+    n = len([x for x in enemies if is_alive(x)])
+    if rng.chance(lurk_hold_chance(player, n)):
+        e["held"] = True
+        e["rounds"] = int(e.get("rounds", 0)) + 1
+        return "held"
+    lurk_end(player)
+    return "found"
+
+
+def lurk_clear_held(player) -> None:
+    e = _lurk_effect(player)
+    if e is not None:
+        e["held"] = False
+
+
+def lurk_quiet_action(action: dict, gamedata: GameData, enemies: list) -> bool:
+    """潛伏中這個行動算不算「安靜動作」(維持潛伏):喝藥、塗毒、自身 / 友方目標的非敵對法術(含召喚)。
+    其餘(攻擊 / 敵對法術 / 逃跑 / 戰技…)一律結束潛伏。法術目標欄:enemy / all = 敵對;self / ally / allies = 安靜;
+    例外:自身目標的法術若實際指向敵人(聖騎士灼燒不死)→ 敵對。"""
+    t = action.get("type")
+    if t in ("item", "coat"):
+        return True
+    if t == "cast":
+        sp = gamedata.spells.get(action.get("spell_id"), {})
+        if sp.get("target") not in ("self", "ally", "allies"):
+            return False
+        tgt = action.get("target")
+        return tgt is None or not any(tgt is e for e in enemies)
+    return False
+
+
 # ---- R193 崩勁釋放(hand_to_hand_100 transcend_fist·`release` 子欄;使用者拍板「崩勁釋放」方向)----
 # 主動戰技(非被動數值):徒手把目標身上累積的失衡層「一口氣釋放」成一記重擊,傷害 ×(1+per_stack×層數),命中後層數歸零。
 # 🔴 sneak_attack=False(永不吃偷襲倍率 → 不碰 SOLO_SNEAK 夾)、照常吃護甲/物抗(走 resolve_attack,無任何穿透)、
@@ -1223,6 +1391,8 @@ def _hit_chain(attacker, defender, wpn_skill, speed, wmod, fr, defender_blocking
         chance = max(0.05, chance - formulas.slow_hit_penalty(magic.slow_factor(attacker)))
     if (benumb := magic.benumb_hit_penalty(attacker)):   # 凍麻(冰系法術控場):純減命中(magnitude 驅動,各自夾 0.05)
         chance = max(0.05, chance - benumb)
+    if _is_player(defender) and lurk_held(defender):     # R242 踏影·潛伏維持中:敵人找不準你(防守方側;命中鏈唯一一處,同踉蹌的減成量)
+        chance = max(0.05, chance - formulas.LURK_HIT_PENALTY)
     if overload_hit:            # R232 超重:身背重物難以發揮 → 命中後減(同踉蹌 / 遲緩 / 凍麻:夾 0.05;放在偷襲下限之前 → 偷襲先機不被吃掉;呼叫端只對玩家攻擊方傳)
         chance = min(chance, max(encumbrance.HIT_FLOOR, chance - overload_hit))   # 只減不增:本來就低於 0.05 的命中不會被地板「抬」上去(玩家端已先夾 ≥ 0.05,實際不可達;防呆)
     if sneaking:
@@ -1308,7 +1478,6 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
     sneak_mult = (formulas.sneak_attack_multiplier(attacker.skill("sneak"))
                   * formulas.archetype_sneak_bonus(archetype)
                   * formulas.night_mother_sneak_bonus(attacker.factions.get("dark_brotherhood", -1))
-                  * (1 + mastery.sneak_mult_bonus(attacker, gamedata))   # 里程碑「影刃」:apex 偷襲倍率
                   * formulas.armor_sneak_mult_factor(inventory.armor_worn_weight(attacker, gamedata),
                                                      mastery.armor_sneak_relief(attacker, gamedata))  # R70 重甲爆發打折(W=0 起罰);R72 里程碑「無聲披掛」relief 對稱免之
                   ) if sneaking else None
@@ -2013,7 +2182,7 @@ def can_vanish(player: Character, gamedata: GameData | None = None) -> bool:
 
 def vanish_chance(player: Character, n_alive: int, used: int, gamedata: GameData | None = None) -> float:
     relentless = floor = 0.0
-    if gamedata is not None:                       # 里程碑「連環踏影」(免重複遞減)/「踏影」(保底下限)
+    if gamedata is not None:                       # 里程碑「連環踏影」(免重複遞減)/「翻滾脫離」(保底下限;R242 起踏影不再有保底)
         relentless = mastery.has_vanish_relentless(player, gamedata)
         floor = mastery.vanish_floor(player, gamedata)
     return formulas.restealth_chance(player.skill("sneak"), player.skill("acrobatics"), n_alive, used,
@@ -2021,7 +2190,8 @@ def vanish_chance(player: Character, n_alive: int, used: int, gamedata: GameData
 
 
 def try_vanish(player: Character, n_alive: int, used: int, rng: RNG, gamedata: GameData | None = None) -> bool:
-    """嘗試隱遁再襲:成功回傳 True(由 run_battle 跳過本回合敵人攻擊並重置偷襲)。"""
+    """嘗試隱遁再襲:成功回傳 True(由 run_battle 重置偷襲先機;R71 起敵人**仍照常攻擊**、不再跳過——隱遁不閃避;
+    R242:選了踏影·潛伏且場上無 solo 首領 → 成功後另進入潛伏狀態,見 `lurk_*`)。"""
     return rng.chance(vanish_chance(player, n_alive, used, gamedata))
 
 
@@ -2092,7 +2262,6 @@ def estimate_sneak_damage(player: Character, gamedata: GameData, creature: Creat
         raw *= (formulas.sneak_attack_multiplier(player.skill("sneak"))
                 * formulas.archetype_sneak_bonus(archetype)
                 * formulas.night_mother_sneak_bonus(player.factions.get("dark_brotherhood", -1))
-                * (1 + mastery.sneak_mult_bonus(player, gamedata))   # 里程碑「影刃」
                 * formulas.armor_sneak_mult_factor(inventory.armor_worn_weight(player, gamedata),
                                                    mastery.armor_sneak_relief(player, gamedata)))  # 與 resolve_attack 一致:重量折扣 + R72 無聲披掛 relief
     raw += power_bonus

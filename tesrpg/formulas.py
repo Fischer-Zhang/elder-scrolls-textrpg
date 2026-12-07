@@ -410,8 +410,9 @@ def sneak_attack_multiplier(sneak_skill: int) -> float:
 
 NIGHT_MOTHER_SNEAK_PER_RANK = 0.0167   # 黑暗兄弟會每階偷襲倍率加成(R70:0.03→0.0167·聆聽者6階×1.10,原×1.18)
 # solo BOSS 反一刀:對 `solo` 目標,單次偷襲傷害夾在其生命上限的此比例 → 開場一擊絕不致死。
-# apex(玻璃雙持+聆聽者+淬鍊+影刃)仍可靠隱遁循環無傷清 boss,但須多刀(守 approved plan
-# 「solo boss 仍存活」;精英/小遭遇不受影響,apex 照常秒殺)。調此值或夜母/影刃常數務必重跑 sim_assassin.py。
+# apex(玻璃雙持+聆聽者+淬鍊)仍可靠隱遁循環無傷清 boss,但須多刀(守 approved plan
+# 「solo boss 仍存活」;精英/小遭遇不受影響,apex 照常秒殺)。調此值或夜母常數務必重跑 sim_assassin.py。
+# (R242:影刃已不是偷襲倍率因子 —— 改為「割喉」戰技,對 solo 首領只重施軟控 + 流血,不碰任何傷害數字。)
 SOLO_SNEAK_DAMAGE_CAP_RATIO = 0.40
 
 # 坐騎「戰備衝鋒」對 solo BOSS 的反一刀:衝鋒(尤其長槍×高倍率)對 `solo` 目標的單次傷害
@@ -744,6 +745,11 @@ RESTEALTH_CROWD_PENALTY = 0.18    # 每多一個存活敵人,隱遁更難
 RESTEALTH_REUSE_PENALTY = 0.25    # 同場每用過一次,下次隱遁更難(防無限風箏;里程碑「連環踏影」可免)
 RESTEALTH_HORDE_PENALTY = 0.40    # >3 敵:每超出一個額外大減(刺客 apex 的群體規模反制骨幹)
 
+# R242 潛行 100「踏影·潛伏」:隱遁成功後的持續狀態。維持檢定直接用 `restealth_chance`(used = 已潛伏回合數、不吃連環踏影 / 翻滾),
+# 所以「>3 敵陡降」的群體反制天然成立(4 敵以上維持機率 ≈ 5%);以下兩個常數只管「維持成功」時的好處。
+LURK_HIT_PENALTY = STAGGER_HIT_PENALTY   # 維持成功:本回合敵人攻擊你的命中減成(沿用踉蹌的 −0.30;命中鏈防守方側,combat._hit_chain)
+LURK_PLAYER_AGGRO = 0.15                 # 維持成功且有友方可打:敵人選到玩家的機率(平時 0.55;combat.pick_player_side_target)
+
 
 def restealth_chance(sneak: int, acrobatics: int, n_alive: int, used: int,
                      relentless: bool = False, floor: float = 0.0) -> float:
@@ -751,7 +757,7 @@ def restealth_chance(sneak: int, acrobatics: int, n_alive: int, used: int,
 
     relentless(里程碑「連環踏影」)→ 免除同場重複使用遞減 —— **但僅在面對敵群(>1)時**;
     對『單一強敵(1 對 1)』仍逐次遞減(敵會死咬盯防 → 防 apex 對 solo boss 無限風箏抹平風險)。
-    floor(里程碑「踏影/翻滾脫離」)→ 保底下限。"""
+    floor(里程碑「翻滾脫離」;R242 起踏影改為「潛伏」、不再有保底)→ 保底下限。"""
     waive_reuse = relentless and n_alive > 1    # 連環踏影只在敵群中免遞減;一對一仍被盯防、再三遁形漸難
     chance = (RESTEALTH_BASE + (sneak + acrobatics * 0.5) * RESTEALTH_SKILL_SCALE
               - max(0, n_alive - 1) * RESTEALTH_CROWD_PENALTY

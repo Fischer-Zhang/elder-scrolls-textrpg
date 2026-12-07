@@ -55,7 +55,7 @@ def make_assassin():
     c.weapon_temper = {"glass_dagger": 6}
     c.factions["dark_brotherhood"] = 6
     _equip_set(c, "leather")
-    _choices(c, {"sneak_100": "shadowblade", "blade_100": "savage", "sneak_75": "relentless_shadow",
+    _choices(c, {"sneak_100": "shadowblade", "blade_100": "savage", "sneak_75": "relentless_shadow",   # R242:shadowblade = 割喉戰技(sim 政策不使用 → 偷襲傷害與皆不選相同;原 ×1.2 已移除)
                  "acrobatics_75": "evasion", "sneak_50": "deathmark", "smithing_75": "master_temper"})
     stats.recompute_max_resources(c, gd, restore_full=True)
     return c
@@ -70,7 +70,7 @@ def make_archer():
     c.factions["dark_brotherhood"] = 6
     _equip_set(c, "glass")
     _choices(c, {"marksman_100": "rapid_shot", "marksman_75": "aimed_shot", "marksman_50": "skirmish_shot",
-                 "sneak_100": "shadowblade", "sneak_75": "relentless_shadow", "acrobatics_75": "evasion"})   # R136:penetrator(pen 已被終局物抗廢)→ 連珠箭
+                 "sneak_100": "shadowstep", "sneak_75": "relentless_shadow", "acrobatics_75": "evasion"})   # R136:penetrator(pen 已被終局物抗廢)→ 連珠箭;R242:弓不留流血 → 割喉用不了,弓手選踏影·潛伏(sim 政策不使用潛伏 → 與「皆不選」同)
     stats.recompute_max_resources(c, gd, restore_full=True)
     return c
 

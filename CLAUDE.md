@@ -15,7 +15,7 @@ python3 tests/run_all.py                  # 全綠;模組數見結尾「全部�
 python3 tests/browser_ui.py               # Playwright/Chromium 桌面 UI 真瀏覽器回歸
 bash check.sh                             # ★ 一鍵驗證:編譯 → 單元/流程 → 真瀏覽器 → 條件式 sim
 shopt -s globstar; python3 -m py_compile tesrpg/**/*.py tesrpg/*.py tests/*.py .claude/hooks/*.py   # 純編譯檢查(完整形;少了 tesrpg/*.py 會漏掉 main/state/formulas 等頂層模組)
-PYTHONPATH=. python3 sim_assassin.py      # 平衡回歸模擬(改戰鬥常數後必跑)
+PYTHONPATH=. python3 sim_assassin.py      # 平衡回歸模擬(改戰鬥常數後必跑;R242 起末段含潛行 100 割喉 / 潛伏的真實規則守衛〔並行 ≤8 進程,約 1 分鐘〕)
 PYTHONPATH=. python3 sim_reckless.py      # 搏命連斬群戰/終王牆守衛(R191;改戰鬥常數或搏命參數後跑,約 3 分鐘,⚠ 即警示;R238 起只有強度過頭 / 破牆線 / 節點被支配才 ⚠,「輸給皆不選」「相當性」只標 ℹ)
 PYTHONPATH=. python3 sim_monk.py          # 徒手 100 崩勁釋放/鐵布衫群戰/終王牆守衛(R193;改徒手/失衡/崩勁參數後跑,約 1 分鐘,⚠ 即警示;R238 起只有強度過頭 / 破牆線才 ⚠,「輸給皆不選」只標 ℹ)
 PYTHONPATH=. python3 sim_dungeon.py       # 整趟地城全清+boss 與終王牆守衛(R194;改一氣呵成/殺勢回體/體力公式後跑,約 30 秒,⚠ 即警示;單場 sim 看不到體力壓力;`python3 sim_dungeon.py dist [n]` = 體力分布量測〔R235;只印不改邏輯,約 20 秒·4 進程,體力曲線改版前後各量一次對照〕)
@@ -332,6 +332,7 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 | R239 | 徒手 100 崩勁釋放修正(取代 R193「釋放不踉蹌/不擊倒」):釋放那一擊命中可踉蹌(≥4 層)/滿 8 層 25% 擊倒；🔴 病因=釋放失去普攻自帶踉蹌,非體力;命中清層;~~下案=疊層改由擒拿手給~~〔R240 已做〕 | re-sim, save-safe |
 | R240 | 失衡疊層固定制:每擊 1 層、擒拿手 +1(不隨技能,取代 R102 的 skill//50 階梯);🔴 poise_rate 改 poise_stacks、公式 keyword-only;25 階解鎖閘不動 | re-sim, save-safe |
 | R241 | 安全技能高危鎖加難 S1:dungeons.json danger 5 鎖上下界 +15、danger 6 +20(純資料、同寬平移不動亂數流);其餘方案全不做,見 security_redesign.md | content |
+| R242 | 潛行 100 功能化:影刃→「割喉」戰技(≤60% 血處決·首領只重施踉蹌+流血·無血肉不可)/ 踏影→「潛伏」(安靜動作+維持檢定);🔴 首領零傷害數字·新耗體登記 R233 | re-sim, save-safe |
 
 ## 自動提交閘門 / 換 session 前檢查表
 

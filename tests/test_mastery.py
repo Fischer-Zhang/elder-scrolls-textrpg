@@ -698,7 +698,8 @@ def test_horde_penalty_crushes_stealth_above_three():
 
 
 def test_solo_boss_survives_apex_opener():
-    """solo boss 反一刀:即使最壞 apex(影刃+夜母+雙持+淬鍊),單次偷襲也不可秒 solo boss。"""
+    """solo boss 反一刀:即使最壞 apex(夜母+雙持+淬鍊;R242 起影刃是『割喉』戰技、不再有 ×1.2 偷襲倍率),
+    單次偷襲也不可秒 solo boss。"""
     gd, c = _char(sneak=100, blade=100, smithing=100, acrobatics=100)
     inventory.add_item(c, "glass_dagger", 2)
     c.weapon = "glass_dagger"
@@ -713,7 +714,7 @@ def test_solo_boss_survives_apex_opener():
         if ev["defender_dead"]:
             killed += 1
     assert killed == 0, f"solo boss 不應被單擊秒殺,卻有 {killed}/400 次"
-    # 但對非 solo 精英照常可秒(影刃力量幻想不受夾限影響)
+    # 但對非 solo 精英照常可秒(偷襲力量幻想不受夾限影響)
     elite_kills = sum(combat.resolve_attack(
         c, _seed_elite(gd, s), gd, RNG(s * 3 + 1), sneak_attack=True)["defender_dead"]
         for s in range(200))
@@ -725,15 +726,19 @@ def _seed_elite(gd, s):
     return e
 
 
-def test_sneak_mult_bonus_raises_sneak_damage():
+def test_shadowblade_no_longer_scales_sneak_damage_r242():
+    """R242:影刃(sneak_100 shadowblade)由『偷襲倍率 ×1.2』改為『割喉』戰技 —— 偷襲傷害與選前逐位元組同,
+    getter 改回傳戰技參數;舊的 sneak_mult_bonus 不再存在(單一出處、不留死碼)。"""
     gd, c = _char(sneak=100, blade=100)
     c.weapon = "steel_dagger"
     foe = combat.spawn_creature(gd, "dremora", RNG(1))
     foe.health = foe.max_health = 99999
     base = combat.estimate_sneak_damage(c, gd, foe)
+    assert mastery.throat_cut(c, gd) == {}                  # 未選 → 無戰技
     mastery.choose(c, gd, "sneak_100", "shadowblade")
-    assert mastery.sneak_mult_bonus(c, gd) == 0.20          # R70:影刃 0.5→0.2
-    assert combat.estimate_sneak_damage(c, gd, foe) > base   # 影刃放大偷襲傷害
+    assert mastery.throat_cut(c, gd) == {"hp_frac": 0.6, "fatigue": 20}
+    assert combat.estimate_sneak_damage(c, gd, foe) == base  # 不再放大偷襲傷害
+    assert not hasattr(mastery, "sneak_mult_bonus")
 
 
 def test_vanish_relentless_removes_reuse_decay_but_not_horde():
@@ -747,12 +752,22 @@ def test_vanish_relentless_removes_reuse_decay_but_not_horde():
 
 
 def test_vanish_floor_takes_max_across_sources():
-    """審查回歸:同時選 tumble(acro 0.10)+ shadowstep(sneak 0.15)→ 取最高 0.15(非第一個)。"""
+    """審查回歸:多來源取最高(非第一個)。R242 起出貨資料只剩 acrobatics tumble(0.10)一個來源
+    (踏影改成『潛伏』、不再有保底),故以注入的第二來源(0.15)守住 MAX 聚合。"""
     gd, c = _char(sneak=100, acrobatics=100)
-    mastery.choose(c, gd, "acrobatics_75", "tumble")        # vanish_floor 0.10(JSON 在前)
-    mastery.choose(c, gd, "sneak_100", "shadowstep")        # vanish_floor 0.15
-    assert mastery.vanish_floor(c, gd) == 0.15
-    assert combat.vanish_chance(c, 5, 2, gd) >= 0.15
+    mastery.choose(c, gd, "acrobatics_75", "tumble")        # vanish_floor 0.10(出貨唯一來源)
+    mastery.choose(c, gd, "sneak_100", "shadowstep")        # R242:潛伏,無保底
+    assert mastery.vanish_floor(c, gd) == 0.10
+    node = {"id": "sneak_floor_test", "skill": "sneak", "threshold": 50, "options": [
+        {"opt_id": "hi", "name": "高", "kind": "vanish_floor", "floor": 0.15, "desc": ""},
+        {"opt_id": "lo", "name": "低", "kind": "lock_floor", "floor": 0.40, "desc": ""}]}
+    gd.mastery.append(node)
+    try:
+        c.mastery_choices["sneak_floor_test"] = "hi"
+        assert mastery.vanish_floor(c, gd) == 0.15          # 取最高(0.10 的來源在 JSON 較前,不得 first-wins)
+        assert combat.vanish_chance(c, 5, 2, gd) >= 0.15
+    finally:
+        gd.mastery.remove(node)
 
 
 def test_merchant_bonus_sums_across_sources():

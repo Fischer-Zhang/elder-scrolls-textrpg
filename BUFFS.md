@@ -150,7 +150,8 @@
 ### 偷襲/刺客鏈(🔴詳見第④紅線小節)
 | perk | kind | 數值 | 疊加 |
 |---|---|---|---|
-| 影刃·暗殺宗師 | 偷襲倍率 | mult_bonus 0.20→×1.2(R70 下修;R222 校正本表與里程碑說明原寫的 0.50 / ×1.5) | 🔴乘進 sneak_mult 鏈 |
+| 影刃·割喉 shadowblade(R242 取代舊「偷襲倍率 ×1.2」) | 主動戰技 | `mastery.throat_cut`:hp_frac 0.6、fatigue 20(乘超重);窗口 = 偷襲後的下一個行動(踉蹌餘韻 + 匕首流血);非首領且血量 ≤ 60% → 處決(零 rng、無視護甲物抗)、solo 首領 → 再施踉蹌 + 流血(不處決、無直接傷害) | 🔴**不再乘進 sneak_mult 鏈**(偷襲傷害與未選逐位元組同);弓的偷襲沒有流血 → 弓手用不了 |
+| 踏影·潛伏 shadowstep(R242 取代舊「隱遁成功率保底 0.15」) | 戰鬥內狀態 `lurk` | 隱遁成功後進入;安靜動作(喝藥 / 塗毒 / 自身·友方目標的非敵對法術)每次付 upkeep 8 體(乘超重)並擲維持檢定 = `restealth_chance`(used = 已潛伏回合、不吃連環踏影 / 翻滾;≥4 敵 ≈ 5%);維持 → 敵人命中你 −0.30(`LURK_HIT_PENALTY`,夾 0.05)、有友方時敵人打你的機率 0.55→0.15(`LURK_PLAYER_AGGRO`);失守 → 先機消失 + 該輪敵人攻擊視為突襲(overextended:閃避 / 格擋不計) | 🔴首領存活時進不去(`lurk_can_enter`);戰鬥內常駐(`BATTLE_LOCAL_KINDS`,離戰整包清);無「純等待」動作 |
 | 致命烙印 deathmark | 破甲+耗體 | pen +0.35、fatigue15、turns4、cd6 | 🔴僅 follow-up(`not sneaking` 閘);最終 pen 夾0.85 |
 | approach_bonus | 偷襲機率 | 各 0.10/0.10/0.12(相加最高0.22) | 只動搶開場頻率,夾[0.05,0.97] |
 | 武器流派 weapon_mod | 傷害/命中/破甲 | power(偷襲前套)blade0.08(R191:刀劍 100 savage +0.12 已改主動戰技搏命連斬)、鈍器0.10、徒手0.15(R103:25 節點 fist_basics +0.05 已移除→改授 offbalance_unlock;R193:徒手 100 transcend_fist +0.10 已改主動戰技崩勁釋放,見失衡 ramp 列);hit/pen/recoil/fatigue/poise_stacks(擒拿手每擊 +1 層〔R240;原 poise_rate 0.6 倍率〕)/on_hit | 🔴power 偷襲倍率**之前**算但不吃倍率;同 target 相加、on_hit 取最後;poise_stacks 僅 hand_to_hand 命中時讀 |
@@ -229,6 +230,7 @@
 | 召喚角色擴展(R106 Phase A)| 召喚物行為 | healer 施 heal_other(power 0.8)·terror on_hit fear/weaken·束縛兵刃 archetype | 支援召喚 `summoned_healer` 走 `magic.summon_support_act`(讀 bestiary spells·pool 含玩家·門檻 0.55/冷卻 2)治療全隊;控場召喚 `summoned_terror` on_hit(fear/weaken·apply_control solo/去重);**束縛兵刃 archetype 差異化**(bound active_effect `archetype`:釘錘 stagger·巨劍 mag20·斧 pen 對元素略過·甲=shield60);皆 innate·不吃玩家偷襲 |
 | 凝神 restore_fatigue | 資源(瞬時) | +40體力,不乘power |
 | 奧術連鎖 cascade / 殘影層 afterimage(R186) / 戰地搶救 triage / 法力回擊 | 見③ | — | 戰鬥邊界清空 |
+| 潛伏 lurk(R242 踏影·潛伏;HUD 標「潛伏」) | 狀態(命中 / 目標挑選) | 維持中:敵人命中你 −0.30、有友方時打你 0.55→0.15;逐輪旗標 `held`(維持檢定通過才有)、`rounds`(已潛伏回合數,餵維持檢定的遞減) | 🔴`combat.BATTLE_LOCAL_KINDS`:入戰 / 離戰整包清、不入存檔;同時至多一份(`lurk_enter` 冪等) |
 | **同伴戰力(Tier 2 類玩家)** | 生成時導出 | 傷=`attack_damage(裝備傷+flat淬鍊, 同伴武器技能≤80, 同伴力量)`·甲=`worn_armor_base(裝備甲, 同伴護甲技能)`+flat淬鍊 | 🔴走**共用玩家公式**·生成時烘焙進 Creature(非新戰鬥軸);無裝→模板數(byte-identical)·武器傷不設天花板(技能≤80 為紅線閘·守單同伴孤立牆)·**附魔完全比照玩家**(`_gear_weapon_item` 派發·charges 共用玩家池);裝上裝備移出背包(sink) |
 | **同伴戰術傾向**(功能性·非數值)| 目標/仇恨 | bulwark→自施 taunt(吸火)·skirmisher→集火最低血敵·vanguard→隨機 | 羈絆階解鎖·永久(`companion_build`)·**零新戰鬥數值**(複用既有 taunt/目標選擇)·召喚物不適用 |
 
@@ -298,13 +300,12 @@
 ## 🔴 餵進偷襲倍率 / 碰戰鬥紅線的增益(專節)
 
 ### sneak_mult 鏈(combat.py:352-357,**相乘**)
-`base = sneak_attack_multiplier(sneak) × archetype_sneak_bonus × night_mother × (1+影刃0.20) × armor_sneak_mult_factor`
+`base = sneak_attack_multiplier(sneak) × archetype_sneak_bonus × night_mother × armor_sneak_mult_factor`(R242:原第四因子 `(1+影刃0.20)` 已移除 —— 影刃改為「割喉」戰技)
 
 | 來源 | 數值 | 性質 |
 |---|---|---|
 | 武器流派 archetype_sneak_bonus | 匕首×1.6、弓×1.3、其餘×1.0 | 乘進鏈 |
 | 夜母祝福 night_mother | ×(1+0.03×db_rank),聆聽者×1.18 | 乘進鏈 |
-| 影刃·暗殺宗師 mult_bonus | ×1.2 | 乘進鏈核心(消費於 combat.py 的 `mastery.sneak_mult_bonus` 兩處呼叫) |
 
 ### 三道煞車(缺一不可,守 R07/R15)
 1. **>3 敵潛匿大減** — 群體規模反制;
@@ -330,8 +331,8 @@ weapon_element 附魔、奧術灌注 weapon_imbue、共鳴一擊 resonance、武
 | debuff | kind | 數值 | 聚合 |
 |---|---|---|---|
 | 挫志 weaken(demoralize/衝擊餘波) | 削敵傷害 | demoralize ×0.6(4回);只乘怪 | 取最強(min,夾≥0.1),可dispel |
-| 陣腳大亂 stagger | 降敵命中 | −0.30 命中(impact 35%觸發;**釘錘/戰錘 archetype 命中 20% 內建**·R41·`_ARCHETYPE_BUILTIN_STATUS`·R44 後軟控不免 solo·boss 照吃) | binary,覆寫turns,可dispel |
-| 持續傷 dot(ignite/poison_cloud/frost_nova/bleed) | 持續傷 | ignite 8+6×3、poison_cloud 6×4、frost_nova 16+4×2、bleed×3 | 各一條獨立;AoE每敵獨立dict(R17) |
+| 陣腳大亂 stagger | 降敵命中 | −0.30 命中(impact 35%觸發;**釘錘/戰錘 archetype 命中 20% 內建**·R41·`_ARCHETYPE_BUILTIN_STATUS`·R44 後軟控不免 solo·boss 照吃) | binary,覆寫turns,可dispel;R242 影刃·割喉對首領「再劃一刀」也走 `apply_control` 重施 |
+| 持續傷 dot(ignite/poison_cloud/frost_nova/bleed) | 持續傷 | ignite 8+6×3、poison_cloud 6×4、frost_nova 16+4×2、bleed×3(匕首偷襲殘響:2+sneak//25+alchemy//40,3 回) | 各一條獨立;AoE每敵獨立dict(R17);R242 割喉對首領 `magic.refresh_bleed` 刷新**同一道**(magnitude / turns 取較大、不疊第二道) |
 | 麻痺 paralyze(mass/附魔) | 失能 | 群麻2回、附魔1回;is_incapacitated | 🔴solo 65% 機率抵抗(R44·原 R15 免疫);AoE獨立dict |
 | 恐懼 fear(fear/rout/懾心) | 失能 | 2回不敢進攻 | 玩家可意志抵抗;可dispel;**solo BOSS 65% 機率抵抗(R44·原 R31 全路徑免疫:法術/塗毒/里程碑)** |
 | 擒魂 soul_trap(單/群) | 標記 | 4回;擊殺給對應充能靈魂石 | 不在 _DISPELLABLE |

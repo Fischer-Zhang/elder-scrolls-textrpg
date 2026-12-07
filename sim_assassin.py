@@ -7,6 +7,10 @@ STEALTH_RETREAT_*)後重跑,對照下列指標確認:
   - 三敵硬闖仍偏致命(難度靠內容,沒被無腦碾壓)
   - 高血/高甲精英仍擋得住一擊(雙持沒讓偷襲萬能)
 """
+import math
+import os
+from multiprocessing import Pool
+
 from tesrpg.gamedata import get_gamedata
 from tesrpg.creation import build_character
 from tesrpg.systems import combat, magic, stats, inventory
@@ -134,6 +138,215 @@ def reckless_oneaction(maker, tid, n=800):
     return k / n
 
 
+# ---- R242 真實規則守衛:影刃·割喉(N1)/ 踏影·潛伏(M1)----------------------------------------------------------------
+# 上方 fight/_round 的政策是「低血(<45%)就隱遁,即使手握偷襲先機也再隱遁」;真實戰鬥握有先機會直接出手,舊政策會高估群戰死亡率
+# (4 bandit apex:舊政策 71.6% 對合理政策 55.1%),也沒有喝藥 → 量不到「潛伏中喝藥」。故 R242 另立 fight_real:
+#   真實隱遁規則(耗體力 + 用掉回合 + 每次嘗試計次 + 群戰 / 強敵遞減,全走 combat 的真實函式)+ 合理政策 + 與 main.run_battle
+#   同一組 N1 / M1 helper(throat_cut_mode / throat_cut / lurk_*)。既有各段輸出不動(它們沿用舊政策,仍是 R71 紅線基準);本段只新增。
+# 政策:握有先機就出手;體力夠且有可處決目標 → 割喉(N1);低血(<40%)喝藥;低血(<45%)且能隱遁才隱遁;
+#       M1:隱遁成功且場上無 solo → 進入潛伏;潛伏中血量 <55% 且有藥 → 喝藥(安靜動作,維持檢定),否則從潛伏出手(偷襲)。
+GUARD_FIXTURE_KW = dict(sneak=100, blade=100, alchemy=60, scout=75, dual=True)   # R71 最壞情形夾具(HP 70、無甲、鋼匕雙持、無淬鍊 / 夜母)
+_R242_PICK = {"": None, "n1": "shadowblade", "m1": "shadowstep"}
+R242_DRINK_BELOW = 0.40          # 一般情況:血量低於此才喝藥
+R242_LURK_DRINK_BELOW = 0.55     # 潛伏中:較早喝藥(潛伏的用途就是安靜地補給)
+
+
+def guard_assassin(mode=""):
+    pick = _R242_PICK[mode]
+    return assassin(mastery_choices={"sneak_100": pick} if pick else None, **GUARD_FIXTURE_KW)
+
+
+def fight_real(c, enemy_ids, seed, mode="", potions=0, max_rounds=50):
+    """回傳 (結果 'win'/'dead'/'timeout', 損失血量比例, 統計 dict)。mode:'' 基準 / 'n1' 影刃·割喉 / 'm1' 踏影·潛伏
+    (角色須已選對應節點,見 guard_assassin;mode 只決定政策是否動用該機制)。"""
+    foes = [combat.spawn_creature(gd, t, RNG(seed * 9 + i)) for i, t in enumerate(enemy_ids)]
+    rng = RNG(seed)
+    if potions:
+        inventory.add_item(c, "healing_potion", potions)
+    opening, attempts = True, 0
+    cap = combat.vanish_cap(c, gd)
+    st = dict(cut=0, lurk=0, quiet=0, found=0, drinks=0)
+    res = "timeout"
+    for _ in range(max_rounds):
+        alive = [e for e in foes if combat.is_alive(e)]
+        if not alive:
+            res = "win"
+            break
+        if c.health <= 0:
+            res = "dead"
+            break
+        was_lurk = combat.has_lurk(c)
+        vanished = quiet_act = False
+        if magic.is_incapacitated(c):
+            pass                                             # 無法行動(同 _round);潛伏中被控 → 下面當作非安靜動作、潛伏結束
+        else:
+            frac = c.health / c.max_health
+            has_potion = inventory.count_item(c, "healing_potion") > 0
+            lowest = min(alive, key=lambda e: e.health)
+            cuttable = [e for e in alive if combat.throat_cut_mode(c, e, gd) == "execute"] if mode == "n1" else []
+            if cuttable:                                     # N1:窗口內處決(目標已 ≤ 門檻血量、帶踉蹌 + 流血)
+                combat.throat_cut(c, min(cuttable, key=lambda e: e.health), gd, rng)
+                st["cut"] += 1
+            elif was_lurk and frac < R242_LURK_DRINK_BELOW and has_potion:
+                inventory.use_item(c, gd, "healing_potion")  # M1:潛伏中的安靜動作
+                quiet_act = True
+                st["drinks"] += 1
+            elif was_lurk:
+                combat.resolve_attack(c, lowest, gd, rng, sneak_attack=True)   # 從潛伏出手 = 偷襲(吃先機;潛伏隨之結束)
+            elif opening:
+                combat.resolve_attack(c, lowest, gd, rng, sneak_attack=True)
+            elif frac < R242_DRINK_BELOW and has_potion:
+                inventory.use_item(c, gd, "healing_potion")
+                st["drinks"] += 1
+            elif frac < 0.45 and combat.can_vanish(c, gd) and attempts < cap:
+                combat.player_vanish_cost(c, gd)
+                ok = combat.try_vanish(c, len(alive), attempts, rng, gd)
+                attempts += 1                                # 每次「嘗試」即遞增(同 main.run_battle)
+                if ok:
+                    vanished = True
+                    if combat.lurk_can_enter(c, foes, gd):
+                        combat.lurk_enter(c)
+                        st["lurk"] += 1
+            else:
+                combat.resolve_attack(c, lowest, gd, rng, sneak_attack=opening)
+        quiet = False
+        if was_lurk:                                         # 與 main.run_battle 的潛伏區塊同序
+            if vanished:
+                pass
+            elif c.health > 0 and quiet_act:
+                quiet = True
+                if not combat.lurk_pay_upkeep(c, gd):
+                    combat.lurk_end(c)
+                    quiet = False
+            else:
+                combat.lurk_end(c)
+        opening = vanished or combat.has_lurk(c)
+        ambush = None
+        if quiet and c.health > 0:
+            st["quiet"] += 1
+            if combat.lurk_resolve_round(c, foes, rng) == "found":
+                st["found"] += 1
+                opening = False
+                ambush = {"kind": "overextended", "turns": 1}
+                c.active_effects.append(ambush)              # 被搜出:這一輪敵人攻擊視為突襲(閃避 / 格擋不計)
+        for e in foes:
+            if combat.is_alive(e) and c.health > 0 and not magic.is_incapacitated(e):
+                _atk = combat.choose_attack(e, rng, c)
+                _ev = combat.resolve_attack(e, c, gd, rng, attack=_atk)
+                combat.misdirect_redirect(c, e, foes, gd, rng, _ev, _atk)
+        combat.lurk_clear_held(c)
+        if ambush is not None and ambush in c.active_effects:
+            c.active_effects.remove(ambush)
+        magic.tick_effects(c, gd)
+        for e in foes:
+            if combat.is_alive(e):
+                magic.tick_effects(e, gd)
+        stats.clamp_resources(c)
+    return res, (c.max_health - max(0, c.health)) / c.max_health, st
+
+
+def _r242_cell(args):
+    mode, ids, potions, n = args
+    dead = win = 0
+    lost = 0.0
+    agg = dict(cut=0, lurk=0, quiet=0, found=0, drinks=0)
+    for s in range(n):
+        res, hp, st = fight_real(guard_assassin(mode), ids, s, mode, potions)
+        dead += res == "dead"
+        win += res == "win"
+        lost += hp
+        for k in agg:
+            agg[k] += st[k]
+    return dict(dead=dead / n, win=win / n, hp=lost / n, n=n, **{k: v / n for k, v in agg.items()})
+
+
+def r242_cells(cells, workers=None):
+    """逐格並行(每格的種子固定 → 並行與循序輸出逐位元組同)。workers=1 → 循序(單元測試用)。"""
+    workers = workers or max(1, min(8, os.cpu_count() or 1))
+    if workers == 1:
+        return [_r242_cell(c) for c in cells]
+    with Pool(workers) as pool:
+        return pool.map(_r242_cell, cells, chunksize=1)
+
+
+def r242_delta(base, other, key="dead"):
+    """逐場景配對的平均差(百分點)與其標準誤:other 減 base;負 = other 較好。"""
+    ds = [(o[key] - b[key]) * 100 for b, o in zip(base, other)]
+    ses = [math.sqrt(b[key] * (1 - b[key]) / b["n"] + o[key] * (1 - o[key]) / o["n"]) * 100 for b, o in zip(base, other)]
+    return sum(ds) / len(ds), math.sqrt(sum(x * x for x in ses)) / len(ds)
+
+
+R242_GUARD_GROUPS = [["bandit"] * 3, ["bandit"] * 4, ["bandit"] * 5, ["wolf"] * 5]    # R71 守衛群戰(4 bandit 是紅線格)
+R242_ELITES = ["land_dreugh", "daedric_champion", "dark_speaker", "daedroth", "frost_troll", "dremora", "bog_troll",
+               "knight_paladin", "hag_matriarch", "arena_champion", "mythic_apostate", "defiled_crusader"]    # 單隻 danger 5 精英(非 solo、有血有喉:無血肉之軀割不了喉,放進來只會稀釋量測)
+R242_LURK_GAIN_CAP = 3.0         # 潛伏帶藥水的死亡率改善上限(pp;使用者 2026-12-07 接受的帶:≥ −3pp)
+R242_CUT_GAIN_CAP = 10.0         # 割喉對單隻精英(弱夾具)的死亡率改善上限(pp;計畫帶:≤ ~10pp,τ=0.6 實測 −6.3pp)
+R71_APEX_DEATH_FLOOR = 0.15      # R71 紅線:4 bandit apex 死亡率下限(tests/test_physical_resist.py 同線)
+
+
+def r242_guard_section(n_group=1000, n_elite=600, workers=None):
+    """印 R242 守衛段;回傳 ⚠ 旗標清單(測試與人眼覆核共用)。"""
+    flags = []
+    groups = R242_GUARD_GROUPS
+    elites = [[t] for t in R242_ELITES if t in gd.bestiary]
+    cells = ([("", g, 0, n_group) for g in groups] + [("n1", g, 0, n_group) for g in groups] + [("m1", g, 0, n_group) for g in groups]
+             + [("", g, 8, n_group) for g in groups] + [("m1", g, 8, n_group) for g in groups]
+             + [("", e, 8, n_elite) for e in elites] + [("n1", e, 8, n_elite) for e in elites])
+    out = r242_cells(cells, workers)
+    k = len(groups)
+    b0, n1_0, m1_0 = out[0:k], out[k:2 * k], out[2 * k:3 * k]
+    bp, m1p = out[3 * k:4 * k], out[4 * k:5 * k]
+    be, ne = out[5 * k:5 * k + len(elites)], out[5 * k + len(elites):]
+
+    print("\n== R242 真實規則守衛:影刃·割喉(N1)/ 踏影·潛伏(M1)(真實隱遁規則 + 合理政策;不改上方既有輸出)==")
+    print(f"   夾具:R71 最壞情形(HP 70、無甲、鋼匕雙持 sneak100/blade100);n={n_group}/格(群戰)、{n_elite}/格(單隻精英);種子固定 → 輸出可重現")
+    print("   政策:握先機就出手;有可處決目標就割喉(N1);低血喝藥;低血才隱遁;M1 隱遁成功且無 solo → 潛伏、潛伏中血量<55% 喝藥、否則出手")
+    print("   死亡率(無藥水)        | " + " | ".join(f"{'+'.join(sorted(set(g)))}×{len(g)}".rjust(9) for g in groups))
+    for label, rows in (("基準(未選)       ", b0), ("N1 割喉          ", n1_0), ("M1 潛伏(無藥水)  ", m1_0)):
+        print(f"   {label}  | " + " | ".join(f"{r['dead']:8.1%}" for r in rows))
+    i4 = groups.index(["bandit"] * 4)
+    for label, rows in (("基準", b0), ("N1", n1_0), ("M1", m1_0)):
+        if rows[i4]["dead"] < R71_APEX_DEATH_FLOOR:
+            flags.append(f"⚠破 R71 紅線:{label} 的 4 bandit apex 死亡率 {rows[i4]['dead']:.1%} < {R71_APEX_DEATH_FLOOR:.0%}(群戰須仍有真實風險)")
+    same = all((a["dead"], a["win"], a["hp"]) == (b["dead"], b["win"], b["hp"]) for a, b in zip(m1_0, b0))
+    if not same:
+        flags.append("⚠M1 在沒有安靜動作時應與基準逐格相同(進入潛伏本身不得改變結局),但數字不同")
+    d_n1, se_n1 = r242_delta(b0, n1_0)
+    print(f"   → N1 對群戰(無藥水)死亡 Δ {d_n1:+.1f}±{se_n1:.1f}pp;割喉 {sum(r['cut'] for r in n1_0) / k:.2f} 次/場(資訊;群戰窗口被其餘敵人吃掉,量級小)")
+    print(f"   → M1 無藥水(沒有安靜動作可做):{'與基準逐格相同 ✓' if same else '與基準不同'}")
+    print("   死亡率(帶 8 瓶藥)     | " + " | ".join(f"{'+'.join(sorted(set(g)))}×{len(g)}".rjust(9) for g in groups))
+    for label, rows in (("基準(未選)       ", bp), ("M1 潛伏          ", m1p)):
+        print(f"   {label}  | " + " | ".join(f"{r['dead']:8.1%}" for r in rows))
+    d_m1, se_m1 = r242_delta(bp, m1p)
+    h_m1, _ = r242_delta(bp, m1p, "hp")
+    gain = -d_m1
+    flag = f" ⚠潛伏強度過頭(改善 {gain:.1f}pp > {R242_LURK_GAIN_CAP:.0f}pp)" if gain > R242_LURK_GAIN_CAP else f" ✓在帶內(改善 ≤ {R242_LURK_GAIN_CAP:.0f}pp)"
+    print(f"   → M1 帶藥水:死亡 Δ {d_m1:+.1f}±{se_m1:.1f}pp;血量損失 Δ {h_m1:+.1f}pp;潛伏進入 {sum(r['lurk'] for r in m1p) / k:.2f}、"
+          f"安靜回合 {sum(r['quiet'] for r in m1p) / k:.2f}、被搜出 {sum(r['found'] for r in m1p) / k:.2f}(每場){flag}")
+    if gain > R242_LURK_GAIN_CAP:
+        flags.append(flag.strip())
+    print(f"   單隻精英(弱夾具、帶 8 瓶藥;{len(elites)} 種)  基準 {sum(r['dead'] for r in be) / len(be):5.1%}   N1 {sum(r['dead'] for r in ne) / len(ne):5.1%}")
+    d_e, se_e = r242_delta(be, ne)
+    h_e, _ = r242_delta(be, ne, "hp")
+    gain = -d_e
+    flag = f" ⚠割喉強度過頭(改善 {gain:.1f}pp > {R242_CUT_GAIN_CAP:.0f}pp)" if gain > R242_CUT_GAIN_CAP else f" ✓在帶內(改善 ≤ {R242_CUT_GAIN_CAP:.0f}pp)"
+    print(f"   → N1 對單隻精英:死亡 Δ {d_e:+.1f}±{se_e:.1f}pp;血量損失 Δ {h_e:+.1f}pp;割喉 {sum(r['cut'] for r in ne) / len(ne):.2f} 次/場{flag}")
+    if gain > R242_CUT_GAIN_CAP:
+        flags.append(flag.strip())
+    # 大群反制:潛伏維持機率在 ≥4 敵須陡降(純公式,不擲 rng)
+    c = guard_assassin("m1")
+    c.active_effects.append({"kind": "lurk", "turns": combat.PERSISTENT_TURNS, "rounds": 0, "held": False})
+    hold = {n: combat.lurk_hold_chance(c, n) for n in (1, 2, 3, 4, 5)}
+    print("   潛伏維持機率(sneak100、已潛伏 0 回合):" + "、".join(f"{n} 敵 {p:.0%}" for n, p in hold.items()))
+    if hold[4] > 0.10 or hold[5] > 0.10:
+        flags.append(f"⚠大群反制失效:≥4 敵潛伏維持機率 {hold[4]:.0%} / {hold[5]:.0%} > 10%")
+    for f in flags:
+        print("  " + f)
+    if not flags:
+        print("  ✓ R242 守衛全過(無 R71 破線 / 強度在帶內 / 大群反制成立)")
+    return flags
+
+
 if __name__ == "__main__":
     mid = lambda: assassin()
     mid_dual = lambda: assassin(dual=True)
@@ -162,7 +375,8 @@ if __name__ == "__main__":
         flag = " ⚠破1.5%" if mod > 0.015 else ""
         print(f"  {t:18} 無里程碑 {base:5.1%} → 搏命連斬 {mod:5.1%}{flag}")
 
-    # P4 刺客 apex:影刃(sneak_mult ×1.5)→ 對小遭遇可無傷清場(刻意);反制=「>3 敵潛匿大減 + 隱遁耗體」
+    # P4 刺客 apex:(R242 起 sneak_100 影刃 = 割喉戰技,不再有偷襲倍率 ×1.2;本 sim 政策不使用割喉 → 夾具只是少了那個 ×1.2)。
+    # 對小遭遇可無傷清場(刻意);反制=「>3 敵潛匿大減 + 隱遁耗體」
     import tesrpg.systems.combat as C
 
     def apex_max(temper=5):
@@ -174,7 +388,7 @@ if __name__ == "__main__":
         c.weapon_temper = {"glass_dagger": temper}      # smithing 100 的合法淬鍊上限
         return c
 
-    print("\n== P4 apex 覆核(契約①):影刃 sneak100 雙持 → 小遭遇/精英秒殺(力量幻想成立)==")
+    print("\n== P4 apex 覆核(契約①):sneak100 雙持 → 小遭遇/精英秒殺(R242 起影刃=割喉戰技、不再放大偷襲;下列「影刃」= 已選該節點、無倍率)==")
     base100 = lambda: assassin(sneak=100, dual=True)
     apex = lambda: assassin(sneak=100, blade=100, alchemy=60, scout=75, dual=True,
                             mastery_choices={"sneak_100": "shadowblade"})
@@ -323,3 +537,5 @@ if __name__ == "__main__":
         r0, ra, rm = (rate(_mk(o), gids, n=500, stam=True) for o in (None, "aerial_ambush", "wind_step"))
         flag = " ✓不劣於未選" if rm <= r0 + 0.03 else " ⚠借風騰挪反比未選更差"
         print(f"  {gname:28} 未選 {r0:5.1%}   凌空奇襲 {ra:5.1%}   借風騰挪 {rm:5.1%}{flag}")
+
+    r242_guard_section()
