@@ -490,14 +490,16 @@ def cast(char: Character, gamedata: GameData, spell_id: str, rng: RNG,
             resist = {**resist, "magic": max(0, resist.get("magic", 0) - erosion_resist_reduction(target))}   # 破抗:降魔抗·floored≥0
         mult = formulas.resist_multiplier(resist, element)
         dmg = _scaled_damage(eff["magnitude"] * power * rng.roll(0.9, 1.1), mult)
-        if element == "shock":                         # 感電易傷(R75):依目標導電層放大電傷(抗性後)
+        if element == "shock" and dmg > 0:             # 感電易傷(R75):依目標導電層放大電傷(抗性後)
+            # 🔴 只放大「真有傷害」者:免疫(mult == 0 → dmg == 0)不得被 max(1) 抬成 1。修前:戰報「造成 1 點(完全免疫)」+ 疊導電層,
+            # 戰法師共鳴一擊再 damage / mult 除以零崩潰;火 / 冰 / DoT 對免疫本來就是 0。dmg ≥ 1 時 max(1, …) 本就是 no-op → 非免疫目標逐位元組不變
             dmg = max(1, int(round(dmg * conduct_damage_multiplier(target))))
         dmg += round(inventory.staff_element_flat(char, gamedata, element) * mult)   # R77 持杖同系直擊加傷(吃抗性)
         before = target.health
         target.health = max(0, target.health - dmg)   # 法術傷害無視物理護甲(但受元素抗性)
         damage = before - target.health               # 實際扣血(避免溢殺灌水)
         killed = target.health <= 0
-        if element == "shock" and not killed:          # 每次電擊 +1 層導電(夾 10·刷新 3 回合)
+        if element == "shock" and not killed and dmg > 0:   # 每次電擊 +1 層導電(夾 10·刷新 3 回合);免疫(零傷害)不導電
             add_conduct(target)
         if eroding and not killed:                     # R120 每次傷害法術 +1 層秘蝕(削魔抗,任何傷害元素皆疊·輔助全體傷害魔法)
             add_erosion(target)
@@ -524,7 +526,7 @@ def cast(char: Character, gamedata: GameData, spell_id: str, rng: RNG,
                               magnitude=ohs.get("magnitude", 0.0), turns=ohs.get("turns", 1))
         # 戰法師「共鳴一擊」:毀滅傷害法術後武裝下一記近戰(灌半數法傷 + 引燃同系 DoT;combat 端讀取消耗)
         rs = mastery.resonant_strike(char, gamedata)
-        if rs and sp["school"] == "destruction" and damage > 0:
+        if rs and sp["school"] == "destruction" and damage > 0 and mult > 0:   # mult > 0:免疫目標沒有可灌的法傷(也封死下面 damage / mult 的除以零)
             char.active_effects[:] = [e for e in char.active_effects if e.get("kind") != "resonance"]
             # magnitude 存「抗性未折算」基底(damage/mult):combat 消耗端會按打擊目標抗性再折算一次,
             # 同目標淨值恰為半數實際法傷 —— 存折算後值會雙重套抗(弱點目標最高灌到 2 倍)
@@ -764,7 +766,7 @@ def cast(char: Character, gamedata: GameData, spell_id: str, rng: RNG,
                     resist = {**resist, "magic": max(0, resist.get("magic", 0) - erosion_resist_reduction(e))}   # 破抗:降魔抗·floored≥0
                 mult = formulas.resist_multiplier(resist, element)
                 dmg = _scaled_damage(eff["magnitude"] * power * rng.roll(0.9, 1.1), mult)
-                if element == "shock":          # 感電易傷(R75):每敵各依自身導電層放大電傷
+                if element == "shock" and dmg > 0:   # 感電易傷(R75):每敵各依自身導電層放大電傷(免疫者 dmg == 0 → 不抬成 1,對齊單體)
                     dmg = max(1, int(round(dmg * conduct_damage_multiplier(e))))
                 dmg += round(inventory.staff_element_flat(char, gamedata, element) * mult)   # R77 持杖同系直擊加傷
                 before = e.health
@@ -772,7 +774,7 @@ def cast(char: Character, gamedata: GameData, spell_id: str, rng: RNG,
                 loss = before - e.health        # 實際扣血(避免溢殺灌水)
                 damage += loss
                 if e.health > 0:                # 每敵各 +1 層(電=導電〔R75·shock 閘=對齊單體〕·秘蝕=R120 頂點·任何傷害元素)
-                    if element == "shock":
+                    if element == "shock" and dmg > 0:   # 免疫(零傷害)不導電(對齊單體)
                         add_conduct(e)
                     if eroding:
                         add_erosion(e)
