@@ -404,8 +404,10 @@ def slow_hit_penalty(slow_factor: float) -> float:
 
 def sneak_attack_multiplier(sneak_skill: int) -> float:
     """開場偷襲傷害倍率(R70 效益遞減):sneak 0→×1.0、50→×2.17、100→×3.0、200→×4.0(漸近 ×5)。
-    原線性(1+sneak×0.03→100=×4)讓潛行+誓福深堆無限放大;改遞減杜絕深堆暴衝、≤100 仍順暢成長。"""
-    return 1.0 + _soft_cap(sneak_skill, 0, SNEAK_MULT_SOFT_SLOPE, SNEAK_MULT_SOFT_CEIL)
+    原線性(1+sneak×0.03→100=×4)讓潛行+誓福深堆無限放大;改遞減杜絕深堆暴衝、≤100 仍順暢成長。
+    有效潛行 < 0 夾 0 → ×1.0(2026-12-08 修正):疾病「共濟失調」(潛行 −8)會把底值 5 的非潛行職業壓到 −3,而 `_soft_cap` 在值 ≤ knee
+    時原樣回傳(負側斜率是正側的 36 倍;呼叫端須自行 max(0, …),見其 docstring)→ 不夾是 ×−2.0、偷襲只打 1 點。≥ 0 的輸入逐位元組不變。"""
+    return 1.0 + _soft_cap(max(0, sneak_skill), 0, SNEAK_MULT_SOFT_SLOPE, SNEAK_MULT_SOFT_CEIL)
 
 
 NIGHT_MOTHER_SNEAK_PER_RANK = 0.0167   # 黑暗兄弟會每階偷襲倍率加成(R70:0.03→0.0167·聆聽者6階×1.10,原×1.18)
@@ -486,8 +488,10 @@ def armor_sneak_mult_factor(armor_weight: float, relief: float = 0.0) -> float:
 
 def dodge_evasion(acrobatics_skill: int) -> float:
     """雜技帶來的閃避量(R132 單一投入遞減):acro50≈0.113、acro100≈0.176、漸近 0.26。
-    改前為線性 acro×0.0025(無自身 cap,靠全域遞減兜底);改後自我封頂 → 與敏捷並列兩大主軸。"""
-    return _soft_cap(acrobatics_skill, 0, DODGE_EVASION_SLOPE, DODGE_EVASION_CEIL)
+    改前為線性 acro×0.0025(無自身 cap,靠全域遞減兜底);改後自我封頂 → 與敏捷並列兩大主軸。
+    有效雜技 < 0 夾 0(2026-12-08 防禦性修正,同 `sneak_attack_multiplier`):`_soft_cap` 對負值原樣回傳,不夾會得到 ≤ −1 的負閃避
+    → 對手命中被加成;目前沒有任何負雜技來源。≥ 0 的輸入逐位元組不變。"""
+    return _soft_cap(max(0, acrobatics_skill), 0, DODGE_EVASION_SLOPE, DODGE_EVASION_CEIL)
 
 
 ATHLETICS_TRAVEL_SCALE = 0.004   # 運動旅行加速係數
