@@ -41,6 +41,28 @@ def rank_name(char: Character, gamedata: GameData, faction_id: str) -> str:
     return ranks[min(idx, len(ranks) - 1)]
 
 
+def renounced(char: Character, gamedata: GameData, faction_id: str) -> bool:
+    """玩家是否已與該組織決裂:接過(進行中或已完成)任何帶 `expel_faction == faction_id` 的任務(如反達貢主線)。
+
+    純衍生自既有的 `char.quests` / `char.completed_quests`,零存檔欄。入會閘(`join_block_reason`)讀它:
+    先入會再接任務 → `quests.accept_quest` 移除會籍;先接任務再入會 → 被這裡擋下 —— 兩種順序結果一致。"""
+    for qid in (*char.quests, *char.completed_quests):
+        if gamedata.quests.get(qid, {}).get("expel_faction") == faction_id:
+            return True
+    return False
+
+
+def ensure_faction_fields(char: Character, gamedata: GameData) -> None:
+    """載入遷移(冪等):剔除舊版「被逐出」留下的負階級殘影。
+
+    舊版 `quests.accept_quest` 對 `expel_faction` 寫 `char.factions[fid] = -1` 並保留 key → `is_member` 仍為真
+    (與 `rank_name`「非會員」並存、擋住對立公會入會、被隱蔽教徒當同志)。現行寫法是直接移除會籍;
+    階級 < 0 從來不是合法的會籍,舊檔裡殘留者一律視為已移除(再入會由 `renounced` 照舊擋住)。"""
+    for fid, rank in list(char.factions.items()):
+        if isinstance(rank, (int, float)) and not isinstance(rank, bool) and rank < 0:
+            del char.factions[fid]
+
+
 # --- 技能把關 -----------------------------------------------------------
 def gate_level(char: Character, gamedata: GameData, faction_id: str) -> int:
     """把關技能(`gate_skills`)中的最高等級 —— 代表你在這個領域的造詣。"""
@@ -109,6 +131,9 @@ def join_block_reason(char: Character, gamedata: GameData, faction_id: str) -> s
     # 大義覆滅:湮滅危機任一結局後神話黎明徹底滅亡(`<faction>_eradicated` 世界旗標)→ 不可再入會。
     if f"{faction_id}_eradicated" in getattr(char, "world_events_fired", []):
         return "這個組織已在湮滅危機中徹底覆滅 —— 再無人接納你。"
+    # 叛離(接過帶 expel_faction 的任務,如反達貢主線):與該組織決裂 —— 不論先入會或先接任務,都不再接納(見 renounced)。
+    if renounced(char, gamedata, faction_id):
+        return f"你已背棄{f['name']} —— 他們不會再接納你。"
     rivals = joined_rivals(char, gamedata, faction_id)
     if rivals:
         names = "、".join(gamedata.factions[r]["name"] for r in rivals)

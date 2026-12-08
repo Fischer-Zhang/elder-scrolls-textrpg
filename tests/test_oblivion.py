@@ -65,7 +65,8 @@ def test_defection_expels_mythic_dawn():
     c.world_events_fired.append("kvatch_falls")
     c.factions["mythic_dawn"] = 3
     quests.accept_quest(c, gd, "main_oblivion")                   # 接正道 → 叛離
-    assert c.factions["mythic_dawn"] == -1
+    assert "mythic_dawn" not in c.factions                        # 直接移除會籍(2026-12-08:原寫 −1 並保留 key → is_member 仍為真)
+    assert not factions.is_member(c, "mythic_dawn")               # 細節與兩種順序見 test_expel_faction
 
 
 # --- 雙結局:互斥 + 都消滅神話黎明 -------------------------------------

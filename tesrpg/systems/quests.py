@@ -195,11 +195,14 @@ def accept_quest(char: Character, gamedata: GameData, quest_id: str, branch: int
     char.quests[quest_id] = {"stage": 0, "branch": branch}   # 先記分支,_resolved 才取得到
     obj = _stages(_resolved(char, gamedata, quest_id))[0]["objective"]
     char.quests[quest_id]["base"] = _objective_base(char, obj)
-    # 叛離:接取帶 expel_faction 的任務即背棄該陣營(如接反達貢主線 → 逐出神話黎明,
-    # conjure_boon perk 隨 rank=-1 消失)。對非會員無害(已是 -1)。
+    # 叛離:接取帶 expel_faction 的任務即背棄該陣營(如接反達貢主線 → 逐出神話黎明)。直接**移除會籍**,與主線完成時的
+    # eradicate_faction、臥底叛變(undercover.defect)同一種乾淨退出;之後 factions.join_block_reason 以「接過這個任務」
+    # (factions.renounced,純衍生自 char.quests / completed_quests,零存檔欄)擋住再入會 —— 先入會再接任務、先接任務再入會結果一致。
+    # 舊版寫 `factions[fid] = -1` 並保留 key → is_member 仍為真(與 rank_name「非會員」並存;2026-12-08 修正,舊檔殘影由
+    # factions.ensure_faction_fields 在載入時清掉)。對非會員無害(本來就沒有 key)。
     expel = gamedata.quests[quest_id].get("expel_faction")
-    if expel and char.factions.get(expel, -1) >= 0:
-        char.factions[expel] = -1
+    if expel:
+        char.factions.pop(expel, None)
 
 
 # --- 目標判定 -----------------------------------------------------------

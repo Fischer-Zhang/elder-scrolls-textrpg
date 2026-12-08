@@ -51,7 +51,7 @@ def compute(state, gamedata: GameData, ending: str = "death") -> dict:
     faction_points = 0
     for fid, rank in char.factions.items():
         fdef = gamedata.factions.get(fid)          # 防禦化:毀損/已移除的公會 id → 跳過(別讓結算 KeyError)
-        if not fdef:
+        if not fdef or rank < 0:                   # 階級 < 0 不是會籍(舊版逐出殘影):不列,否則 ranks[-1] 會顯示成最高階
             continue
         ranks = fdef["ranks"]
         clamped = min(rank, len(ranks) - 1)        # 夾限,避免毀損存檔讓分數爆量
