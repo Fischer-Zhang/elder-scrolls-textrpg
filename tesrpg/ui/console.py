@@ -1635,32 +1635,95 @@ def sheet_power(char: Character, state: GameState, gamedata: GameData) -> None:
     console.print(_panel(body, title="星座之力"))
 
 
-def sheet_bounty(char: Character, gamedata: GameData) -> None:
+_ATTITUDE_CN = {"cold": "冷淡", "neutral": "中立", "friendly": "友善"}   # renown.CIVIL_LADDER 的中文名(角色卡「聲望與通緝」用)
+
+
+def _signed_pct_text(n: int) -> str:
+    """整數百分比 → 帶正負號字串(3 → 「+3%」、−6 → 「−6%」、0 → 「±0%」);負號用 U+2212,與圖鑑一致。"""
+    return "±0%" if n == 0 else f"{'+' if n > 0 else '−'}{abs(n)}%"
+
+
+def _bounty_rows(char: Character, gamedata: GameData) -> list:
+    """「聲望與通緝」面板的列(web 與文字版共用)。2026-12-08 補:階級、下一階門檻、目前的實際作用。
+
+    所有數字走與實際結算同一出處的函式(預覽 = 實擲,不另算一份):階梯與下一階 = renown / crime 的門檻表,
+    買價 = renown.price_parts / price_factor(與 world._buy_chain 乘進買價的是同一個),態度位移 = renown.attitude_delta
+    (與 attitude_shift 同一個),銷贓加價 = crime.fence_bonus,亡命徒 = crime.is_outlaw。"""
+    from tesrpg.systems import crime, renown
+    fame, infamy = char.fame, char.infamy
+    f_tier, s_tier, o_tier = renown.renown_tier(char), renown.notoriety_social_tier(char), crime.outlaw_standing(char)
+
+    def next_row(value: int, nxt: int | None, title: str | None = None) -> dict:
+        if nxt is None:
+            return _kv("下一階", "已達頂階")
+        return _kv("下一階", f"{title + ' · ' if title else ''}{nxt}(還差 {nxt - value} 點)")
+
+    rows = [_hd("聲望"), _kv("聲望", fame),
+            _kv("稱號", f"{renown.renown_title(char)}(第 {f_tier} 階 / 共 {len(renown.FAME_THRESHOLDS)} 階)"
+                if f_tier else "尚無稱號"),
+            next_row(fame, renown.next_fame_threshold(char), renown.next_renown_title(char)),
+            _hd("惡名"), _kv("惡名", infamy),
+            _kv("地下身份", f"{crime.notoriety_title(char)}(第 {o_tier} 階 / 共 {len(crime.OUTLAW_THRESHOLDS)} 階)"
+                if o_tier else "尚無"),
+            next_row(infamy, crime.next_outlaw_threshold(char), crime.next_notoriety_title(char)),
+            _kv("令人忌憚", f"第 {s_tier} 階 / 共 {len(renown.INFAMY_SOCIAL_THRESHOLDS)} 階" if s_tier else "尚無"),
+            next_row(infamy, renown.next_social_threshold(char))]
+
+    effects = []
+    disc, markup = renown.price_parts(char)
+    if disc or markup:
+        net = pct(renown.price_factor(char) - 1.0)
+        parts = "、".join(p for p in (f"聲望 −{pct(disc)}%" if disc else "", f"惡名 +{pct(markup)}%" if markup else "") if p)
+        effects.append(_kv("商人買價", f"{'相抵' if net == 0 else _signed_pct_text(net)}({parts})"))
+    if f_tier or s_tier:
+        # 顯示實際結果而非格數:三格梯子會夾住(聲望 4 階 ≠ 真的移 4 格),直接問 attitude_shift 每一格會變成什麼(預覽 = 實擲)
+        moves = [f"原本{_ATTITUDE_CN[b]}的變{_ATTITUDE_CN[to]}" for b in renown.CIVIL_LADDER
+                 for to in (renown.attitude_shift(char, b),) if to != b]
+        effects.append(_kv("人們的態度", f"{'、'.join(moves) or '不位移'}(聲望 {f_tier} 階 − 惡名 {s_tier} 階)"))
+    fence = crime.fence_bonus(char)
+    if fence:
+        effects.append(_kv("銷贓加價", f"+{pct(fence)}%"))
+    if crime.is_outlaw(char):                                   # 開門的原因:地下身份(清賞金洗不掉,只有朝聖能洗)或只是身上有賞金(清掉就關上)
+        why = "惡名已成地下身份" if o_tier else "只因身上有賞金,賞金清掉就關上"
+        effects.append(_kv("地下世界", f"向你敞開:藏身處、銷贓窩點、地下委託({why})"))
+    rows.append(_hd("目前的作用"))
+    rows += effects or [_ln(f"聲望滿 {renown.FAME_THRESHOLDS[0]} 或惡名滿 {crime.OUTLAW_THRESHOLDS[0]} 之前,沒有任何加減。", "muted")]
+    note = "態度只在冷淡 ⇄ 中立 ⇄ 友善之間移動,不會憑空造出敵意。"
+    codex_title = ((getattr(gamedata, "codex", None) or {}).get("crime_bounty") or {}).get("title")
+    rows.append(_ln(note + (f"規則全文見圖鑑〈{codex_title}〉。" if codex_title else ""), "muted"))
+
+    rows.append(_hd("通緝"))
+    if getattr(char, "guard_kills", 0):                         # R226 續:殺官數(拔劍打死的衛兵;有紀錄才顯示)
+        rows.append(_kv("殺官", f"{char.guard_kills} 名"))
     total = sum(char.bounties.values())
+    if total:
+        rows.append(_ln(f"通緝總額 {total} 金", "red"))
+        for prov, amt in sorted(char.bounties.items()):
+            if amt:
+                rows.append(_kv(prov, f"{amt} 金"))
+    else:
+        rows.append(_ln("目前無通緝在身。", "green"))
+    return rows
+
+
+_ROW_TONE_TEXT = {"red": "red", "green": "green", "yellow": "yellow", "muted": FAINT}   # 文字版:_ln 色名 → rich 樣式
+
+
+def sheet_bounty(char: Character, gamedata: GameData) -> None:
+    rows = _bounty_rows(char, gamedata)
     if _web is not None:
-        rows = [_kv("聲望", char.fame), _kv("惡名", char.infamy)]
-        if getattr(char, "guard_kills", 0):                     # R226 續:殺官數(拔劍打死的衛兵;有紀錄才顯示)
-            rows.append(_kv("殺官", f"{char.guard_kills} 名"))
-        if total:
-            rows.append(_ln(f"通緝總額 {total} 金", "red"))
-            for prov, amt in sorted(char.bounties.items()):
-                if amt:
-                    rows.append(_kv(prov, f"{amt} 金"))
-        else:
-            rows.append(_ln("目前無通緝在身。", "green"))
         _emit_panel("聲望與通緝", rows)
         return
     body = Text()
-    body.append(f"聲望 {char.fame}    惡名 {char.infamy}\n", style=PARCH)
-    if getattr(char, "guard_kills", 0):
-        body.append(f"殺官 {char.guard_kills} 名\n", style="red")
-    if total:
-        body.append(f"通緝總額 {total} 金\n", style="red")
-        for prov, amt in sorted(char.bounties.items()):
-            if amt:
-                body.append(f"  {prov}:{amt} 金\n", style=INK)
-    else:
-        body.append("目前無通緝在身。", style="green")
+    for i, r in enumerate(rows):                                # 文字版與 web 同一份列(免兩邊各寫一份而分歧)
+        if i:
+            body.append("\n")
+        if r["t"] == "head":
+            body.append(r["s"], style=f"bold {GOLD}")
+        elif r["t"] == "kv":
+            body.append(f"{r['k']} {r['v']}", style=PARCH)
+        else:
+            body.append(r["s"], style=_ROW_TONE_TEXT.get(r.get("c"), INK))
     console.print(_panel(body, title="聲望與通緝"))
 
 

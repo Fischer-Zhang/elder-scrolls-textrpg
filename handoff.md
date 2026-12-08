@@ -2568,6 +2568,7 @@ OS `prefers-reduced-motion:reduce` 與手動 `data-motion=off` 同時關閉所�
 - **對抗審查 3 維 17 agent → 0 blocker/major**(byte-identity/tier-0 no-op/態度不造敵意-同袍/反套利/不重複 crime 全正向確認·0 uncertain)→ 修 1 cosmetic(infamy_dread 補 ally say_by_rel·原 fallback 到 text 無誤)。
 - **驗證**:run_all 99(新 `test_renown`:tier-0 no-op/階梯稱號/態度暖冷夾限+非civil不動/price 折扣加價+反套利/dialogue 端到端+公會覆寫/閘)+ check.sh + sim_assassin byte-identical。
 🔴 加聲望效果純改 `renown.py` 旋鈕(階梯/折扣 cap/稱號)+ 資料(min_fame/min_infamy 話題·requires_fame/requires_infamy 任務);**tier-0 必為 no-op**(守相容);**只動買價不動賣價**(免 faucet);聲望位移夾 civil 不造 hostile/comrade(公會覆寫優先);**不碰 crime 惡名軸**(outlaw/bounty/衛兵)。**前瞻**:聲望解鎖領主謁見/旅店免費/NPC 饋贈·惡名招賞金獵人(與 crime active_heat 連動)·更多聲望/惡名 gated 內容。
+〔2026-12-08 補:角色卡「聲望與通緝」面板補階級 / 下一階 / 目前作用、圖鑑補寫、補 3 個聲望 / 惡名成就 —— 零數值改動,見 §3「修正記錄(不編 R 號)· 2026-12-08 續三」。〕
 
 ### R100 · 玩家雙面間諜系統:臥底生涯(掩護↔價值觀漂移·殺知情者滅口·真叛變)[save] [re-sim]
 
@@ -4055,6 +4056,21 @@ R88 讓**盜賊公會**拿到階級解鎖招牌動詞(斯庫瑪走私),但**戰�
 - **sim**:`check.sh` 對 `factions.py` 的觸發 = `sim_economy.py`,輸出與修前**逐位元組相同**(其餘 sim 不在觸發範圍;沒動戰鬥 / 公式 / 法術)。
 - **代理**:scout 1(回頭標註搜尋:舊描述 3 處〔R26 本體 / 本日第一節「第 3、4 項記在 §7」的註記 / §7〕已標註)、counsel 0、Fable 0;未派獨立審查員(改動集中在 3 個小函式,以突變驗證 + 情境探針前後對照代替)。
 - **🔴 守則**:會籍只有「key 存在 = 會員、階級 ≥ 0」一種合法狀態,退出一律 `pop`(逐出 / 覆滅 / 臥底叛變皆然),不得再用負階級當哨兵;新增帶 `expel_faction` 的任務自動適用(`test_expel_faction` 資料驅動涵蓋)。
+
+### 修正記錄(不編 R 號)· 2026-12-08 續三:名聲 / 惡名「看得見」—— 面板補階級與作用、圖鑑補寫、補 3 個成就(使用者「A」)
+
+- **起因**:同日盤點「名聲、惡名的作用」(只讀評估,列出來源、作用、兩個結局的淨值與六個落差)後,使用者選 A(修落差、補顯示)。我建議先做**不動數值**的部分,把第 1、2 項(教徒結局名聲被夾在 0 / 英雄結局名聲雙發)留給使用者裁示 —— **本輪沒動這兩項**。
+- **缺口(修前,皆有證據)**:① 角色卡「聲望與通緝」只印兩個原始數字,看不出階級、下一階、實際作用。② 圖鑑沒寫態度與話題、三個告示板門檻(`fame_hero_errand` 150 / `fame_legend_hunt` 350 / `infamy_dirty_job` 60,沒達標會被 `quests.available_quests` 直接濾掉,玩家在遊戲內看不到,圖鑑是唯一的發現管道)、聖物戒律(全圖鑑找不到「聖物」二字);另有一句「惡名=終身的身分」與同條目「只有九神朝聖能洗去」互相矛盾(R107 刻意讓朝聖洗得掉,圖鑑沒跟上)。③ 成就系統認 `fame` / `infamy` 條件(`_IMPLEMENTED_TYPES`),46 筆資料卻 0 筆用到。
+- **修法**(零數值改動、零存檔欄):
+  - `renown.py`:新 `price_parts` / `attitude_delta`,`price_factor` / `attitude_shift` 改走它們(算式原封不動;`CIVIL_LADDER` 去底線成公開名);新 `next_fame_threshold` / `next_renown_title` / `next_social_threshold`。`crime.py`:新 `next_outlaw_threshold` / `next_notoriety_title`。下一階與階級函式用同一把尺。
+  - `console.py`:新 `_bounty_rows` 一份列同時餵 web 與文字版(原本兩邊各寫一份)。面板分「聲望 / 惡名 / 目前的作用 / 通緝」四段:稱號與第幾階、下一階門檻(還差幾點);惡名兩把階梯分列 ——「地下身份」(5 / 20 / 50,管稱號、銷贓加價、亡命徒)與「令人忌憚」(20 / 60 / 150,管買價與態度);目前作用 = 商人買價(聲望 / 惡名分量與淨值)、人們的態度、銷贓加價、地下世界(說明開門原因:地下身份,或只因身上有賞金、賞金清掉就關上)。**態度列直接問 `attitude_shift` 每一格會變成什麼**,不列格數 —— 冷淡 / 中立 / 友善只有三格,會被夾住,「聲望 4 階」不等於移 4 格。
+  - `codex.json` `crime_bounty`:聲望 / 惡名兩條補階梯與來源;新增「聲望與惡名的作用」一節(買價、態度、態度改變能談什麼、三個告示板門檻、兩把德行尺〔神的祝福比相對:惡名高於聲望;十字軍聖物比絕對:惡名超過 1 點或染上詛咒就自動卸下、物品留背包〕、一生傳奇每點聲望 6 分);修掉「終身」矛盾。
+  - `achievements.json` 新增 3 個:`renown_famed`「名動天下」(聲望 350)、`renown_legend`「傳奇英雄」(700)、`underworld_ghost`「江湖鬼影」(惡名 50),名稱與門檻對齊 HUD 的稱號階梯。成就是「當前狀態推導」(同 `magnate` 金幣、`soul_collector` 魂石):朝聖洗掉惡名後 `underworld_ghost` 會放下;首達通知仍只在跨過門檻那一圈響一次(session 暫態集合)。
+- **驗證**:新增 `tests/test_renown_visibility.py` 19 個守衛:① `price_parts` / `attitude_delta` 與舊內嵌算式逐位元組同(聲望 × 惡名 11×13 格 × 6 種基準態度) ② 下一階與階梯一致(到門檻恰升一階、頂階回 None) ③ 面板數字 = 實擲(買價對 `world.barter_breakdown` 的實際連乘;態度對 `dialogue.attitude` 端到端,含被三格梯子夾住的情況) ④ 圖鑑文字綁常數 / 資料(階梯與稱號、每階買價、話題表、三個門檻任務〔資料裡**每個**聲望 / 惡名門檻任務都必須出現在圖鑑,新增一個沒補圖鑑會紅〕、兩把德行尺、傳奇分數 6、不得再出現「終身」) ⑤ 成就門檻與名稱綁稱號階梯、邊界觸發、首達通知。**24 個突變**(實作 / 面板 / 圖鑑 / 話題表 / 任務資料 / 成就)全被預期的測試抓到、零存活。全套收集版 216 模組 215 過 + 1 略過(`test_sim_duel_policy`,本機 py3.10 的已知 `sim_duel.py:137` 語法限制,與本次無關)、0 失敗;Chromium 27/27;`py_compile` 與存讀檔煙霧過;真 Chromium 截圖確認桌面 1280 / 手機 390 都不溢出、長字串自然換行。
+- **sim**:`check.sh` 對 `renown.py` / `crime.py` 的觸發 = `sim_economy.py`,輸出與修前乾淨 HEAD **逐位元組相同**、0 個 ⚠(其餘 sim 不在觸發範圍;沒動戰鬥 / 公式 / 法術)。
+- **沒做 / 沒量到**:第 1、2 項(等使用者裁示);世界事件的名聲門檻(程式支援、資料 0 筆)沒補內容;`events.py` 加名聲沒夾 ≥ 0(資料全為正,目前無實害);真實玩家的名聲成長曲線沒量過 —— 成就門檻只是對齊稱號階梯,不是依分布設計;領主接見語氣(`_court_reception`,聲望 / 惡名 ≥ 15,純風味)沒進圖鑑。
+- **代理**:scout 0、counsel 0、Fable 0;未派獨立審查員(顯示層 + 資料,以「與實擲逐點對帳 + 突變驗證 + 真瀏覽器截圖」代替)。
+- **🔴 守則**:圖鑑裡帶數字的句子綁常數 / 資料 —— 改階梯、改話題表、新增聲望 / 惡名門檻任務,`test_renown_visibility` 會紅,回頭改圖鑑;面板的數字一律走與結算同一出處(`price_parts` / `attitude_delta` / `crime.fence_bonus` / `crime.is_outlaw`),不得在 UI 層另算;新增會影響態度 / 買價 / 銷贓的效果,要同步補面板「目前的作用」。
 
 ## 4. 開發節奏(~~ultracode 開著 → 每個功能都這樣做~~〔2026-12-05 標註:現行流程以 `CLAUDE.md` 為準,審查預設見第 6 步〕)
 

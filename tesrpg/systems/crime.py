@@ -214,6 +214,18 @@ def outlaw_standing(char: Character) -> int:
     return sum(1 for thr in OUTLAW_THRESHOLDS if v >= thr)
 
 
+def next_outlaw_threshold(char: Character) -> int | None:
+    """地下身份下一階的惡名門檻(已達頂階 → None);與 outlaw_standing 同一把尺(角色卡「聲望與通緝」用)。"""
+    v = getattr(char, "infamy", 0)
+    return next((thr for thr in OUTLAW_THRESHOLDS if v < thr), None)
+
+
+def next_notoriety_title(char: Character) -> str | None:
+    """地下身份下一階的稱號(已達頂階 → None);與 next_outlaw_threshold 同階。"""
+    tier = outlaw_standing(char)
+    return _NOTORIETY_TITLES[tier + 1] if tier < len(OUTLAW_THRESHOLDS) else None
+
+
 def notoriety_tier(char: Character) -> int:
     """惡名總評(UI/世界脈動·取兩軸最大);**不**用於閘戰鬥(戰鬥只讀 active_heat)。"""
     return max(active_heat(char), outlaw_standing(char))

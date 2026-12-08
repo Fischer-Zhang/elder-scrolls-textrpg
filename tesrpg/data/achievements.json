@@ -44,5 +44,8 @@
   {"id": "crisis_ender", "name": "危機終結者", "desc": "擊敗梅魯尼斯·達貢,終結湮滅危機(救世或墮落,皆算了結)。", "cond": {"type": "world_event", "event": "oblivion_crisis_ended"}},
   {"id": "umaril_slayer", "name": "不羽者的剋星", "desc": "討伐不羽者烏瑪瑞爾,重光九神騎士團的榮耀。", "cond": {"type": "kill_boss", "creature": "umaril_the_unfeathered"}},
   {"id": "archmage_transcendent", "name": "淩越大法師", "desc": "於神秘終極試煉擊敗三元合體的元素大法師。", "cond": {"type": "kill_boss", "creature": "fused_archmage"}},
-  {"id": "loyal_bond", "name": "肝膽相照", "desc": "完成一位同伴的專屬忠誠支線。", "cond": {"type": "loyalty_arcs", "count": 1}}
+  {"id": "loyal_bond", "name": "肝膽相照", "desc": "完成一位同伴的專屬忠誠支線。", "cond": {"type": "loyalty_arcs", "count": 1}},
+  {"id": "renown_famed", "name": "名動天下", "desc": "聲望累積到 350,被世人稱為「名動天下」。", "cond": {"type": "fame", "amount": 350}},
+  {"id": "renown_legend", "name": "傳奇英雄", "desc": "聲望累積到 700,被世人尊為「傳奇英雄」。", "cond": {"type": "fame", "amount": 700}},
+  {"id": "underworld_ghost", "name": "江湖鬼影", "desc": "惡名累積到 50,成為地下世界口耳相傳的「江湖鬼影」。", "cond": {"type": "infamy", "amount": 50}}
 ]
