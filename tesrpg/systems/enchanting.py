@@ -86,22 +86,41 @@ def recharge_full(char: Character, gamedata: GameData, item_id: str) -> bool:
     return True
 
 
-def enchantable_weapons(char: Character, gamedata: GameData) -> list[str]:
+# 附魔會「銷毀底材、產出附魔版新物品」(新物品不會自動穿上)。底材若是玩家正穿 / 手持的最後一件,等於悄悄把它從身上拿走 ——
+# 與回爐(smithing.meltdown)、存倉(housing.deposit)同一條規矩:只准動「多餘份」,正穿的唯一一件須先卸下。
+# (修前這條缺口讓裝備加成 / 套裝 / 最大生命在附魔後殘留到下次重算。)
+WORN_ONLY_MESSAGE = "這是你穿戴 / 手持中的唯一一件,請先卸下、或多備一件再附魔(附魔會銷毀底材,正穿的那一份不可動)。"
+
+
+def worn_only_refusal(char: Character, base_id: str) -> dict | None:
+    """底材只剩正穿 / 手持的那一份 → 回與其他失敗同形狀的拒絕結果(零成本、不動任何狀態);可附魔 → None。"""
+    if inventory.spare_count(char, base_id) <= 0:
+        return {"ok": False, "message": WORN_ONLY_MESSAGE, "hours": 0, "tired": False, "skill_events": []}
+    return None
+
+
+def _enchantable(char: Character, gamedata: GameData, kind: str, *, worn_only: bool = False) -> list[str]:
+    """背包裡該類(weapon / armor / jewelry)尚未附魔的物品;worn_only=False → 只列有多餘份者(選單與實擲同口徑),
+    True → 只列「會被擋下的」(底材只剩正穿 / 手持那一份),供選單提示用。"""
     out = []
     for s in char.inventory:
         d = gamedata.item(s["id"])
-        if d.get("kind") == "weapon" and not d.get("enchant"):
+        if d.get("kind") == kind and not d.get("enchant") and (inventory.spare_count(char, s["id"]) <= 0) == worn_only:
             out.append(s["id"])
     return out
+
+
+def worn_only_enchantables(char: Character, gamedata: GameData) -> list[str]:
+    """本來能附魔、卻因「只剩正穿 / 手持的唯一一件」而不在選單裡的物品(選單據此提示「請先卸下」)。"""
+    return [i for kind in ("weapon", "armor", "jewelry") for i in _enchantable(char, gamedata, kind, worn_only=True)]
+
+
+def enchantable_weapons(char: Character, gamedata: GameData) -> list[str]:
+    return _enchantable(char, gamedata, "weapon")
 
 
 def enchantable_armor(char: Character, gamedata: GameData) -> list[str]:
-    out = []
-    for s in char.inventory:
-        d = gamedata.item(s["id"])
-        if d.get("kind") == "armor" and not d.get("enchant"):
-            out.append(s["id"])
-    return out
+    return _enchantable(char, gamedata, "armor")
 
 
 def enchant_magnitude(soul: int, mysticism_skill: int) -> int:
@@ -109,12 +128,7 @@ def enchant_magnitude(soul: int, mysticism_skill: int) -> int:
 
 
 def enchantable_jewelry(char: Character, gamedata: GameData) -> list[str]:
-    out = []
-    for s in char.inventory:
-        d = gamedata.item(s["id"])
-        if d.get("kind") == "jewelry" and not d.get("enchant"):
-            out.append(s["id"])
-    return out
+    return _enchantable(char, gamedata, "jewelry")
 
 
 def _resist_magnitude(slot: str, param: str | None, soul: int, mysticism_skill: int) -> int:
@@ -190,6 +204,8 @@ def enchant_jewelry(char: Character, gamedata: GameData, base_jewelry: str,
     """為飾品附上 強化技能/屬性/抗元素/強化資源。回傳同 enchant_weapon。"""
     if inventory.count_item(char, base_jewelry) < 1 or inventory.count_item(char, gem_id) < 1:
         return {"ok": False, "message": "缺少飾品或靈魂石。", "hours": 0, "tired": False, "skill_events": []}
+    if (refused := worn_only_refusal(char, base_jewelry)) is not None:        # 正穿 / 手持的唯一一件不可當底材(附魔會銷毀它)
+        return refused
     if kind not in ("skill", "attr", "resist", "res"):
         return {"ok": False, "message": "未知的附魔型別。", "hours": 0, "tired": False, "skill_events": []}
 
@@ -210,6 +226,8 @@ def enchant_weapon(char: Character, gamedata: GameData, base_weapon: str,
     """以靈魂石為武器附上元素傷害。回傳 {"ok","message","item_id"?,"skill_events"}。"""
     if inventory.count_item(char, base_weapon) < 1 or inventory.count_item(char, gem_id) < 1:
         return {"ok": False, "message": "缺少武器或靈魂石。", "hours": 0, "tired": False, "skill_events": []}
+    if (refused := worn_only_refusal(char, base_weapon)) is not None:        # 正穿 / 手持的唯一一件不可當底材(附魔會銷毀它)
+        return refused
     if element not in ELEMENTS:
         return {"ok": False, "message": "未知的元素。", "hours": 0, "tired": False, "skill_events": []}
 
@@ -243,6 +261,8 @@ def enchant_armor(char: Character, gamedata: GameData, base_armor: str,
     """以靈魂石為護甲附上 強化資源/技能/抗元素(res/skill/resist)。回傳同 enchant_weapon。"""
     if inventory.count_item(char, base_armor) < 1 or inventory.count_item(char, gem_id) < 1:
         return {"ok": False, "message": "缺少護甲或靈魂石。", "hours": 0, "tired": False, "skill_events": []}
+    if (refused := worn_only_refusal(char, base_armor)) is not None:        # 正穿 / 手持的唯一一件不可當底材(附魔會銷毀它)
+        return refused
     if kind not in ("res", "skill", "resist", "thorns"):
         return {"ok": False, "message": "未知的附魔型別。", "hours": 0, "tired": False, "skill_events": []}
 
@@ -282,6 +302,8 @@ def enchant_weapon_status(char: Character, gamedata: GameData, base_weapon: str,
     充能型(soul_trap/paralyze)以魂石定電池容量(mag),並初始化 char.enchant_charges。"""
     if inventory.count_item(char, base_weapon) < 1 or inventory.count_item(char, gem_id) < 1:
         return {"ok": False, "message": "缺少武器或靈魂石。", "hours": 0, "tired": False, "skill_events": []}
+    if (refused := worn_only_refusal(char, base_weapon)) is not None:        # 正穿 / 手持的唯一一件不可當底材(附魔會銷毀它)
+        return refused
     if status not in _WEAPON_STATUSES:
         return {"ok": False, "message": "未知的觸發效果。", "hours": 0, "tired": False, "skill_events": []}
 

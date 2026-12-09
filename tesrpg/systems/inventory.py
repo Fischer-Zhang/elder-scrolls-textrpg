@@ -142,6 +142,21 @@ def ensure_stolen(char: Character, gamedata: GameData | None = None) -> None:
     char.companion_gear_stolen = flags
 
 
+def worn_count(char: Character, item_id: str) -> int:
+    """該 item_id 當前佔用的穿戴 / 手持份數(主手 + 副手 + 各護甲 / 飾品槽)。**單一出處**:
+    回爐與附魔(兩者都會銷毀底材)只准動「多餘」份 = 背包持有 − 此數;正穿的唯一一件須先卸下(`smithing.worn_count` 轉呼叫這裡)。"""
+    n = 1 if char.weapon == item_id else 0
+    if getattr(char, "offhand", "") == item_id:
+        n += 1
+    n += sum(1 for v in char.equipped.values() if v == item_id)
+    return n
+
+
+def spare_count(char: Character, item_id: str) -> int:
+    """背包裡「沒有被穿戴 / 手持占用」的多餘份數(≥ 0)。附魔 / 回爐的可動份。"""
+    return max(0, count_item(char, item_id) - worn_count(char, item_id))
+
+
 def _worn_by_companion(char: Character, item_id: str) -> bool:
     """該 id 是否仍穿戴在某同伴身上(companion_gear 各槽)。無 companion_gear → False(舊檔/刺客 byte-identical)。"""
     return any(item_id in slots.values()

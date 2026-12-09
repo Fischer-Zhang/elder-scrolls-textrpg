@@ -153,12 +153,8 @@ def meltable(gamedata: GameData, item_id: str) -> bool:
 
 def worn_count(char: Character, item_id: str) -> int:
     """該 item_id 當前佔用的穿戴/手持份數(手持 + 副手 + 各護甲/飾品槽)。
-    回爐須保留這些份,只熔多餘的(held − worn)→ 同型多件時不必先卸下。"""
-    n = 1 if char.weapon == item_id else 0
-    if getattr(char, "offhand", "") == item_id:
-        n += 1
-    n += sum(1 for v in char.equipped.values() if v == item_id)
-    return n
+    回爐須保留這些份,只熔多餘的(held − worn)→ 同型多件時不必先卸下。單一出處在 `inventory.worn_count`(附魔共用)。"""
+    return inventory.worn_count(char, item_id)
 
 
 def meltdown(char: Character, gamedata: GameData, item_id: str) -> dict:

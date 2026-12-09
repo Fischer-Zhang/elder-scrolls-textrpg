@@ -330,7 +330,7 @@ def _practice_option_label(char, gamedata: GameData, sid: str) -> str:
     """R224 練習選單每個技能的標籤:現在不能練的附上原因(與實際拒絕同一個出處 `progression.practice_block`)。"""
     s = gamedata.skills[sid]
     why = progression.practice_block(char, gamedata, sid)
-    head = f"{s['name']} (Lv {char.skill(sid)}) — "
+    head = f"{s['name']} (Lv {char.base_skill(sid)}) — "     # 練的是基礎等級(上限 PRACTICE_CAP 與 practice_block 都看 base)→ 標籤同口徑
     return head + (s["practice"]["label"] if why is None else f"〔現在不能練:{why}〕")
 
 
@@ -343,7 +343,7 @@ def action_practice(state: GameState, gamedata: GameData) -> None:
     # R114C 再練上次:上次練的技能現在還能練 → 一鍵直達時數(跳過 類別→技能 兩層純重複)
     lp = _last_practice_skill
     if lp in gamedata.skills and progression.practice_block(char, gamedata, lp) is None:
-        pick = ui.menu("要練什麼?", [("__last__", f"↻ 再練 {gamedata.skill_name(lp)}(Lv {char.skill(lp)})"),
+        pick = ui.menu("要練什麼?", [("__last__", f"↻ 再練 {gamedata.skill_name(lp)}(Lv {char.base_skill(lp)})"),
                                      ("__pick__", "選其他技能")], allow_back=True)
         if pick is None:
             return
@@ -403,7 +403,7 @@ def action_practice(state: GameState, gamedata: GameData) -> None:
     elif stopped:
         ui.message(f"中途停下:{stopped}。", style="yellow")
     elif not events:
-        need = formulas.skill_threshold(char.skill(sid))
+        need = formulas.skill_threshold(char.base_skill(sid))     # 熟練度分母 = 升到下一「基礎」等級所需(use_skill 結算看 base)
         prog = char.skill_xp.get(sid, 0.0)
         ui.message(f"{gamedata.skill_name(sid)} 熟練度 {prog:.1f}/{need:.1f} → 下一點",
                    style="grey70")
@@ -5085,7 +5085,10 @@ def _equip_companion_gear(state: GameState, gamedata: GameData, cid: str, slot: 
         lbl, cur, new = prev
         arrow = "↑" if new > cur else ("↓" if new < cur else "＝")
         ui.message(f"換裝對比 · {lbl}:{cur} → {new} {arrow}", style="cyan")
-    if ui.menu(f"確定把{gamedata.item(pick)['name']}交給{nm}?", [("yes", "裝上")], allow_back=True) != "yes":
+    # 交出的若是你正穿 / 手持的最後一件,會自動從身上脫下(加成隨之收回,見 party.equip_gear)→ 先講明,免得靜默少一件
+    _worn_note = ("(你正穿 / 手持著這件,交出後會自動脫下)"
+                  if inventory.spare_count(char, pick) <= 0 < inventory.worn_count(char, pick) else "")
+    if ui.menu(f"確定把{gamedata.item(pick)['name']}交給{nm}?{_worn_note}", [("yes", "裝上")], allow_back=True) != "yes":
         return
     if party.equip_gear(char, gamedata, cid, pick):
         ui.message(f"你把{gamedata.item(pick)['name']}交給了{nm}。", style="green")
@@ -5191,9 +5194,12 @@ def action_trainer(state: GameState, gamedata: GameData) -> None:
                 return
         opts = []
         for sid in world.trainer_skills(gamedata, loc_id, spec):
-            cost = world.service_price(char, gamedata, world.train_cost(char.skill(sid)))
+            # 訓練的是「基礎」等級:費用 / 上限 / 經驗一律只認 base_skill(成長 / 夾限只用 base 的紅線;裝備 / 藥水 / 疾病等疊加層不算,
+            # 否則正層會讓訓練師提早說「已傾囊相授」、負層會讓基礎衝過上限)。本函式內不得出現 `.skill(`(tests/test_trainer_base_only.py 守)。
+            lvl = char.base_skill(sid)
+            cost = world.service_price(char, gamedata, world.train_cost(lvl))
             cap = world.trainer_cap(gamedata, loc_id, sid)
-            label = f"{gamedata.skill_name(sid)} (Lv {char.skill(sid)}) — {cost} 金 +1"
+            label = f"{gamedata.skill_name(sid)} (Lv {lvl}) — {cost} 金 +1"
             tags = []
             if cap > formulas.TRAINER_CAP:              # 招牌城宗師之技(可破一般上限)
                 tags.append({"text": "宗師", "tone": "gold"})
@@ -5208,7 +5214,7 @@ def action_trainer(state: GameState, gamedata: GameData) -> None:
                 return                                  # 單系:技能選單即頂層,返回=離開
             continue
         cap = world.trainer_cap(gamedata, loc_id, sid)
-        if char.skill(sid) >= cap:
+        if char.base_skill(sid) >= cap:
             if cap < formulas.SKILL_CAP:
                 ui.message("此城訓練師已傾囊相授;更高深處,須另尋宗師或親身歷練。", style="grey70")
             else:
@@ -5217,26 +5223,26 @@ def action_trainer(state: GameState, gamedata: GameData) -> None:
         if world.trainings_left(char) <= 0:             # R227:每個角色等級最多 formulas.TRAININGS_PER_LEVEL 次(限制金幣換實力)
             ui.message("這一級你的學習已到極限 —— 先消化所學(升級)再來。", style="grey70")
             continue
-        cost = world.service_price(char, gamedata, world.train_cost(char.skill(sid)))
+        cost = world.service_price(char, gamedata, world.train_cost(char.base_skill(sid)))
         if char.gold < cost:
             ui.message("金幣不足。", style="red")
             continue
         char.gold -= cost
         world.record_training(char)
-        events = progression.use_skill(char, gamedata, sid, formulas.skill_threshold(char.skill(sid)), raw=True)   # R227 審查 F1:剛好 +1 級,不吃倍率
+        events = progression.use_skill(char, gamedata, sid, formulas.skill_threshold(char.base_skill(sid)), raw=True)   # R227 審查 F1:剛好 +1 級,不吃倍率;灌的量必須是「基礎等級」的門檻(use_skill 升級也看 base),有效等級不同會多灌 / 少灌
         ui.message(f"訓練師指點了你的{gamedata.skill_name(sid)}。", style="green")
         ui.show_events(events, gamedata)
         # R114C:連續 +1 免每級重選類別/技能(達 cap 或錢不足即止;確認式)
-        while char.skill(sid) < cap:
+        while char.base_skill(sid) < cap:
             if world.trainings_left(char) <= 0:
                 ui.message("本級訓練額度用完了 —— 升級後再來。", style="grey70")
                 break
-            nc = world.service_price(char, gamedata, world.train_cost(char.skill(sid)))
+            nc = world.service_price(char, gamedata, world.train_cost(char.base_skill(sid)))
             if char.gold < nc or not ui.confirm(f"↻ 再訓練 {gamedata.skill_name(sid)}(+1,{nc} 金;本級額度剩 {world.trainings_left(char)} 次)?"):
                 break
             char.gold -= nc
             world.record_training(char)
-            ui.show_events(progression.use_skill(char, gamedata, sid, formulas.skill_threshold(char.skill(sid)), raw=True), gamedata)   # 同上:剛好 +1
+            ui.show_events(progression.use_skill(char, gamedata, sid, formulas.skill_threshold(char.base_skill(sid)), raw=True), gamedata)   # 同上:剛好 +1
 
 
 # ======================================================================
@@ -5792,6 +5798,10 @@ def action_enchant(state: GameState, gamedata: GameData) -> None:
         weapons = enchanting.enchantable_weapons(char, gamedata)
         armors = enchanting.enchantable_armor(char, gamedata)
         jewels = enchanting.enchantable_jewelry(char, gamedata)
+        # 附魔會銷毀底材:玩家正穿 / 手持的「唯一一件」不在清單裡(與回爐 / 存倉同一條規矩),在這裡明說免得以為它消失了
+        _hidden = enchanting.worn_only_enchantables(char, gamedata)
+        _hidden_note = (f"(穿戴 / 手持中的唯一一件不能當附魔底材:{'、'.join(gamedata.item_name(i) for i in _hidden)}"
+                        f" —— 附魔會銷毀底材,請先卸下)") if _hidden else ""
 
         kinds = []
         if weapons:
@@ -5801,8 +5811,10 @@ def action_enchant(state: GameState, gamedata: GameData) -> None:
         if jewels:
             kinds.append(("jewelry", "飾品(強化技能/屬性/抗性/資源)"))
         if not kinds:
-            ui.message("沒有可附魔的武器、護甲或飾品。", style="grey70")
+            ui.message("沒有可附魔的武器、護甲或飾品。" + _hidden_note, style="grey70")
             return
+        if _hidden_note:
+            ui.message(_hidden_note, style="grey70")
         kind = kinds[0][0] if len(kinds) == 1 else ui.menu("附魔什麼?", kinds, allow_back=True)
         if kind is None:
             return

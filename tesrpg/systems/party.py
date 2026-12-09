@@ -340,6 +340,10 @@ def equip_gear(char: Character, gamedata: GameData, cid: str, item_id: str) -> b
     inventory.remove_item(char, item_id, 1, keep_temper=True)   # 移轉非銷毀 → 不清淬鍊;贓物先走(背包記錄在此扣)
     char.companion_gear.setdefault(cid, {})[slot] = item_id
     _set_gear_stolen(char, cid, slot, hot)
+    # 交出的若是玩家正穿 / 手持的最後一件,remove_item 已自動卸下 → 依紅線(改 equipped 後必重算)收回它的加成:
+    # 套裝 / 技能 / 屬性 / 抗性層與最大生命 · 法力 · 體力(修前這裡漏了,玩家留著已交出裝備的「鬼加成」直到下次任何重算)
+    from tesrpg.systems import stats
+    stats.recompute_max_resources(char, gamedata)
     return True
 
 
