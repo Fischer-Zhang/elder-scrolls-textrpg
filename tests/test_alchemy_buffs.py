@@ -20,6 +20,8 @@ from tesrpg.rng import RNG
 #   smithing fortify → 過頂 temper 永久武傷;mysticism fortify → 過強附魔永久(enchant_magnitude 讀 mysticism)。
 # (其餘攻擊向 fortify〔strength/武器技能/sneak/destruction〕為限時 + solo cap 夾,R92 經 sim 驗放行。)
 _FORBIDDEN = {"fskill_smithing", "fskill_mysticism"}
+# ⚠ 這道鎖只管「藥水」。**附魔**(附魔選單「強化技能」可選鍛造 / 神秘,穿著時有效技能變高 → 淬鍊上限 / 配方門檻 / 附魔強度)同型的永久逃逸
+#   不在鎖定範圍 —— 已知限制,使用者 2026-12-09 拍板維持現狀(見 handoff §7);日後若要補,是另一個決定,不是這支測試漏了。
 
 
 def _reachable_buffs(gd):
