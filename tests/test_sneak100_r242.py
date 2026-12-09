@@ -254,7 +254,7 @@ def test_solo_boss_is_never_executed_only_rewounded():
 
 def test_bloodless_bodies_have_no_throat_to_cut():
     """R138b 現實邏輯:白骨 / 幽魂 / 構造體 / 元素 / 蛛類 / 植物(= R139 rubric 的毒免疫之軀)無喉可割 ——
-    即使帶著踉蹌與流血(匕首偷襲殘響本身不分身軀,見 resolve_attack)、血量再低、是不是首領,都不開放。"""
+    即使帶著踉蹌與流血(本測試直接標記狀態;~~匕首偷襲殘響本身不分身軀~~〔2026-12-09 起殘響對這些身軀本來就不留流血,見 test_bloodless_sneak_bleed.py;這裡仍直接標記是為了驗割喉自己的閘〕)、血量再低、是不是首領,都不開放。"""
     c = _assassin("shadowblade")
     for tid in ("skeleton", "flame_atronach", "storm_atronach", "lich", "draugr", "dwarven_centurion", "giant_spider",
                 "mehrunes_dagon", "deathless_king", "grief_shade"):

@@ -588,6 +588,8 @@ def _apply_imbue_rider(defender, element, rider, gamedata, rng) -> None:
     雷刃踉蹌(shock→stagger)。命中時掛載,給戰法師「選哪一系刃」的戰術身份。
     比照附魔 rider 慣例:DoT 同源(imbue_dot)刷新取 max(免疊爆);控場走 apply_control(R44:
     solo 機率抵抗 + 同源去重防多刃疊),soft 控無 solo 免疫。rider 非 burst → 不碰 solo 偷襲夾。"""
+    if magic.element_immune(defender, element, gamedata):
+        return                                   # 完全免疫該元素:引燃 / 凍麻 / 踉蹌都不掛(冰刃凍不了冰魂、焰刃燒不了烈焰元素;與元素傷害同一個抗性係數)
     status = rider.get("status")
     if status == "dot":
         mag = max(1, int(rider.get("magnitude", 1)))
@@ -1831,6 +1833,8 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
                 elif st in ("burn", "chill", "jolt") and is_alive(defender):
                     # 元素 DoT:逐回合吃抗性(magic.tick_effects);命中刷新取 max(免疊爆)
                     element = hench.get("element", "fire")
+                    if magic.element_immune(defender, element, gamedata):
+                        continue                  # 完全免疫該元素:整組(DoT / 凍緩削弱 / 感電燒魔 + 踉蹌)都不掛
                     mag = max(1, int(round(hench.get("magnitude", 0) * w)))
                     turns = hench.get("turns", formulas.WEAPON_DOT_TURNS)
                     existing = next((e for e in defender.active_effects
@@ -2026,7 +2030,9 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
             bleed_mag = 0
             if staggered:
                 magic.apply_control(defender, "stagger", gamedata, rng, turns=1)   # R44:集中 helper(R190:餘韻由它統一留)
-            if am.get("bleed"):
+            # 無血肉之軀(`_bloodless` = 毒免疫:白骨 / 幽魂 / 構造體 / 元素 / 蛛類 / 植物,與割喉同一份名單)不流血 ——
+            # 割喉早已「沒有喉嚨可割」(R138b),這條殘響原本漏了:骷髏、幽魂被匕首偷襲後照樣掛撕裂傷 DoT(2026-12-09 補閘;踉蹌照留)
+            if am.get("bleed") and not _bloodless(defender, gamedata):
                 bleed_mag = formulas.sneak_bleed_magnitude(
                     attacker.skill("sneak"), attacker.skill("alchemy"))
                 defender.active_effects.append({"kind": "dot", "element": "bleed",

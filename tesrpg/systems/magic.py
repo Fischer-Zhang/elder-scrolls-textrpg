@@ -506,7 +506,8 @@ def cast(char: Character, gamedata: GameData, spell_id: str, rng: RNG,
         if eff.get("deepen_erosion") and not killed:   # R121 湮識(神秘終極):命中永久提升該敵秘蝕上限(本場·單敵)→ 秘蝕可蝕更深
             target._deep_erosion = True
         msg = f"{sp['name']}命中{target.name},造成 {dmg} 點魔法傷害{_resist_tag(mult)}!"
-        if kind == "damage_status" and not killed:
+        # 完全免疫該元素 → 附帶狀態(凍麻 / 燃燒…)也不掛:戰報不再出現「(完全免疫)! 冰魂被凍麻」這種自相矛盾(element_immune,與導電 dmg > 0 同語意)
+        if kind == "damage_status" and not killed and not element_immune(target, element, gamedata, mult=mult):
             st = eff["status"]
             if st.get("status") in _CONTROL_KINDS:   # 控場走集中 helper(R44:閉合潛在缺口,fear/paralyze 受 solo 管)
                 # R122 聖光驅散只對不死系:holy 法術的控場對活人無效(靈魂灼傷驅不動活人)
@@ -779,7 +780,8 @@ def cast(char: Character, gamedata: GameData, spell_id: str, rng: RNG,
                     if eroding:
                         add_erosion(e)
                 parts.append(f"{e.name} {loss}{_resist_tag(mult)}")
-            if kind in ("status_all", "damage_status_all") and e.health > 0:
+            if kind in ("status_all", "damage_status_all") and e.health > 0 \
+                    and not (kind == "damage_status_all" and element_immune(e, element, gamedata, mult=mult)):   # 該敵免疫此元素 → 不掛附帶狀態(對齊單體;mult 是本迴圈這一敵的)
                 st = eff["status"]
                 if st.get("status") in _CONTROL_KINDS:   # 控場走集中 helper(R44:fear/paralyze 受 solo 機率減免)
                     # R122 聖光驅散(turn_undead)只對不死系:holy 群體控場對活人無效
@@ -1271,6 +1273,23 @@ def entity_resist(entity, gamedata) -> dict:
         merged["magic"] = merged.get("magic", 0) + formulas.willpower_magic_resist(entity.attr("willpower"))  # R65 意志=精神壁壘
         return merged
     return getattr(entity, "resist", {}) or {}
+
+
+def element_immune(target, element, gamedata, mult=None) -> bool:
+    """目標對 `element` 完全免疫(元素傷害係數 ≤ 0)?**元素附帶狀態一律只掛給非免疫者**:凍麻 / 踉蹌 / 削弱 / 燒魔 / DoT。
+    語意與導電(`dmg > 0`,「免疫(零傷害)不導電」)、共鳴一擊(`mult > 0`)同一條:免疫 = 這個元素對牠什麼都不發生(2026-12-09,
+    2026-12-08 電免疫修法的同族;現實邏輯 R138b:冰魂不會被冰凍麻、烈焰元素不會被火燒)。
+    `mult`:呼叫端已算好的傷害係數(`magic.cast` 的 mult 含秘蝕降抗)→ 判定與實際傷害同一個數(預覽 = 實擲);省略 → 依目標抗性現算
+    (combat 的武器 / 刃 rider 的傷害端也是這個算式)。element 為空(非元素效果)→ False。
+    ⚠ 新增任何「元素附帶狀態 / rider」的施加點都必須呼叫它(tests/test_element_immunity_status.py 全怪 × 全法術 / 刃 / 附魔掃描會抓漏)。
+    刻意不含:里程碑「衝擊餘波」(destruction_100,依學派觸發的 35% 踉蹌,非元素附帶;使用者 2026-12-09 決定不納入)。
+    範圍 = 玩家方的施加點(法術 / 刃 / 附魔 → 打向敵人)。**未納入**:怪物 `on_hit` 的元素狀態打到「免疫該元素的盟友(召喚物)」
+    身上仍照掛(玩家本人要極限堆疊才免疫;影響只在召喚盟友、多為 0 傷害的 DoT)—— 留待使用者決定,不是遺漏。"""
+    if not element:
+        return False
+    if mult is None:
+        mult = formulas.resist_multiplier(entity_resist(target, gamedata), element)
+    return mult <= 0.0
 
 
 def _scaled_damage(base: float, mult: float) -> int:
