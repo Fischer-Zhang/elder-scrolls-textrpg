@@ -267,8 +267,8 @@ def test_codex_attitude_claims_match_the_dialogue_tables():
     assert "聽聽旁人怎麼說你" in praise["label"] and "探其口風" in dread["label"]
     assert f"聲望 {renown.FAME_THRESHOLDS[0]} 起" in t and f"惡名 {renown.INFAMY_SOCIAL_THRESHOLDS[0]} 起" in t
     assert "聽聽旁人怎麼說你" in t and "探其口風" in t
-    # 「居民對你的態度只看交情與陣營,不看名聲或惡名」(兩軸各管各的;不再有態度位移,見 test_axes_independent)
-    assert "只看交情與陣營" in t and "不互相抵銷" in t and "兩邊相加" in t
+    # 「居民對你的態度只看交情、陣營與身分,不看名聲或惡名」(兩軸各管各的;不再有態度位移,見 test_axes_independent)
+    assert "只看交情、陣營與身分" in t and "不互相抵銷" in t and "兩邊相加" in t
     c0, c = _char(0, 0), _char(900, 200)
     nid = next(n for n, v in gd.npcs.items() if not v.get("guild") and not v.get("secret_guild"))
     assert dialogue.attitude(c0, _state(c0), gd, nid) == dialogue.attitude(c, _state(c), gd, nid)

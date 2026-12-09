@@ -458,7 +458,7 @@ def _complete(char: Character, gamedata: GameData, quest_id: str) -> dict:
         from tesrpg.systems import boons
         boons.grant(char, gamedata, gb)
     # R107 朝聖贖罪:惡名歸零(KotN 正典;R84「惡名終身」的刻意例外·使用者拍板)。
-    # 下游全隨之歸零:亡命徒階梯/銷贓加價/惡名稱號(crime)、社交冷待(renown)—— 皆純衍生層。
+    # 下游全隨之歸零:亡命徒階梯/銷贓加價/惡名稱號(crime)、買價加價與忌憚話題(renown)—— 皆純衍生層。
     # 法律賞金 bounties **不清**(朝聖贖罪名、不贖法度;雙軸各走各的)。
     if reward.get("clear_infamy"):
         char.infamy = 0

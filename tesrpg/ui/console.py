@@ -1687,7 +1687,7 @@ def _bounty_rows(char: Character, gamedata: GameData) -> list:
         effects.append(_kv("地下世界", f"向你敞開:藏身處、銷贓窩點、地下委託({why})"))
     rows.append(_hd("目前的作用"))
     rows += effects or [_ln(f"聲望滿 {renown.FAME_THRESHOLDS[0]} 或惡名滿 {crime.OUTLAW_THRESHOLDS[0]} 之前,沒有任何加減。", "muted")]
-    note = "名聲與惡名各管各的、不互相抵銷:居民對你的態度只看交情與陣營;兩者都夠,中立或友善的居民兩種反應都有。只有商人買價是兩邊相加。"
+    note = "態度與話題上,名聲與惡名各管各的、不互相抵銷:居民對你的態度只看交情、陣營與身分;兩者都夠,中立或友善的居民兩種反應都有。商人買價是例外:兩邊相加,可能相抵。"
     codex_title = ((getattr(gamedata, "codex", None) or {}).get("crime_bounty") or {}).get("title")
     rows.append(_ln(note + (f"規則全文見圖鑑〈{codex_title}〉。" if codex_title else ""), "muted"))
 

@@ -81,7 +81,7 @@ def test_buy_price_discount_markup_and_anti_arbitrage():
 
 # ---------------------------------------------------------------- dialogue 端到端 + 公會覆寫
 def test_dialogue_attitude_ignores_fame_and_infamy_for_generic_npc():
-    """2026-12-09 兩軸各管各的:名動天下不再讓一般 NPC 熱絡、惡名也不再讓人冷淡(態度只看交情與陣營)。"""
+    """2026-12-09 兩軸各管各的:名動天下不再讓一般 NPC 熱絡、惡名也不再讓人冷淡。"""
     gd = get_gamedata()
     nid = next(n for n, v in gd.npcs.items() if not v.get("guild") and not v.get("secret_guild"))
     _, c0 = _mk()

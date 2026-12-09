@@ -297,7 +297,7 @@ def talk_ctx(state, gamedata: GameData, npc_id: str) -> dict:
 def attitude(char: Character, state, gamedata: GameData, npc_id: str, ctx: dict | None = None) -> str:
     """NPC 對玩家的態度分級(驅動問候池 + 話題可見性):
     vampire_seen(看破吸血鬼,優先)> hostile(敵陣營)> cold(好感<25)> friendly(同陣營)> neutral。
-    只看交情與陣營,**不看名聲 / 惡名**(2026-12-09 兩軸各管各的:兩軸各自的反應走各自的話題 renown_praise /
+    只看交情、陣營與身分(好感 / 陣營 / 公會 / 被看破的吸血鬼 / 被你揭發的臥底),**不看名聲 / 惡名**(2026-12-09 兩軸各管各的:兩軸各自的反應走各自的話題 renown_praise /
     infamy_dread,不再相減後位移態度;守衛見 tests/test_axes_independent.py)。"""
     from tesrpg.systems import vampirism
     if vampirism.is_shunned(char, state) and not vampirism.is_disguised(char, gamedata):   # 偽裝入城 → 不被看破(R56)
