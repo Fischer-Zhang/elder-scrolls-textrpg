@@ -1,7 +1,7 @@
 """R101 聲望/惡名活的社交軸回歸測試。
 
-涵蓋:① tier-0 嚴格 no-op(byte-identical 之本:fame=0∧infamy=0 → 態度不位移·price 1.0·買價同基線)
-② renown 階梯/稱號 ③ attitude_shift(聲望暖、惡名冷·夾 civil·hostile/comrade/vampire_seen 不動)
+涵蓋:① tier-0 嚴格 no-op(byte-identical 之本:fame=0∧infamy=0 → price 1.0·買價同基線)
+② renown 階梯/稱號 ③ (2026-12-09 兩軸各管各的:原「態度位移」三測已移除,改由 test_axes_independent 守態度不隨名聲 / 惡名變)
 ④ price_factor(折扣/加價·cap·反套利地板恆守)⑤ dialogue.attitude 端到端 + 公會 comrade 覆寫不破
 ⑥ 閘(min_fame/min_infamy 話題·requires_infamy 任務)。
 
@@ -32,8 +32,6 @@ def _st(c):
 # ---------------------------------------------------------------- tier-0 no-op (byte-identical 之本)
 def test_tier0_noop():
     gd, c = _mk()
-    for a in ("cold", "neutral", "friendly", "hostile", "comrade", "vampire_seen"):
-        assert renown.attitude_shift(c, a) == a
     assert renown.price_factor(c) == 1.0
     assert renown.renown_title(c) == ""
 
@@ -61,29 +59,6 @@ def test_renown_tiers_and_titles():
     assert titles[0][1] == "" and titles[-1][1] == "傳奇英雄"
 
 
-# ---------------------------------------------------------------- attitude_shift
-def test_attitude_shift_fame_warms_infamy_chills_clamped():
-    gd, c = _mk(fame=700)
-    assert renown.attitude_shift(c, "neutral") == "friendly"
-    assert renown.attitude_shift(c, "cold") == "friendly"      # +4 夾到 friendly
-    gd, c2 = _mk(infamy=150)
-    assert renown.attitude_shift(c2, "friendly") == "cold"
-    assert renown.attitude_shift(c2, "neutral") == "cold"      # -3 夾到 cold
-
-
-def test_attitude_shift_never_touches_noncivil():
-    gd, c = _mk(fame=700, infamy=150)
-    for a in ("hostile", "comrade", "vampire_seen"):
-        assert renown.attitude_shift(c, a) == a               # 聲望不造敵意/同袍/吸血鬼識破
-
-
-def test_attitude_shift_net_delta_cancels():
-    gd, c = _mk(fame=700, infamy=150)                          # tier 4 vs 3 → 淨 +1
-    assert renown.attitude_shift(c, "neutral") == "friendly"
-    gd, c2 = _mk(fame=50, infamy=20)                           # tier 1 vs 1 → 淨 0 → no-op
-    assert renown.attitude_shift(c2, "neutral") == "neutral"
-
-
 # ---------------------------------------------------------------- price_factor
 def test_price_factor_discount_markup_caps():
     gd, c = _mk(fame=700)
@@ -105,23 +80,26 @@ def test_buy_price_discount_markup_and_anti_arbitrage():
 
 
 # ---------------------------------------------------------------- dialogue 端到端 + 公會覆寫
-def test_dialogue_attitude_shifts_for_generic_npc():
+def test_dialogue_attitude_ignores_fame_and_infamy_for_generic_npc():
+    """2026-12-09 兩軸各管各的:名動天下不再讓一般 NPC 熱絡、惡名也不再讓人冷淡(態度只看交情與陣營)。"""
     gd = get_gamedata()
     nid = next(n for n, v in gd.npcs.items() if not v.get("guild") and not v.get("secret_guild"))
     _, c0 = _mk()
     _, cf = _mk(fame=700)
+    _, ci = _mk(infamy=150)
     assert dialogue.attitude(c0, _st(c0), gd, nid) == "neutral"
-    assert dialogue.attitude(cf, _st(cf), gd, nid) == "friendly"   # 名動天下 → 一般 NPC 熱絡
+    assert dialogue.attitude(cf, _st(cf), gd, nid) == "neutral"
+    assert dialogue.attitude(ci, _st(ci), gd, nid) == "neutral"
 
 
-def test_guild_membership_overrides_renown_shift():
-    """公會 comrade/hostile 覆寫最終決定:高惡名不把同會 NPC 冷待成非 comrade。"""
+def test_guild_comrade_unaffected_by_infamy():
+    """公會 comrade/hostile 覆寫最終決定:高惡名不影響同會 NPC 相認。"""
     gd = get_gamedata()
     g = "fighters_guild"
     nid = next(n for n, v in gd.npcs.items() if v.get("guild") == g and not v.get("secret_guild"))
     c = build_character(gd, name="測", sex="male", race="nord", birthsign="warrior", class_id="warrior")
     c.fame = 0; c.infamy = 150; c.factions = {g: 3}
-    assert dialogue.attitude(c, _st(c), gd, nid) == "comrade"   # 會籍 > 聲望冷待
+    assert dialogue.attitude(c, _st(c), gd, nid) == "comrade"   # 會籍相認不受惡名影響
 
 
 # ---------------------------------------------------------------- 閘

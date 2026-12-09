@@ -118,6 +118,10 @@ def block_bonus(char: Character) -> float:
 def can_bless(char: Character, province: str) -> tuple[bool, str]:
     """聲望須不低於惡名、且本省無通緝賞金,神明才肯賜福。回 (ok, 拒因 ""|"bounty"|"infamy")。
 
+    🔴 **全專案唯一把名聲與惡名互比的地方**(2026-12-09 兩軸各管各的:其餘讀數都不再相減 / 互比,見
+    renown.py 檔頭與 tests/test_axes_independent.py)。這是 R107 沿用的 Oblivion 德行閘正典(名聲 = 好名聲)——
+    與本專案自己的定義(名聲 = 功績 / 知名度,盜賊公會任務也給名聲)不一致,故明列為原典例外、不順手改。
+
     新角 fame=infamy=0 → 放行(正典是「惡名超過聲望」才拒,非要求先有聲望)。
     他省賞金不擋(各省法度各管各的;infamy 是全域道德軸才全域擋)。
     """

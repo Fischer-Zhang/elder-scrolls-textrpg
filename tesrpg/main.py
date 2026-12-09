@@ -5244,12 +5244,19 @@ def action_trainer(state: GameState, gamedata: GameData) -> None:
 #   後續分層(藍圖見 handoff §6):Phase 2 領主委託 + 武士冊封;
 #   Phase 3 政治/選邊;Phase 4 攻城戰(複用 combat 群戰)。
 # ======================================================================
+_COURT_NOTICE = 15   # 名聲 / 惡名各自「夠讓領主留意」的門檻(純風味文字,兩軸各看各的)
+
+
 def _court_reception(char) -> str:
-    """依聲望決定領主的接待語氣(Oblivion 風:榮耀/惡名影響貴族態度)。"""
+    """依名聲、惡名**各自**決定領主的接待語氣(Oblivion 風;2026-12-09 兩軸各管各的:不再互比誰大,
+    兩邊都夠就是敬重與提防並存)。"""
     fame, infamy = char.fame, char.infamy
-    if infamy >= 15 and infamy >= fame:
+    known, feared = fame >= _COURT_NOTICE, infamy >= _COURT_NOTICE
+    if known and feared:
+        return "領主起身相迎,對你赫赫威名禮遇有加,守衛卻按劍不放 —— 朝堂上的敬重與提防,同時落在你身上。"
+    if feared:
         return "守衛按劍戒備,領主冷眼端詳你這聲名狼藉之徒,語氣中盡是提防。"
-    if fame >= 15 and fame > infamy:
+    if known:
         return "領主起身相迎,對你赫赫威名禮遇有加,左右無不側目。"
     if fame == 0 and infamy == 0:
         return "領主只略一頷首 —— 在這朝堂上,你不過是個無名過客。"

@@ -1635,9 +1635,6 @@ def sheet_power(char: Character, state: GameState, gamedata: GameData) -> None:
     console.print(_panel(body, title="星座之力"))
 
 
-_ATTITUDE_CN = {"cold": "冷淡", "neutral": "中立", "friendly": "友善"}   # renown.CIVIL_LADDER 的中文名(角色卡「聲望與通緝」用)
-
-
 def _signed_pct_text(n: int) -> str:
     """整數百分比 → 帶正負號字串(3 → 「+3%」、−6 → 「−6%」、0 → 「±0%」);負號用 U+2212,與圖鑑一致。"""
     return "±0%" if n == 0 else f"{'+' if n > 0 else '−'}{abs(n)}%"
@@ -1647,9 +1644,10 @@ def _bounty_rows(char: Character, gamedata: GameData) -> list:
     """「聲望與通緝」面板的列(web 與文字版共用)。2026-12-08 補:階級、下一階門檻、目前的實際作用。
 
     所有數字走與實際結算同一出處的函式(預覽 = 實擲,不另算一份):階梯與下一階 = renown / crime 的門檻表,
-    買價 = renown.price_parts / price_factor(與 world._buy_chain 乘進買價的是同一個),態度位移 = renown.attitude_delta
-    (與 attitude_shift 同一個),銷贓加價 = crime.fence_bonus,亡命徒 = crime.is_outlaw。"""
-    from tesrpg.systems import crime, renown
+    買價 = renown.price_parts / price_factor(與 world._buy_chain 乘進買價的是同一個),旁人的敬意 / 忌憚 = 兩個反應話題
+    的 requires 用 events.meets 判(與 dialogue.topics_for 過濾話題同一個判斷;2026-12-09 兩軸各管各的,不再有態度位移),
+    銷贓加價 = crime.fence_bonus,亡命徒 = crime.is_outlaw。"""
+    from tesrpg.systems import crime, events as _ev, renown
     fame, infamy = char.fame, char.infamy
     f_tier, s_tier, o_tier = renown.renown_tier(char), renown.notoriety_social_tier(char), crime.outlaw_standing(char)
 
@@ -1675,11 +1673,12 @@ def _bounty_rows(char: Character, gamedata: GameData) -> list:
         net = pct(renown.price_factor(char) - 1.0)
         parts = "、".join(p for p in (f"聲望 −{pct(disc)}%" if disc else "", f"惡名 +{pct(markup)}%" if markup else "") if p)
         effects.append(_kv("商人買價", f"{'相抵' if net == 0 else _signed_pct_text(net)}({parts})"))
-    if f_tier or s_tier:
-        # 顯示實際結果而非格數:三格梯子會夾住(聲望 4 階 ≠ 真的移 4 格),直接問 attitude_shift 每一格會變成什麼(預覽 = 實擲)
-        moves = [f"原本{_ATTITUDE_CN[b]}的變{_ATTITUDE_CN[to]}" for b in renown.CIVIL_LADDER
-                 for to in (renown.attitude_shift(char, b),) if to != b]
-        effects.append(_kv("人們的態度", f"{'、'.join(moves) or '不位移'}(聲望 {f_tier} 階 − 惡名 {s_tier} 階)"))
+    topics = (getattr(gamedata, "dialogue", None) or {}).get("topics", {})
+    for tid, key, text in (("renown_praise", "旁人的敬意", "同袍、友善或中立的居民會說起你的事蹟(多一個「聽聽旁人怎麼說你」話題)"),
+                           ("infamy_dread", "旁人的忌憚", "友善、中立或冷淡的居民面露忌憚(多一個「探其口風」話題)")):
+        td = topics.get(tid)
+        if td and _ev.meets(char, gamedata, td.get("requires")):     # 與 dialogue.topics_for 過濾話題同一個判斷(預覽 = 實擲)
+            effects.append(_kv(key, text))
     fence = crime.fence_bonus(char)
     if fence:
         effects.append(_kv("銷贓加價", f"+{pct(fence)}%"))
@@ -1688,7 +1687,7 @@ def _bounty_rows(char: Character, gamedata: GameData) -> list:
         effects.append(_kv("地下世界", f"向你敞開:藏身處、銷贓窩點、地下委託({why})"))
     rows.append(_hd("目前的作用"))
     rows += effects or [_ln(f"聲望滿 {renown.FAME_THRESHOLDS[0]} 或惡名滿 {crime.OUTLAW_THRESHOLDS[0]} 之前,沒有任何加減。", "muted")]
-    note = "態度只在冷淡 ⇄ 中立 ⇄ 友善之間移動,不會憑空造出敵意。"
+    note = "名聲與惡名各管各的、不互相抵銷:居民對你的態度只看交情與陣營;兩者都夠,中立或友善的居民兩種反應都有。只有商人買價是兩邊相加。"
     codex_title = ((getattr(gamedata, "codex", None) or {}).get("crime_bounty") or {}).get("title")
     rows.append(_ln(note + (f"規則全文見圖鑑〈{codex_title}〉。" if codex_title else ""), "muted"))
 

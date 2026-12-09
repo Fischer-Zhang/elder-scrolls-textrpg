@@ -56,6 +56,7 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 - **改任何戰鬥/施法/刺客/附魔常數 → 必跑 `sim_assassin.py`**,守 `SOLO_SNEAK_DAMAGE_CAP_RATIO`(偷襲不秒 solo boss)、群體規模反制、**fear/paralyze solo boss 機率減免**(`SOLO_CONTROL_RESIST_CHANCE`;R44 改為機率抵抗,非完全免疫)等紅線。
 - **所有控場(fear/paralyze/stagger/slow/weaken)施加一律走 `magic.apply_control`**(R44 單一決策點:硬控去重 + 玩家 willpower/solo BOSS 機率抵抗 + 軟控照施);**絕不**就地 `active_effects.append({"kind":控場})`。
 - **狀態讀取一致(R190)**:任何「對目標狀態有加乘」的程式(獵手之眼、看破…)一律呼叫 `combat.afflicted(target, kinds)`,**不得**自掃 `active_effects`、不得讀來源/回合數/自訂標記;新增控場來源一律走 `magic.apply_control`(applied/blocked 皆留「餘韻」echo、resisted 不留)。餘韻只供讀取,命中減益/失能/tick/驅散邏輯不得讀它。同一狀態不得因來源不同(t1/t2、誰施加)而被不同對待;buff 同理(讀取端不得依賴來源給的回合數)。
+- **名聲 / 惡名各管各的(2026-12-09,使用者「確立兩軸各管各的」)**:任何讀數不得把名聲與惡名相減 / 互比(NPC 態度只看交情與陣營,兩軸各走各自的反應話題)。只有兩個有意的共同結算點:九神賜福閘 `divines.can_bless`(Oblivion 原典例外)與買價 `renown.price_factor`;新增讀數相抵 → `tests/test_axes_independent.py` 紅燈,先問使用者,不改測試。
 - **同源多節點 getter 必聚合**(相加/取最/取後),不得 first-wins 遮蔽。
 - **存檔向後相容**:新技能 → `progression.ensure_all_skills`;新里程碑欄 → `ensure_mastery_choices`;新欄位 → dataclass 預設值(`from_dict` 走 `cls(**d)`)。
 - **內容優先純改 `data/*.json`**(地點/怪/物品/法術/任務/事件/開局/里程碑),不動邏輯。
@@ -188,7 +189,7 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 | R98 | 犯罪公會服務層:已揭露犯罪同志的會員專屬服務(承 R97)；🔴 可見性閘:要求鍵 secret_comrade:<guild>(NPC.secret_guild==值 ∧ is_member ∧ 已揭露),無揭露前/跨公會洩漏 | save |
 | R99 | 公會諜報層:臥底揭發 + 招募內線 + 反間任務 + 大廳反間服務(承 R96–R98·使用者點名三項)；🔴 cint_ 加入 action_board 排除(只走大廳·不上公開告示板) | save |
 | R100 | 玩家雙面間諜系統:臥底生涯(掩護↔價值觀漂移·殺知情者滅口·真叛變)(承 R96–R99)；🔴 零戰鬥面狀態(無 *_bonus、不碰 attr/skill);cover_guild 絕不寫進 char.factions,空值全 no-op | re-sim, save |
-| R101 | 名聲/惡名變活的社交軸(位移態度 + 社交 + 經濟)；🔴 零新存檔欄;tier-0 嚴格 no-op(fame=infamy=0 逐位元組同);不重複 R84 crime 惡名軸,聲望不造 hostile/comrade,反套利地板恆守 | save |
+| R101 | 名聲/惡名變活的社交軸(~~位移態度~~〔2026-12-09 取代:兩軸各管各的,見鐵律總則〕+ 社交 + 經濟)；🔴 零新存檔欄;tier-0 no-op;不重複 R84 crime 惡名軸;反套利地板恆守 | save |
 | R102 | 徒手技能深化:失衡疊層→徒手傷害遞增+兩段擊倒(使用者三拍板)；🔴 三 hook 全閘 hand_to_hand;per-enemy 層、控場走 apply_control、ramp 不餵 sneak_mult;終王 dagon 牆守 | re-sim, save |
 | R103 | 徒手失衡 gated:里程碑解鎖(hand_to_hand 25)+輕裝武僧(不穿重甲)；🔴 門檻只認 base_skill、獸形排除;改 opt_id+kind→ensure_mastery_choices 退舊選 pending | re-sim, save |
 | R104 | 實用/幻術魔法軸:讓魔法首次在戰鬥外有意義(魅惑/隱形/安撫/羽落/偵知)；🔴 隱形偷襲首擊仍受 SOLO_SNEAK 夾(專測)、calm solo 免疫、絕不寫 base;加實用法術純改 spells.json(5 新 kind) | re-sim, save |

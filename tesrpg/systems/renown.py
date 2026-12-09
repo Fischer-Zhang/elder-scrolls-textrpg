@@ -1,13 +1,17 @@
-"""聲望/惡名 → 活的社交+經濟聲望軸(R101)。
+"""聲望/惡名 → 活的社交+經濟聲望軸(R101;2026-12-09 兩軸各管各的)。
 
-fame(英雄 renown)/infamy(社交畏懼)純衍生地驅動:NPC 態度位移、商人買價、聲望稱號。
+fame(英雄 renown)/infamy(社交畏懼)純衍生地驅動:各自的反應話題、商人買價、聲望稱號。
 **零存檔欄**(全讀 char.fame/infamy)。
 
+🔴 兩軸各管各的(2026-12-09 使用者「照甲做」,取代 R101 原「位移 NPC 態度」):**不再有任何讀數把名聲階與惡名階
+相減 / 互比**。NPC 態度只看交情與陣營(好感 / 同陣營 / 敵對 / 公會),不看名聲或惡名;兩軸各自多一個反應話題
+(`renown_praise` 名聲 ≥ 50 / `infamy_dread` 惡名 ≥ 20,見 dialogue.json),兩者都夠就兩個都有。
+只有兩個**有意的**共同結算點:買價(名聲折扣 − 惡名加價,同一個價格被兩個分量各自影響,面板分列兩個分量)與
+九神賜福閘(`divines.can_bless`,Oblivion 正典「惡名高於聲望就拒」)。`tests/test_axes_independent.py` 守這條。
 🔴 不重複 crime 的惡名→亡命系統(R84:outlaw_standing/notoriety_title/bounty/衛兵/亡命) ——
-此處惡名只補「社交面」(平民冷待 + 買價加價),與通緝/衛兵正交;惡名稱號仍用 crime.notoriety_title,
+此處惡名只補「社交面」(忌憚話題 + 買價加價),與通緝/衛兵正交;惡名稱號仍用 crime.notoriety_title,
 本模組只新增**聲望**稱號。
-🔴 tier-0(fame<首階 ∧ infamy<首階)嚴格 no-op:attitude_shift 零位移、price_factor=1.0
-→ 既有 NPC 態度/物價/測試/sim 逐位元組同(關鍵相容性)。
+🔴 tier-0(fame<首階 ∧ infamy<首階):price_factor=1.0 → 物價/測試/sim 逐位元組同(關鍵相容性)。
 """
 
 from __future__ import annotations
@@ -19,9 +23,6 @@ FAME_THRESHOLDS = (50, 150, 350, 700)
 RENOWN_TITLES = ("", "嶄露頭角", "聲名遠播", "名動天下", "傳奇英雄")
 # infamy → 社交畏懼階 0..3(刻意異於 crime.OUTLAW_THRESHOLDS;此為社交面,非亡命身份)
 INFAMY_SOCIAL_THRESHOLDS = (20, 60, 150)
-
-# 態度位移只在「civil」階梯內 —— hostile/comrade/vampire_seen 不受聲望左右
-CIVIL_LADDER = ("cold", "neutral", "friendly")
 
 # 商人買價:每聲望階折扣 / 每惡名社交階加價(各夾 cap;by-design 旋鈕)
 PRICE_FAME_DISCOUNT_PER_TIER = 0.03
@@ -70,26 +71,6 @@ def next_social_threshold(char: Character) -> int | None:
     return _next_threshold(getattr(char, "infamy", 0), INFAMY_SOCIAL_THRESHOLDS)
 
 
-def attitude_delta(char: Character) -> int:
-    """聲望對 civil 態度階梯的淨位移格數:`+renown_tier − notoriety_social_tier`(正 = 往友善、負 = 往冷淡)。
-    attitude_shift 與角色卡「聲望與通緝」共用(預覽 = 實擲)。"""
-    return renown_tier(char) - notoriety_social_tier(char)
-
-
-def attitude_shift(char: Character, base: str) -> str:
-    """聲望位移 base 態度:civil 階梯內 `+renown_tier − notoriety_social_tier`,夾 [cold, friendly]。
-    base ∉ civil(hostile/comrade/vampire_seen)→ 原樣返回(聲望不憑空造敵意/同袍);
-    淨 delta=0(含 tier 全 0)→ 原樣返回(no-op·守 byte-identical)。"""
-    if base not in CIVIL_LADDER:
-        return base
-    delta = attitude_delta(char)
-    if delta == 0:
-        return base
-    idx = CIVIL_LADDER.index(base) + delta
-    idx = max(0, min(len(CIVIL_LADDER) - 1, idx))
-    return CIVIL_LADDER[idx]
-
-
 def price_parts(char: Character) -> tuple[float, float]:
     """商人買價的兩個分量 (聲望折扣, 惡名加價),各自夾上限。price_factor 與角色卡「聲望與通緝」共用(預覽 = 實擲)。"""
     disc = min(PRICE_DISCOUNT_CAP, renown_tier(char) * PRICE_FAME_DISCOUNT_PER_TIER)
@@ -98,6 +79,7 @@ def price_parts(char: Character) -> tuple[float, float]:
 
 
 def price_factor(char: Character) -> float:
-    """商人**買價**乘數:聲望折扣 − 惡名加價。tier-0 → 1.0(no-op);只動 buy_price(賣價不碰,免 faucet)。"""
+    """商人**買價**乘數:聲望折扣 − 惡名加價(兩軸有意的共同結算點之一,見檔頭;兩個分量由 price_parts 分列)。
+    tier-0 → 1.0(no-op);只動 buy_price(賣價不碰,免 faucet)。"""
     disc, markup = price_parts(char)
     return 1.0 - disc + markup

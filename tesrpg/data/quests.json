@@ -4072,7 +4072,6 @@
     ],
     "reward": {
       "gold": 1500,
-      "fame": -30,
       "infamy": 40,
       "items": [
         "mysterium_xarxes",

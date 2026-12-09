@@ -438,7 +438,7 @@ def _complete(char: Character, gamedata: GameData, quest_id: str) -> dict:
     q = _resolved(char, gamedata, quest_id)
     reward = q.get("reward", {})
     char.gold += reward.get("gold", 0)
-    char.fame = max(0, char.fame + reward.get("fame", 0))   # fame 可負(惡名昭彰的教徒結局),夾 ≥0
+    char.fame = max(0, char.fame + reward.get("fame", 0))   # 名聲只增不減(惡行記在惡名,資料不再有負名聲 —— test_axes_independent 守);夾 ≥0 為防禦
     char.infamy += reward.get("infamy", 0)                  # 惡名(教徒結局竊神之力 → 惡名遠播)
     for item_id in reward.get("items", []):
         inventory.add_item(char, item_id, 1)

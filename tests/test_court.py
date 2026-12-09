@@ -45,6 +45,11 @@ def test_reception_tiers():
     assert "聲名狼藉" in M._court_reception(c)
     c.fame = 5; c.infamy = 10
     assert "例行" in M._court_reception(c)
+    # 2026-12-09 兩軸各管各的:兩邊都夠 = 敬重與提防並存(不再互比誰大)
+    for f, i in ((50, 50), (20, 18), (15, 15), (700, 150)):
+        c.fame = f; c.infamy = i
+        t = M._court_reception(c)
+        assert "威名" in t and "提防" in t and "聲名狼藉" not in t, (f, i, t)
 
 
 def test_action_court_shows_ruler_panel():

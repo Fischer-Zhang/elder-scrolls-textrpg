@@ -22,7 +22,7 @@
 
   "attitude_topics": {
     "comrade": ["guild_intel", "local_politics", "pledge_support", "buy_intel", "pump_for_info", "crime_fence", "crime_contract", "crime_supply", "renown_praise"],
-    "friendly": ["local_politics", "pledge_support", "buy_intel", "pump_for_info", "renown_praise"],
+    "friendly": ["local_politics", "pledge_support", "buy_intel", "pump_for_info", "renown_praise", "infamy_dread"],
     "neutral": ["local_politics", "pump_for_info", "renown_praise", "infamy_dread"],
     "cold": ["pump_for_info", "infamy_dread"],
     "hostile": []

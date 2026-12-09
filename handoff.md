@@ -56,7 +56,7 @@
 
 #### 公會、任務與政治
 - **七大公會**:戰士/法師/盜賊 + 黑暗兄弟會 + 神話黎明 + 九神騎士團 + **戰友團**(白漫·狼人血脈歸宿,獸血儀式繫於其內圈)(技能門檻/福利/對立/分支壓軸);**核心三公會階級服務功能化**(rank-gated 招牌動詞·非只折扣):盜賊=斯庫瑪走私生意(R88·艾爾斯維爾)、戰士=軍械庫淬鍊(R89·公會供料免材料)、法師=奧術回充+魔力補給(R89);黑兄(夜母潛行加成)/戰友團(內圈儀式+召盾袍)早有功能 perk;**犯罪公會同志服務(R98)**:已揭露的犯罪同志(盜賊/黑兄/神話黎明)開放會員專屬服務 —— 便攜銷贓 fence / 接私活合約 / 禁術貨源,把 R97 隱蔽身分社交網功能化為「聯絡人=服務」(`secret_comrade` 閘·零存檔欄·sim byte-identical);**諜報反制迴圈(R99)**:臥底揭發(吹哨得聲望 / 大義滅親得惡名 → 臥底翻臉斷服務)+ 招募 covert 同志為內線(派發反間線索)+ 反間委託(獵敵方諜員·`cint_` rank-gated 大廳榜)+ 更多 mole/covert NPC(`mole_expose` 資格閘·零存檔欄·sim byte-identical);**玩家雙面間諜(R100)**:犯罪公會(A)大廳 rank-gated 接潛入任務 → 以掩護身分滲透其宿敵(B·thieves/db→戰士公會·神話黎明→九神),掩護↔價值觀漂移天平(替 B 賣力鞏固掩護卻生同情 vs 為我方破壞推進任務卻招疑);低掩護 → 現有具名 B NPC 起疑 → **限時追殺滅口**(限時決鬥)否則曝光;三結局(忠誠抽身留 A / 真正叛變棄 A 入 B / 曝光永久死局)(`systems/undercover.py` 仿詛咒模板·7 存檔欄·**零戰鬥面狀態→sim byte-identical**·cover 絕不入 factions 保 R96 互斥)
-- **名聲/惡名活的社交軸(R101)**:fame/infamy 不再只是傳奇分數 —— 名聲(英雄 renown)/惡名(社交畏懼)位移 NPC 態度(英雄受敬重熱絡·惡名平民冷待·夾 civil 不造敵意/同袍·公會 comrade 覆寫優先)+ 商人買價(名聲折扣/惡名加價·守反套利)+ 聲望稱號 + min_fame/min_infamy 對話/任務閘(`systems/renown.py` 純衍生·零存檔欄·tier-0 嚴格 no-op·與 crime 惡名軸 R84 正交不重複)。
+- **名聲/惡名活的社交軸(R101)**:fame/infamy 不再只是傳奇分數 —— 名聲(英雄 renown)/惡名(社交畏懼)~~位移 NPC 態度(英雄受敬重熱絡·惡名平民冷待·夾 civil 不造敵意/同袍·公會 comrade 覆寫優先)~~〔2026-12-09 取代:態度只看交情與陣營,名聲 / 惡名各自多一個反應話題、互不相減;見 §3「修正記錄(不編 R 號)· 2026-12-09」〕+ 商人買價(名聲折扣/惡名加價·守反套利)+ 聲望稱號 + min_fame/min_infamy 對話/任務閘(`systems/renown.py` 純衍生·零存檔欄·tier-0 嚴格 no-op·與 crime 惡名軸 R84 正交不重複)。
 - **劇情敵 NPC 化(R109;鐵律:廢大廳出擊)**:公會合約目標不再於大廳「出擊」就地生成,而是**存在於世界裡**——城內置放具名 NPC 去暗殺(DB/神話黎明·assassinate objective·走「暗殺此人」)或野外/特定地點狩獵(唯一 villain 精確 hunt_location·群獵整省 provinces·任務條件式生成鉤子)。**謀殺目擊制**:授權除敵諜(反間)無罰、反派謀殺潛殺乾淨/被目擊吃賞金(城守密度×潛行×夜)。修好 R99/R100/R101 的 23 條打不到目標的死鎖 + R100 臥底結局出口。`action_contract` 整個移除;sim byte-identical·零新存檔欄。
 - **多階段任務引擎**;犯罪賞金 + 衛兵 + 謀殺;**通緝/亡命徒身份化(R84)**:雙軸(賞金=當下追殺·可清 / 惡名=終身地下身份)——**賞金獵人路途追殺**(tier 隨賞金·替換式遭遇·騎馬甩開)+ **亡命徒地下世界**(藏身處安全區/銷贓 fence/可重複地下委託/惡名分級稱號·codex 載);**吸血鬼化**(力量↔詛咒天平·夜視/戰鬥+社交魅惑/偽裝暗影套裝 R56)、**狼人化**(戰友團內圈獸血,獸形變身)、**斯庫瑪/月糖成癮**(亢奮↔戒斷天平,艾爾斯維爾)、**斯庫瑪走私生意(R88)**:整併入盜賊公會(非獨立幫派)—— 高階盜賊(rank≥2)在艾爾斯維爾分舵解鎖「斯庫瑪走私生意」(月糖精煉成斯庫瑪〔嚴格 sink〕+ 跨省走私委託〔運月糖出貓人故土·固定酬勞+惡名·途中賞金獵人風險〕),功能化盜賊公會冷階級梯、整併三層犯罪內容(盜賊公會=主幹 / R84 亡命徒層 / 斯庫瑪走私線)
 - **領主政治 / 城戰**:謁見 → 委託 → 武士冊封;圍城 + 破城 + 收稅 + 招兵買馬;**陣營動態大事件**
@@ -856,7 +856,7 @@ tesrpg/
 ### R26 · 湮滅危機主線弧 + 達貢之力 + 戰爭時間軸 [re-sim] [recompute] [save]
 
 - **後期主線(湮滅危機 — 梅魯尼斯·達貢)**:全遊戲第一條主線,**雙路線由陣營身分分流,兩路最後都擊敗達貢**。
-  - **任務機制**(`quests.py`,皆通用向後相容):`source:"main"` + `requires_event`(`available_quests` gate,主線需 `kvatch_falls`)+ `requires_faction`(+`_rank`,教徒頂點 `md7` 需 `mythic_dawn` 滿階 6)+ `requires_quest`(任務鏈);`accept_quest` 的 `expel_faction`(接正道 `main_oblivion` → 神話黎明 ~~rank=-1 叛離~~〔2026-12-08 修正:改為直接移除會籍,且接過主線不可再入神話黎明;見 §3 修正記錄 · 2026-12-08 續二〕,`conjure_boon` perk 隨之消失);`_complete` reward 擴充 `grant_boon`/`world_flags`/`eradicate_faction`/`infamy`(`fame` 夾 ≥0)。主線在 `action_board` 露出(`【主線】`標)。
+  - **任務機制**(`quests.py`,皆通用向後相容):`source:"main"` + `requires_event`(`available_quests` gate,主線需 `kvatch_falls`)+ `requires_faction`(+`_rank`,教徒頂點 `md7` 需 `mythic_dawn` 滿階 6)+ `requires_quest`(任務鏈);`accept_quest` 的 `expel_faction`(接正道 `main_oblivion` → 神話黎明 ~~rank=-1 叛離~~〔2026-12-08 修正:改為直接移除會籍,且接過主線不可再入神話黎明;見 §3 修正記錄 · 2026-12-08 續二〕,`conjure_boon` perk 隨之消失);`_complete` reward 擴充 `grant_boon`/`world_flags`/`eradicate_faction`/`infamy`(`fame` 夾 ≥0〔2026-12-09:md7 的 `fame: -30` 已刪,名聲只增不減〕)。主線在 `action_board` 露出(`【主線】`標)。
   - **雙結局互斥(零新事件機制)**:正道清 `the_deadlands` 殺**滿血** `mehrunes_dagon` → world_event `dagon_banished`(`kills` milestone);教徒清 `dawn_sanctum` 殺**削弱** `mehrunes_dagon_diminished` → `dawn_undone`。兩個 bestiary 條目(守 R11 不縮放)+ `kills` milestone 完美區分。**🔴 雙結局都 `eradicate_faction:"mythic_dawn"`(神話黎明大義必滅)+ `mythic_dawn_eradicated` 旗標 → `factions.join_block_reason` 擋再入會**。
   - **教徒終局「雙方削弱」**:`dawn_sanctum` 末層 boss 前,`main.py:action_dungeon` 偵測 `loc["dungeon"]=="dawn_sanctum"` → 抽乾玩家 health(夾≥1)/magicka/fatigue 至三分(逆轉法陣反噬)。
 - **達貢之力(永久增益層)`systems/dagon_boon.py`**:照吸血鬼/狼人模式的**獨立疊加層**(`dagon_attr_bonus/dagon_skill_bonus/dagon_resist/dagon_magic_bonus` + `dagon_boon` flag)。聚合於 `Character.attr()/skill()`、`magic.entity_resist()`、`stats.recompute_max_resources`(魔力);**絕不寫回 base**(R05 同律)。`state.from_dict` 掛 `ensure_dagon_fields` 遷移。`md7` 完成 `grant()`。校準 +42 屬性/+18 技能/火抗60/魔力25(吸血T3~狼人之間),**刻意不碰 sneak/武傷倍率**(守 R20 精神)→ **加永久屬性層必跑 `sim_assassin`**(已驗 solo 夾限仍 0%)。
@@ -2559,9 +2559,9 @@ OS `prefers-reduced-motion:reduce` 與手動 `data-motion=off` 同時關閉所�
 
 ### R101 · 名聲/惡名變活的社交軸(reputation lived axis)[save-safe]
 
-**評估→拍板**:`char.fame`/`char.infamy` 到處被寫入卻幾乎不被讀(名聲只在 `quests requires_fame` 當閘·對 NPC 態度/物價/稱號零作用;惡名「犯罪面」反由 crime R84 已活)。R96–R100 連做五輪公會/諜報線 → 換叢集。使用者兩拍板:① **名聲/惡名實際位移 NPC 態度** ② **社交 + 經濟(連商人議價)**。
-**架構**:新 `systems/renown.py`(純衍生·**零存檔欄**·讀 char.fame/infamy):`renown_tier`/`renown_title`(fame 50/150/350/700 → 無名…傳奇英雄)·`notoriety_social_tier`(infamy 20/60/150·社交面·**異於 crime.OUTLAW_THRESHOLDS**)·`attitude_shift`(civil 階梯 cold/neutral/friendly 內 `+fame_tier−infamy_tier` 夾限·**非 civil(hostile/comrade/vampire_seen)原樣·淨 delta 0 含 tier-0 → no-op**)·`price_factor`(名聲折扣−惡名加價·cap 各 0.12·tier-0=1.0)。
-- **接線(極小)**:`dialogue.attitude` 算 base 後、餵 `_guild_attitude` **前**插 `base=renown.attitude_shift`(公會 comrade/hostile 覆寫仍最終決定·一般 NPC 才顯聲望)→ 連動話題/服務/說服;`world.buy_price` 乘 `renown.price_factor`(**只買價·賣價不碰免 faucet**·在反套利地板 `max(round,sell+1)` 前·折扣不倒掛);`quests.available_quests` 加 `requires_infamy`(鏡像 requires_fame);UI `_status_view`+前端 renown 稱號 chip。
+**評估→拍板**:`char.fame`/`char.infamy` 到處被寫入卻幾乎不被讀(名聲只在 `quests requires_fame` 當閘·對 NPC 態度/物價/稱號零作用;惡名「犯罪面」反由 crime R84 已活)。R96–R100 連做五輪公會/諜報線 → 換叢集。使用者兩拍板:① ~~**名聲/惡名實際位移 NPC 態度**~~〔2026-12-09 取代:態度只看交情與陣營,名聲 / 惡名各自多一個反應話題、互不相減;見 §3「修正記錄(不編 R 號)· 2026-12-09」〕 ② **社交 + 經濟(連商人議價)**。
+**架構**:新 `systems/renown.py`(純衍生·**零存檔欄**·讀 char.fame/infamy):`renown_tier`/`renown_title`(fame 50/150/350/700 → 無名…傳奇英雄)·`notoriety_social_tier`(infamy 20/60/150·社交面·**異於 crime.OUTLAW_THRESHOLDS**)·~~`attitude_shift`(civil 階梯 cold/neutral/friendly 內 `+fame_tier−infamy_tier` 夾限·**非 civil(hostile/comrade/vampire_seen)原樣·淨 delta 0 含 tier-0 → no-op**)~~〔2026-12-09 已移除〕·`price_factor`(名聲折扣−惡名加價·cap 各 0.12·tier-0=1.0)。
+- **接線(極小)**:~~`dialogue.attitude` 算 base 後、餵 `_guild_attitude` **前**插 `base=renown.attitude_shift`(公會 comrade/hostile 覆寫仍最終決定·一般 NPC 才顯聲望)→ 連動話題/服務/說服~~〔2026-12-09 已移除,`dialogue.attitude` 不再讀名聲 / 惡名〕;`world.buy_price` 乘 `renown.price_factor`(**只買價·賣價不碰免 faucet**·在反套利地板 `max(round,sell+1)` 前·折扣不倒掛);`quests.available_quests` 加 `requires_infamy`(鏡像 requires_fame);UI `_status_view`+前端 renown 稱號 chip。
 - **閘幾乎免費**:`events.meets` **本已支援 min_fame/min_infamy** → dialogue 話題直接 `requires:{min_fame/min_infamy}` 即生效。
 - **內容**:`renown_praise`(min_fame50·NPC 仰慕)/`infamy_dread`(min_infamy20·平民忌憚)話題掛 attitude_topics 模板;3 板委託(fame_hero_errand 150·fame_legend_hunt 350·infamy_dirty_job 60·守 reward cap gold≤320/fame≤15)。
 - **🔴 守住**:**零新存檔欄**;**sim byte-identical**(不碰 combat/formulas·renown 只進 dialogue.attitude/buy_price/UI/閘·sim fixtures fame/infamy=0 → 全 no-op);**tier-0 嚴格 no-op**(fame=0∧infamy=0 → attitude 不位移·price ×1.0 浮點恆等 → 既有態度/物價/測試逐位元組同);**不重複 crime 惡名軸 R84**(outlaw/notoriety/fence/bounty/衛兵留 crime·renown 惡名只加社交冷待+買價加價·正交;惡名稱號沿用 crime.notoriety_title·renown 只新增名聲稱號);聲望**不**造 hostile/comrade(公會 `_guild_attitude` 仍最高優先·覆寫聲望位移);反套利地板恆守。
@@ -2569,6 +2569,7 @@ OS `prefers-reduced-motion:reduce` 與手動 `data-motion=off` 同時關閉所�
 - **驗證**:run_all 99(新 `test_renown`:tier-0 no-op/階梯稱號/態度暖冷夾限+非civil不動/price 折扣加價+反套利/dialogue 端到端+公會覆寫/閘)+ check.sh + sim_assassin byte-identical。
 🔴 加聲望效果純改 `renown.py` 旋鈕(階梯/折扣 cap/稱號)+ 資料(min_fame/min_infamy 話題·requires_fame/requires_infamy 任務);**tier-0 必為 no-op**(守相容);**只動買價不動賣價**(免 faucet);聲望位移夾 civil 不造 hostile/comrade(公會覆寫優先);**不碰 crime 惡名軸**(outlaw/bounty/衛兵)。**前瞻**:聲望解鎖領主謁見/旅店免費/NPC 饋贈·惡名招賞金獵人(與 crime active_heat 連動)·更多聲望/惡名 gated 內容。
 〔2026-12-08 補:角色卡「聲望與通緝」面板補階級 / 下一階 / 目前作用、圖鑑補寫、補 3 個聲望 / 惡名成就 —— 零數值改動,見 §3「修正記錄(不編 R 號)· 2026-12-08 續三」。〕
+〔2026-12-09 修正:拆掉「名聲階 − 惡名階」位移態度與宮廷原始值互比,兩軸各管各的 —— 見 §3「修正記錄(不編 R 號)· 2026-12-09」。〕
 
 ### R100 · 玩家雙面間諜系統:臥底生涯(掩護↔價值觀漂移·殺知情者滅口·真叛變)[save] [re-sim]
 
@@ -4059,18 +4060,36 @@ R88 讓**盜賊公會**拿到階級解鎖招牌動詞(斯庫瑪走私),但**戰�
 
 ### 修正記錄(不編 R 號)· 2026-12-08 續三:名聲 / 惡名「看得見」—— 面板補階級與作用、圖鑑補寫、補 3 個成就(使用者「A」)
 
-- **起因**:同日盤點「名聲、惡名的作用」(只讀評估,列出來源、作用、兩個結局的淨值與六個落差)後,使用者選 A(修落差、補顯示)。我建議先做**不動數值**的部分,把第 1、2 項(教徒結局名聲被夾在 0 / 英雄結局名聲雙發)留給使用者裁示 —— **本輪沒動這兩項**。
+- **起因**:同日盤點「名聲、惡名的作用」(只讀評估,列出來源、作用、兩個結局的淨值與六個落差)後,使用者選 A(修落差、補顯示)。我建議先做**不動數值**的部分,把第 1、2 項(教徒結局名聲被夾在 0 / 英雄結局名聲雙發)留給使用者裁示 —— **本輪沒動這兩項**〔第 1 項已於 2026-12-09 處理:md7 刪「名聲 −30」,見「修正記錄 · 2026-12-09」;第 2 項仍未動〕。
 - **缺口(修前,皆有證據)**:① 角色卡「聲望與通緝」只印兩個原始數字,看不出階級、下一階、實際作用。② 圖鑑沒寫態度與話題、三個告示板門檻(`fame_hero_errand` 150 / `fame_legend_hunt` 350 / `infamy_dirty_job` 60,沒達標會被 `quests.available_quests` 直接濾掉,玩家在遊戲內看不到,圖鑑是唯一的發現管道)、聖物戒律(全圖鑑找不到「聖物」二字);另有一句「惡名=終身的身分」與同條目「只有九神朝聖能洗去」互相矛盾(R107 刻意讓朝聖洗得掉,圖鑑沒跟上)。③ 成就系統認 `fame` / `infamy` 條件(`_IMPLEMENTED_TYPES`),46 筆資料卻 0 筆用到。
 - **修法**(零數值改動、零存檔欄):
   - `renown.py`:新 `price_parts` / `attitude_delta`,`price_factor` / `attitude_shift` 改走它們(算式原封不動;`CIVIL_LADDER` 去底線成公開名);新 `next_fame_threshold` / `next_renown_title` / `next_social_threshold`。`crime.py`:新 `next_outlaw_threshold` / `next_notoriety_title`。下一階與階級函式用同一把尺。
-  - `console.py`:新 `_bounty_rows` 一份列同時餵 web 與文字版(原本兩邊各寫一份)。面板分「聲望 / 惡名 / 目前的作用 / 通緝」四段:稱號與第幾階、下一階門檻(還差幾點);惡名兩把階梯分列 ——「地下身份」(5 / 20 / 50,管稱號、銷贓加價、亡命徒)與「令人忌憚」(20 / 60 / 150,管買價與態度);目前作用 = 商人買價(聲望 / 惡名分量與淨值)、人們的態度、銷贓加價、地下世界(說明開門原因:地下身份,或只因身上有賞金、賞金清掉就關上)。**態度列直接問 `attitude_shift` 每一格會變成什麼**,不列格數 —— 冷淡 / 中立 / 友善只有三格,會被夾住,「聲望 4 階」不等於移 4 格。
+  - `console.py`:新 `_bounty_rows` 一份列同時餵 web 與文字版(原本兩邊各寫一份)。面板分「聲望 / 惡名 / 目前的作用 / 通緝」四段:稱號與第幾階、下一階門檻(還差幾點);惡名兩把階梯分列 ——「地下身份」(5 / 20 / 50,管稱號、銷贓加價、亡命徒)與「令人忌憚」(20 / 60 / 150,管買價與態度);目前作用 = 商人買價(聲望 / 惡名分量與淨值)、人們的態度、銷贓加價、地下世界(說明開門原因:地下身份,或只因身上有賞金、賞金清掉就關上)。~~**態度列直接問 `attitude_shift` 每一格會變成什麼**,不列格數 —— 冷淡 / 中立 / 友善只有三格,會被夾住,「聲望 4 階」不等於移 4 格。~~〔2026-12-09 已取代:面板改列「旁人的敬意 / 旁人的忌憚」,走兩個反應話題的 requires〕
   - `codex.json` `crime_bounty`:聲望 / 惡名兩條補階梯與來源;新增「聲望與惡名的作用」一節(買價、態度、態度改變能談什麼、三個告示板門檻、兩把德行尺〔神的祝福比相對:惡名高於聲望;十字軍聖物比絕對:惡名超過 1 點或染上詛咒就自動卸下、物品留背包〕、一生傳奇每點聲望 6 分);修掉「終身」矛盾。
   - `achievements.json` 新增 3 個:`renown_famed`「名動天下」(聲望 350)、`renown_legend`「傳奇英雄」(700)、`underworld_ghost`「江湖鬼影」(惡名 50),名稱與門檻對齊 HUD 的稱號階梯。成就是「當前狀態推導」(同 `magnate` 金幣、`soul_collector` 魂石):朝聖洗掉惡名後 `underworld_ghost` 會放下;首達通知仍只在跨過門檻那一圈響一次(session 暫態集合)。
 - **驗證**:新增 `tests/test_renown_visibility.py` 19 個守衛:① `price_parts` / `attitude_delta` 與舊內嵌算式逐位元組同(聲望 × 惡名 11×13 格 × 6 種基準態度) ② 下一階與階梯一致(到門檻恰升一階、頂階回 None) ③ 面板數字 = 實擲(買價對 `world.barter_breakdown` 的實際連乘;態度對 `dialogue.attitude` 端到端,含被三格梯子夾住的情況) ④ 圖鑑文字綁常數 / 資料(階梯與稱號、每階買價、話題表、三個門檻任務〔資料裡**每個**聲望 / 惡名門檻任務都必須出現在圖鑑,新增一個沒補圖鑑會紅〕、兩把德行尺、傳奇分數 6、不得再出現「終身」) ⑤ 成就門檻與名稱綁稱號階梯、邊界觸發、首達通知。**24 個突變**(實作 / 面板 / 圖鑑 / 話題表 / 任務資料 / 成就)全被預期的測試抓到、零存活。全套收集版 216 模組 215 過 + 1 略過(`test_sim_duel_policy`,本機 py3.10 的已知 `sim_duel.py:137` 語法限制,與本次無關)、0 失敗;Chromium 27/27;`py_compile` 與存讀檔煙霧過;真 Chromium 截圖確認桌面 1280 / 手機 390 都不溢出、長字串自然換行。
 - **sim**:`check.sh` 對 `renown.py` / `crime.py` 的觸發 = `sim_economy.py`,輸出與修前乾淨 HEAD **逐位元組相同**、0 個 ⚠(其餘 sim 不在觸發範圍;沒動戰鬥 / 公式 / 法術)。
-- **沒做 / 沒量到**:第 1、2 項(等使用者裁示);世界事件的名聲門檻(程式支援、資料 0 筆)沒補內容;`events.py` 加名聲沒夾 ≥ 0(資料全為正,目前無實害);真實玩家的名聲成長曲線沒量過 —— 成就門檻只是對齊稱號階梯,不是依分布設計;領主接見語氣(`_court_reception`,聲望 / 惡名 ≥ 15,純風味)沒進圖鑑。
+- **沒做 / 沒量到**:第 1、2 項(等使用者裁示〔第 1 項 2026-12-09 已處理:md7 刪「名聲 −30」;第 2 項仍未動〕);世界事件的名聲門檻(程式支援、資料 0 筆)沒補內容;`events.py` 加名聲沒夾 ≥ 0(資料全為正,目前無實害);真實玩家的名聲成長曲線沒量過 —— 成就門檻只是對齊稱號階梯,不是依分布設計;領主接見語氣(`_court_reception`,聲望 / 惡名 ≥ 15,純風味)沒進圖鑑。
 - **代理**:scout 0、counsel 0、Fable 0;未派獨立審查員(顯示層 + 資料,以「與實擲逐點對帳 + 突變驗證 + 真瀏覽器截圖」代替)。
-- **🔴 守則**:圖鑑裡帶數字的句子綁常數 / 資料 —— 改階梯、改話題表、新增聲望 / 惡名門檻任務,`test_renown_visibility` 會紅,回頭改圖鑑;面板的數字一律走與結算同一出處(`price_parts` / `attitude_delta` / `crime.fence_bonus` / `crime.is_outlaw`),不得在 UI 層另算;新增會影響態度 / 買價 / 銷贓的效果,要同步補面板「目前的作用」。
+- **🔴 守則**:圖鑑裡帶數字的句子綁常數 / 資料 —— 改階梯、改話題表、新增聲望 / 惡名門檻任務,`test_renown_visibility` 會紅,回頭改圖鑑;面板的數字一律走與結算同一出處(`price_parts` / ~~`attitude_delta`~~〔2026-12-09 已移除〕 / `crime.fence_bonus` / `crime.is_outlaw`),不得在 UI 層另算;新增會影響態度 / 買價 / 銷贓的效果,要同步補面板「目前的作用」。
+
+### 修正記錄(不編 R 號)· 2026-12-09:名聲 / 惡名「兩軸各管各的」—— 拆掉態度位移與宮廷互比、刪 md7 負名聲(使用者「確立兩軸各管各的,把兩者當同一條線兩端的拆開」→「照甲做」)
+
+- **起因**:2026-12-09 使用者一串要求(名聲 / 惡名對齊 → 合成單一善惡軸〔顧問不建議〕→ 邪惡公會任務加惡名 → 全面重新設計〔顧問推「雙計數器 × 一把尺」,未採〕→「確定兩個不同軸會有什麼影響?還是現在就已經是了」)。盤點結論:儲存、來源、犯罪機制、對話內容本來就是兩個軸,但有 4 處把兩者當同一條線的兩端 —— NPC 態度(`renown.attitude_shift`:名聲階 − 惡名社交階後位移)、九神賜福閘(惡名 > 名聲)、宮廷接見文字(原始值 ≥ 15 互比)、買價(折扣 − 加價相加);另有 md7 的「名聲 −30」(被夾在 0)。使用者選「兩軸各管各的」;其間另提「名聲 = 名字傳多廣、惡名改成有號立場(正善負惡)」,評估(走法一:單一有號數,善能洗惡、R84 / R107 / R108 失效;走法二:前科 + 淨值)後使用者回「感覺都不優,還是做拆分就好」;拆法經使用者先看過(含一輪自審)後,選「甲」動工。
+- **缺陷(修前,皆有證據)**:態度位移讓一邊的反應被另一邊吞掉 —— 名聲 700 + 惡名 150 → 友善 → 聽不到忌憚;名聲 100 + 惡名 100 → 冷淡 → 聽不到讚美;宮廷接見 50 / 50 只顯示提防、20 / 18 只顯示禮遇;md7 教徒結局寫 `fame: -30`,被 `max(0, …)` 夾在 0(名聲 < 30 時扣不滿),半失效。
+- **修法**(零存檔欄、零數值改動;買價不動):
+  - `renown.py`:刪 `attitude_delta` / `attitude_shift` / `CIVIL_LADDER`;檔頭改寫兩軸各管各的與兩個有意的共同結算點。`dialogue.attitude` 不再讀名聲 / 惡名(態度只看交情與陣營:vampire_seen > hostile > cold〔好感 < 25〕> friendly〔同陣營〕> neutral,再套公會覆寫)。
+  - `dialogue.json`:友善清單補 `infamy_dread`(該話題的同陣營版台詞「我是站您這邊的,可旁人怕得很」原本只能靠惡名把友善 NPC 位移成冷淡才到得了)。兩個反應話題各看各的軸:`renown_praise`(名聲 ≥ 50;同袍 / 友善 / 中立)、`infamy_dread`(惡名 ≥ 20;友善 / 中立 / 冷淡)。**兩個都夠 → 只有中立與友善的居民兩個都有**(同袍沒有忌憚、冷淡沒有讚美,是話題表本來的設計)。
+  - `main._court_reception`:名聲、惡名各自判斷(門檻仍 15,新常數 `_COURT_NOTICE`),兩邊都夠 = 敬重與提防並存的新文字。
+  - `quests.json` md7:刪 `fame: -30`,只留 `infamy: 40`(名聲是只增不減的功績,惡行記在惡名;玩家名聲 ≥ 30 時原本會被扣 30、現在保留 —— 這是內容決定,不是「相減殘留」)。`quests.py` 註解同步。
+  - `console._bounty_rows`:「人們的態度」列換成「旁人的敬意 / 旁人的忌憚」兩列(走兩個話題的 `requires` + `events.meets`,與 `dialogue.topics_for` 同一個判斷;預覽 = 實擲,以中立居民為基準),提示句改寫;刪 `_ATTITUDE_CN`。
+  - `codex.json` `crime_bounty`:改寫 3 句(令人忌憚只影響買價、人們的反應、居民能談什麼),德行那條標明賜福是兩軸唯一互相比較的地方。
+  - `divines.can_bless` 文件字串:標為**全專案唯一把名聲與惡名互比的地方**,是 R107 沿用的 Oblivion 德行閘正典(名聲 = 好名聲),**與本專案自己的名聲定義〔功績 / 知名度,盜賊公會任務也給名聲〕不一致**,故明列為原典例外、不順手改(出處是 R107 德行閘,不是 R115 誓福加成)。
+- **自審修正(動工前我審自己的方案,使用者「再審其中與邏輯不符的」,四項更正)**:① 買價「折扣 − 加價」本身就是相抵(頂階 12% 對 12% = 0)→ 它是第二個有意的共同結算點,守衛明列(不是「沒有任何讀數相抵」);② 「兩個都夠就兩個都出現」只在中立 / 友善成立;③ 賜福閘的出處是 R107、且語意與本專案名聲定義不一致;④ 「影響小」實測(235 個 NPC × 6 種狀態 × 4 種陣營,探針只讀不改):名聲的態度位移在真實資料上幾乎沒有機械作用(只動問候語;話題只差「無陣營玩家 × 18 人 × `pledge_support`」);惡名 30 原本讓 204 / 235 人少掉 `local_politics` —— 但那是一段**沒有任何效果的風味台詞**(資料與全專案搜尋確認,無 effects / 子話題 / NPC 覆寫),另有 9 個 NPC 少掉一次性的 `pledge_support`(外交立場 +8)。結論:惡名真正的社交代價是買價加價(+4% / 階,不動),對話層主要是風味。
+- **驗證**:新增 `tests/test_axes_independent.py`(9 個守衛):① 態度不隨名聲 / 惡名變(235 NPC × 4 種陣營 × 6 種狀態,另強制冷淡案例)② 兩個反應話題各看各的軸(4 種態度 × 名聲 × 惡名格)、中立 / 友善兩個都有 ③ 宮廷各軸各看各的 ④ **靜態掃描**:任何函式把名聲族與惡名族相減 / 互比就紅,只放行 `divines.can_bless`(附掃描器自我驗證:5 個壞形狀必抓、3 個獨立讀取必放)⑤ `price_parts` / `price_factor` 的呼叫者鎖死為 `world._buy_chain` 與 `console._bounty_rows` ⑥ 資料不得再有負名聲(掃全部 data JSON)。改寫 `test_renown`(刪 3 個態度位移測試、改 2 個)、`test_renown_visibility`(單一出處測試去掉態度、面板態度列測試改為敬意 / 忌憚列對真實中立 NPC 話題清單、圖鑑態度宣稱改綁新話題表)、`test_court`(補兩邊都夠)。**8 個突變**(態度又位移 / 友善清單缺忌憚 / 宮廷改回互比 / 忌憚話題改讀名聲 / md7 負名聲 / 新增互比函式 / 新增買價呼叫者 / 資料負名聲)全被預期的測試抓到、零存活。全套收集版 217 模組 216 過 + 1 略過(`test_sim_duel_policy`,本機 py3.10 的已知 `sim_duel.py:137` 語法限制,與本次無關)、0 失敗;Chromium 27 / 27;`py_compile` 過;`sim_economy.py` 輸出與修前**逐位元組相同**、0 個 ⚠(`check.sh` 對 `renown.py` 的觸發;價格沒動);零存檔欄、舊檔照讀。
+- **沒做**:賜福閘不拆(原典例外);買價不拆(共同結算點,動它會碰 R223 / R225 反套利地板與 `sim_economy`);「乙」(名聲 / 惡名各擁有不重疊的話題效果)與「惡名威嚇逼問」新機制沒做 —— 使用者選甲。**已知後果(非缺陷)**:拆後名聲 2–4 階、社交惡名 2–3 階除買價外沒有別的作用(兩個反應話題都是第 1 階的二元門檻);R101 原拍板「名聲 / 惡名實際位移 NPC 態度」取消。
+- **代理**:scout 0、counsel 0、Fable 0;未派獨立審查員(顯示層 + 資料 + 規則刪除,以「動工前自審一輪 + 真實 NPC 資料探針 + 8 個突變 + 真瀏覽器」代替)。大文本自讀:3 節(handoff.md 即將編輯的 R101 段、§1 一行、續三段)。
+- **🔴 守則**:名聲與惡名各管各的 —— 新增讀數把兩軸相減 / 互比,`test_axes_independent` 會紅;先問使用者,不改測試(例外只有賜福閘與買價)。NPC 態度只看交情與陣營,新增名聲 / 惡名的社交反應走各自的話題(`requires: {min_fame / min_infamy}`),不要再位移態度。面板的「旁人的敬意 / 忌憚」走話題 `requires`,改話題門檻 → `test_renown_visibility` 與 `test_axes_independent` 會逼著回頭改圖鑑與面板。
 
 ## 4. 開發節奏(~~ultracode 開著 → 每個功能都這樣做~~〔2026-12-05 標註:現行流程以 `CLAUDE.md` 為準,審查預設見第 6 步〕)
 
