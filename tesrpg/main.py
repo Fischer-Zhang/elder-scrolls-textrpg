@@ -5800,8 +5800,9 @@ def action_enchant(state: GameState, gamedata: GameData) -> None:
         jewels = enchanting.enchantable_jewelry(char, gamedata)
         # 附魔會銷毀底材:玩家正穿 / 手持的「唯一一件」不在清單裡(與回爐 / 存倉同一條規矩),在這裡明說免得以為它消失了
         _hidden = enchanting.worn_only_enchantables(char, gamedata)
-        _hidden_note = (f"(穿戴 / 手持中的唯一一件不能當附魔底材:{'、'.join(gamedata.item_name(i) for i in _hidden)}"
-                        f" —— 附魔會銷毀底材,請先卸下)") if _hidden else ""
+        _names = "、".join(gamedata.item_name(i) for i in _hidden[:3]) + (f" 等共 {len(_hidden)} 件" if len(_hidden) > 3 else "")   # 全身披掛時別洗版
+        _hidden_note = (f"(穿戴 / 手持中的唯一一件不能當附魔底材:{_names}"
+                        f" —— 附魔會銷毀底材,請先卸下;手持武器請改持別把)") if _hidden else ""
 
         kinds = []
         if weapons:

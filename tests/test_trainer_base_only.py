@@ -171,7 +171,8 @@ def test_practice_labels_use_the_same_base_level():
 
 
 # --- E 靜態守衛 -----------------------------------------------------------------------
-_GUARDED = (M.action_trainer, M._practice_option_label, M.action_practice)
+_GUARDED = (M.action_trainer, M._practice_option_label, M.action_practice,
+            progression.practice_block, progression.practice_quote, progression.practice_cost)   # 練習上限的判斷也只認基礎技能(對抗審查補:practice_block 的突變曾存活)
 
 
 def _effective_reads(src: str) -> list[int]:
@@ -190,6 +191,21 @@ def test_the_growth_menus_never_read_the_effective_skill():
 def test_the_scanner_catches_a_regression():
     assert _effective_reads("def f(char, sid):\n    return char.skill(sid)\n") == [2]
     assert _effective_reads("def f(char, sid):\n    return char.base_skill(sid) + char.skills[sid]\n") == []
+
+
+# --- D2 練習上限(practice_block)也只認基礎 -----------------------------------------------------
+def test_the_practice_cap_check_reads_the_base_level_only():
+    _, c = _state()
+    sid = "blade"
+    cap = formulas.PRACTICE_CAP
+    c.skills[sid] = cap - 5                                    # 基礎還差 5 級到頂
+    c.equip_skill_bonus = {sid: 20}                            # 正層:有效值 = 基礎 + 20 > 上限
+    assert c.skill(sid) >= cap
+    assert "到頂" not in (progression.practice_block(c, gd, sid) or ""), "正層不該讓人提早被擋在練習上限外"
+    c.skills[sid] = cap                                        # 基礎剛到頂
+    c.equip_skill_bonus = {sid: -20}                           # 負層:有效值 < 上限
+    assert c.skill(sid) < cap
+    assert "到頂" in (progression.practice_block(c, gd, sid) or ""), "負層不該讓人衝過練習上限"
 
 
 # --- F 突變 ---------------------------------------------------------------------------
@@ -216,6 +232,7 @@ def test_guards_fail_under_mutation():
     for probe in probes:                                       # 每個守衛各自在突變下必紅(防「全綠但其實沒在守」)
         assert not _swap(Character, "base_skill", effective_as_base, (probe,)), probe.__name__
     assert not _swap(Character, "base_skill", effective_as_base, (test_practice_labels_use_the_same_base_level,))
+    assert not _swap(Character, "base_skill", effective_as_base, (test_the_practice_cap_check_reads_the_base_level_only,))
 
 
 def run():

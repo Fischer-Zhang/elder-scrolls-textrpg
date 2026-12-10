@@ -240,6 +240,71 @@ def test_action_enchant_explains_the_missing_item():
     assert "沒有可附魔" in text and "鐵盔" in text and "請先卸下" in text, text
 
 
+def _enchant_hint_for(c):
+    st = GameState(player=c, time=GameTime(), rng=RNG(3))
+    msgs = []
+    saved = (ui.menu, ui.message)
+    ui.menu, ui.message = (lambda *a, **k: None), (lambda text, **k: msgs.append(text))
+    try:
+        M.action_enchant(st, gd)
+    finally:
+        ui.menu, ui.message = saved
+    return "\n".join(msgs)
+
+
+def test_the_hint_names_only_the_first_three_pieces_and_counts_the_rest():
+    c = _dressed("steel")                                        # 全身披掛(頭 / 胸 / 手 / 腳 / 盾 + 起手武器)各 1 件的唯一穿戴
+    _with_gem(c)
+    hidden = enchanting.worn_only_enchantables(c, gd)
+    assert len(hidden) >= 5, hidden
+    text = _enchant_hint_for(c)
+    assert f"等共 {len(hidden)} 件" in text, text
+    assert all(gd.item_name(i) in text for i in hidden[:3]), text
+    assert not any(gd.item_name(i) in text for i in hidden[3:]), text        # 只點名前三件,不洗版
+    # 3 件以內不加「等共」
+    c2 = _char()
+    inventory.add_item(c2, "iron_helmet", 1)
+    inventory.equip_armor(c2, gd, "iron_helmet")
+    _with_gem(c2)
+    assert "等共" not in _enchant_hint_for(c2)
+
+
+# --- C2 同一把 / 同一枚佔兩格(雙持匕首、雙戒):份數要算滿 --------------------------------------
+def _dual_dagger_char(qty):
+    c = _char()
+    inventory.add_item(c, "iron_dagger", qty)
+    assert inventory.equip_weapon(c, gd, "iron_dagger")
+    assert inventory.equip_offhand(c, gd, "iron_dagger")         # 同型雙持需 2 把
+    return c
+
+
+def test_a_dagger_held_in_both_hands_counts_twice_so_two_copies_leave_no_spare():
+    c = _dual_dagger_char(2)
+    assert inventory.worn_count(c, "iron_dagger") == 2 and inventory.spare_count(c, "iron_dagger") == 0
+    _with_gem(c)
+    assert "iron_dagger" not in enchanting.enchantable_weapons(c, gd)
+    assert "iron_dagger" in enchanting.worn_only_enchantables(c, gd)
+    _assert_refused(enchanting.enchant_weapon(c, gd, "iron_dagger", "fire", GEM))   # 否則會把一把正持的匕首銷毀、雙持還在
+    assert inventory.count_item(c, "iron_dagger") == 2 and c.weapon == "iron_dagger" and c.offhand == "iron_dagger"
+    c3 = _dual_dagger_char(3)                                    # 多備一把才准
+    assert inventory.spare_count(c3, "iron_dagger") == 1 and "iron_dagger" in enchanting.enchantable_weapons(c3, gd)
+    _with_gem(c3)
+    assert enchanting.enchant_weapon(c3, gd, "iron_dagger", "fire", GEM)["ok"]
+    assert inventory.is_dual_wielding(c3, gd)                    # 雙持沒被拆
+
+
+def test_the_same_ring_on_both_fingers_counts_twice():
+    c = _char()
+    inventory.add_item(c, "silver_ring", 2)
+    assert inventory.equip_jewelry(c, gd, "silver_ring") == "ring1"
+    assert inventory.equip_jewelry(c, gd, "silver_ring") == "ring2"
+    assert inventory.worn_count(c, "silver_ring") == 2 and inventory.spare_count(c, "silver_ring") == 0
+    _with_gem(c)
+    assert "silver_ring" not in enchanting.enchantable_jewelry(c, gd)
+    _assert_refused(enchanting.enchant_jewelry(c, gd, "silver_ring", "res", "health", GEM))
+    assert inventory.count_item(c, "silver_ring") == 2
+
+
 # --- E 單一出處 -----------------------------------------------------------------------
 def test_worn_count_has_a_single_source():
     c = _dressed("steel")
@@ -293,6 +358,18 @@ def test_guards_fail_under_mutation():
                      (test_the_menu_lists_only_what_enchanting_would_accept_and_says_why_the_rest_is_missing,))
     assert not _swap(inventory, "spare_count", lambda char, item_id: 1,
                      (test_the_real_gift_flow_warns_and_recomputes_for_the_only_worn_piece,))   # 確認句提示失效
+    # 份數算不滿(雙持 / 雙戒佔兩格卻只扣 1):無論是 spare_count 只扣 1,或 worn_count 漏算副手 / 次要戒指槽
+    dual = (test_a_dagger_held_in_both_hands_counts_twice_so_two_copies_leave_no_spare,
+            test_the_same_ring_on_both_fingers_counts_twice)
+    for probe in dual:
+        assert not _swap(inventory, "spare_count",
+                         lambda char, item_id: max(0, inventory.count_item(char, item_id) - min(1, inventory.worn_count(char, item_id))),
+                         (probe,)), probe.__name__
+    real_worn = inventory.worn_count
+    no_offhand = lambda char, item_id: (1 if char.weapon == item_id else 0) + sum(1 for v in char.equipped.values() if v == item_id)
+    assert not _swap(inventory, "worn_count", no_offhand, (test_a_dagger_held_in_both_hands_counts_twice_so_two_copies_leave_no_spare,))
+    first_slot_only = lambda char, item_id: min(1, real_worn(char, item_id))
+    assert not _swap(inventory, "worn_count", first_slot_only, dual)
 
 
 def run():

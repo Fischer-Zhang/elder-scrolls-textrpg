@@ -1283,8 +1283,8 @@ def element_immune(target, element, gamedata, mult=None) -> bool:
     (combat 的武器 / 刃 rider 的傷害端也是這個算式)。element 為空(非元素效果)→ False。
     ⚠ 新增任何「元素附帶狀態 / rider」的施加點都必須呼叫它(tests/test_element_immunity_status.py 全怪 × 全法術 / 刃 / 附魔掃描會抓漏)。
     刻意不含:里程碑「衝擊餘波」(destruction_100,依學派觸發的 35% 踉蹌,非元素附帶;使用者 2026-12-09 決定不納入)。
-    範圍 = 玩家方的施加點(法術 / 刃 / 附魔 → 打向敵人)。**未納入**:怪物 `on_hit` 的元素狀態打到「免疫該元素的盟友(召喚物)」
-    身上仍照掛(玩家本人要極限堆疊才免疫;影響只在召喚盟友、多為 0 傷害的 DoT)—— 留待使用者決定,不是遺漏。"""
+    範圍 = 玩家方的施加點:法術 / 刃 / 附魔 / 共鳴一擊 DoT / 召喚物 `on_hit`(→ 敵人)。**未納入**:怪物 `on_hit` → 玩家本人
+    (玩家要極限堆疊才免疫;怪物 → 盟友召喚物本來就不觸發 on_hit,見 combat.resolve_attack)—— 留待使用者決定,不是遺漏。"""
     if not element:
         return False
     if mult is None:

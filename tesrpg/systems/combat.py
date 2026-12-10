@@ -1649,9 +1649,10 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
                     if ie.get("kind") == "resonance" and ie.get("turns", 0) > 0:
                         em = formulas.resist_multiplier(magic.entity_resist(defender, gamedata), ie["element"])
                         dmg += magic._scaled_damage(ie["magnitude"], em)
-                        defender.active_effects.append({"kind": "dot", "element": ie["element"],
-                                                        "magnitude": ie.get("dot_magnitude", 4),
-                                                        "turns": ie.get("dot_turns", 3)})
+                        if not magic.element_immune(defender, ie["element"], gamedata, mult=em):   # 免疫:不引燃(cast 端 mult > 0 只擋第一個目標,蓄好後打別的免疫目標會漏)
+                            defender.active_effects.append({"kind": "dot", "element": ie["element"],
+                                                            "magnitude": ie.get("dot_magnitude", 4),
+                                                            "turns": ie.get("dot_turns", 3)})
                         attacker.active_effects.remove(ie)
                         break
 
@@ -1754,6 +1755,11 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
         # 🔴 怪物→一般同伴仍不觸發(僅 summon 或 →玩家)→ 不改既有 monster→ally 行為·sim 無召喚故 byte-identical。
         if not _is_player(attacker) and (_is_player(defender) or getattr(attacker, "summon_turns", None) is not None):
             oh = atk.get("on_hit")
+            # 防守方是「敵人 / 盟友」(非玩家)時,免疫該元素就不掛(元素 = DoT 自帶的 element,控場取這一招的 element:
+            # 凍麻 / 踉蹌沒有自己的元素欄,屬招式元素)。打玩家本人不在此列(玩家要極限堆疊才免疫;怪物 on_hit → 玩家照舊,見 element_immune 文件字串)
+            if oh and not _is_player(defender) and magic.element_immune(
+                    defender, oh.get("element") or atk.get("element"), gamedata):
+                oh = None
             if oh and rng.chance(oh.get("chance", 1.0)):
                 st = oh["status"]
                 if st == "dot":

@@ -14,6 +14,7 @@
   4 全體法術逐敵判定  5 三種刃 rider × 免疫  6 三種附魔 × 免疫(含燒魔 / 削弱 / 踉蹌)
   7 承重掃描:全怪物 × 全帶狀態法術,免疫 ⇒ 不新增任何效果  8 突變(判斷式失效)下 3~7 會紅
   9 衝擊餘波對免疫目標照舊(釘住使用者決定)
+  10 (對抗審查補)共鳴一擊的 DoT、召喚物 on_hit(→ 敵人)也受閘;怪物 → 玩家的 on_hit 照舊;判定用的是「秘蝕降抗後的 mult」
 """
 from tesrpg import formulas, synth
 from tesrpg.creation import build_character
@@ -251,6 +252,91 @@ def test_impact_aftershock_still_staggers_an_immune_target_by_the_users_decision
     assert magic.is_staggered(foe)
 
 
+
+# --- 10 對抗審查補:共鳴一擊 DoT / 召喚物 on_hit / 秘蝕 mult ---------------------------------
+def _resonance_swing(c, foe):
+    """蓄好「共鳴一擊」(火)後砍一刀,直到共鳴被消耗(= 命中);回傳目標身上的效果簽名清單。"""
+    for seed in range(60):
+        foe.active_effects = []
+        foe.health = foe.max_health
+        c.active_effects[:] = [{"kind": "resonance", "element": "fire", "magnitude": 20, "dot_magnitude": 4, "dot_turns": 3, "turns": 2}]
+        c.fatigue = c.max_fatigue
+        combat.resolve_attack(c, foe, gd, RNG(100 + seed))
+        if not any(e.get("kind") == "resonance" for e in c.active_effects):
+            return [(e.get("kind"), e.get("element")) for e in foe.active_effects]
+    raise AssertionError("60 刀都沒有命中(測試前提不成立)")
+
+
+def test_resonance_strike_dot_skips_an_immune_target_but_still_ignites_others():
+    c = _swordsman()
+    for tid in IMMUNE["fire"]:
+        assert _resonance_swing(c, _foe(tid)) == [], tid                       # 共鳴的元素傷害吃 em 變 0,DoT 也不該掛
+    assert ("dot", "fire") in _resonance_swing(c, _foe(NORMAL))               # 一般目標:照樣引燃
+
+
+class _Always(RNG):
+    def chance(self, p):
+        return True
+
+
+def _summon_hits(summon_id, foe, n=6):
+    s = combat.spawn_creature(gd, summon_id, RNG(1))
+    s.summon_turns = 5                                                         # R105:召喚物標記
+    s.strength = 200
+    foe.health = foe.max_health = 10 ** 6
+    foe.armor_rating = 0
+    for i in range(n):
+        atks = [a for a in (getattr(s, "attacks", None) or [s.attack]) if a.get("on_hit")]
+        combat.resolve_attack(s, foe, gd, _Always(i), attack=atks[0] if atks else None)
+    return [(e.get("kind"), e.get("element")) for e in foe.active_effects]
+
+
+def test_summon_on_hit_skips_an_enemy_immune_to_its_element_but_lands_on_others():
+    cases = (("summoned_flame_atronach", "fire", "dot"), ("summoned_atronach", "fire", "dot"),
+             ("summoned_storm_atronach", "shock", "stagger"), ("summoned_frost_atronach", "frost", "benumb"))
+    for summon, el, kind in cases:
+        for tid in IMMUNE[el]:
+            if tid.startswith("summoned_"):
+                continue                                                       # 玩家自己的召喚物不當敵人
+            assert _summon_hits(summon, _foe(tid)) == [], (summon, tid)
+        assert any(k == kind for k, _ in _summon_hits(summon, _foe(NORMAL))), (summon, kind)   # 一般敵人:照掛
+
+
+def test_monster_on_hit_against_the_player_is_unchanged():
+    """範圍界線:怪物 → 玩家的 on_hit 照舊(玩家要極限堆疊才免疫;未納入,見 element_immune 文件字串)。"""
+    c = _swordsman()
+    seen = False
+    for i in range(10):
+        foe = combat.spawn_creature(gd, "ice_wraith", RNG(3))
+        c.active_effects[:] = []
+        combat.resolve_attack(foe, c, gd, _Always(i))
+        seen = seen or any(e.get("kind") == "dot" and e.get("element") == "frost" for e in c.active_effects)
+    assert seen
+
+
+def test_the_status_follows_the_erosion_lowered_multiplier_not_the_raw_resistance():
+    """秘蝕把目標魔抗層從 100 降下來 → 傷害 > 0 → 附帶狀態也要掛:判定必須用 cast 算好的 mult(單體 / 全體各一),
+    不能用原始抗性重算(那會把它當成免疫而漏掛)。"""
+    assert magic.element_immune(_custom(magic=100), "frost", gd) is True       # 前提:沒有秘蝕時這個靶對冰免疫
+    saved = mastery.has_arcane_erosion
+    mastery.has_arcane_erosion = lambda char, gamedata: True
+    try:
+        for sid in ("frostbite", "frost_nova"):
+            c, foe = _caster(), _custom(magic=100)
+            for _ in range(3):
+                magic.add_erosion(foe)
+            assert magic.erosion_resist_reduction(foe) > 0
+            _refill(c)
+            if sid in AOE_STATUS:
+                magic.cast(c, gd, sid, RNG(5), target=None, battle={"allies": []}, enemies=[foe], corpses=[], state=None)
+            else:
+                r = _cast(c, sid, foe)
+                assert r["damage"] > 0, r["message"]
+            assert any(e["kind"] == "benumb" for e in foe.active_effects), (sid, foe.active_effects)
+    finally:
+        mastery.has_arcane_erosion = saved
+
+
 # --- 8 突變 ---------------------------------------------------------------------------
 def _swap(obj, name, value, probes):
     old = getattr(obj, name)
@@ -273,6 +359,12 @@ def test_guards_fail_under_mutation():
                   test_weapon_enchant_riders_skip_immune_defenders_including_the_mana_burn,
                   test_no_status_spell_sticks_to_an_immune_target_scan):
         assert not _swap(magic, "element_immune", never_immune, (probe,)), probe.__name__       # 判斷式失效 = 修前行為
+    assert not _swap(magic, "element_immune", never_immune, (test_resonance_strike_dot_skips_an_immune_target_but_still_ignites_others,
+                                                            test_summon_on_hit_skips_an_enemy_immune_to_its_element_but_lands_on_others))
+    # mult 傳遞被拿掉(判定改回用原始抗性重算)→ 秘蝕情境要紅
+    real = magic.element_immune
+    assert not _swap(magic, "element_immune", lambda target, element, gamedata, mult=None: real(target, element, gamedata),
+                     (test_the_status_follows_the_erosion_lowered_multiplier_not_the_raw_resistance,))
     always_immune = lambda *a, **k: True                                                           # 過度閘(連一般目標也擋)→ 迴歸測試要紅
     for probe in (test_single_target_status_spells_still_apply_to_normal_and_partially_resistant_targets,
                   test_area_status_spell_decides_per_enemy,

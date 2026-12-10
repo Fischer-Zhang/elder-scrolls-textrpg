@@ -89,7 +89,7 @@ def recharge_full(char: Character, gamedata: GameData, item_id: str) -> bool:
 # 附魔會「銷毀底材、產出附魔版新物品」(新物品不會自動穿上)。底材若是玩家正穿 / 手持的最後一件,等於悄悄把它從身上拿走 ——
 # 與回爐(smithing.meltdown)、存倉(housing.deposit)同一條規矩:只准動「多餘份」,正穿的唯一一件須先卸下。
 # (修前這條缺口讓裝備加成 / 套裝 / 最大生命在附魔後殘留到下次重算。)
-WORN_ONLY_MESSAGE = "這是你穿戴 / 手持中的唯一一件,請先卸下、或多備一件再附魔(附魔會銷毀底材,正穿的那一份不可動)。"
+WORN_ONLY_MESSAGE = "這是你穿戴 / 手持中的唯一一件,請先卸下(手持武器請改持別把)、或多備一件再附魔(附魔會銷毀底材,正穿的那一份不可動)。"
 
 
 def worn_only_refusal(char: Character, base_id: str) -> dict | None:
