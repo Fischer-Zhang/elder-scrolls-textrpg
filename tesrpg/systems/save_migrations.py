@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from tesrpg.systems import (aiwar, alchemy, boons, dagon_boon, diseases, divines,
                             dungeon, factions, housing, inventory, lycanthropy, meals, party, potion_buff,
-                            progression, skooma, spellfx, undercover, worldpulse)
+                            progression, skooma, spellfx, stats, undercover, worldpulse)
 
 
 def run_load_migrations(player, time, gamedata) -> None:
@@ -44,3 +44,5 @@ def run_load_migrations(player, time, gamedata) -> None:
     party.ensure_companion_build(player, gamedata)              # 同伴戰術傾向:補欄 + 剔陳舊 cid/build_id
     inventory.ensure_stolen(player, gamedata)                    # 贓物記錄夾到名下總件數、清壞值(R223;須在同伴裝備 / 倉庫整理之後)
     factions.ensure_faction_fields(player, gamedata)             # 公會:剔除舊版「被逐出」留下的負階級殘影(2026-12-08 修正;冪等)
+    if inventory.trim_surplus_rings(player):                     # 同一枚戒指戴兩指卻只有一枚(舊檔的鬼加成;2026-12-10 修正):卸多的並重算(正常存檔 no-op)
+        stats.recompute_max_resources(player, gamedata)

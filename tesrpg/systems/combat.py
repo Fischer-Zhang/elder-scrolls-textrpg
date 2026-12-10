@@ -1485,6 +1485,7 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
     _iron_pending = 0.0         # R193 鐵布衫待扣體力(本擊所有反制/姿態閘讀完「受擊當下」的體力後才扣,見函式出口)
     status_applied = None
     poison_applied = None
+    poison_wasted = None         # 塗毒打在毒免疫(無血肉)的目標身上:毒液白費,塗層仍耗一次
     self_restored = None
     infected = False
     infect_kind = None     # 傳染的詛咒種類("vampire"/"lycanthropy"/"disease"),供 run_battle 分派
@@ -1802,7 +1803,9 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
                 and attacker.weapon_poison and attacker.weapon_poison["charges"] > 0):
             wp = attacker.weapon_poison
             pk = wp["status"].get("status")
-            if pk in magic._CONTROL_KINDS:   # 控場毒走集中 helper(R44:fear/paralyze 受 solo 機率減免 + 去重)
+            if magic.element_immune(defender, "poison", gamedata):   # R139「無血肉之軀不可被下毒」:麻痺 / 衰 / 遲緩 / DoT 一律不掛(與 `_bloodless` 同一個判準)
+                poison_wasted = wp["name"]
+            elif pk in magic._CONTROL_KINDS:   # 控場毒走集中 helper(R44:fear/paralyze 受 solo 機率減免 + 去重)
                 if magic.apply_control(defender, pk, gamedata, rng,
                                        magnitude=wp["status"].get("magnitude", 0.0),
                                        turns=wp["status"]["turns"]) == "applied":
@@ -2116,7 +2119,7 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
         "hit": hit, "damage": dmg_done, "blocked": defender_blocking,
         "skill_events": skill_events, "defender_dead": not is_alive(defender),
         "absorbed": absorbed, "iron_absorbed": iron_absorbed,
-        "status_applied": status_applied, "poison_applied": poison_applied,
+        "status_applied": status_applied, "poison_applied": poison_applied, "poison_wasted": poison_wasted,
         "sneak": sneak_mult, "self_restored": self_restored, "infected": infected,
         "infect_kind": infect_kind, "disease_id": disease_id, "lifesteal": lifesteal,
         "aftermath": aftermath, "counter": counter,

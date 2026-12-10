@@ -196,6 +196,7 @@ def remove_item(char: Character, item_id: str, qty: int = 1, keep_temper: bool =
             # 雙持一致性:同型雙持丟到剩 1 把(stack 未清空)→ 副手失效,清掉殘留
             if char.offhand == item_id and count_item(char, item_id) < (2 if char.weapon == item_id else 1):
                 char.offhand = ""
+            trim_surplus_rings(char)    # 同一枚戒指戴兩指、卻只剩一枚 → 卸掉多的那指(同雙持一致性;呼叫端本來就會重算)
             return True
     return False
 
@@ -487,8 +488,26 @@ def ensure_grip(char: Character, gamedata: GameData) -> None:
         char.offhand = ""
 
 
+RING_SLOTS = ("ring1", "ring2")
+
+
+def trim_surplus_rings(char: Character) -> list[str]:
+    """同一枚戒指要戴在兩指就得有兩枚:戴著的槽數 > 持有份數 → 卸掉多的(先卸 ring2)。回傳被卸下的槽(沒有 → [])。
+    單一出處:`remove_item`(賣 / 丟 / 贈 / 回爐 / 附魔 …所有讓份數減少的路徑)與載入遷移共用;呼叫端沿用「改 equipped 後必重算」。"""
+    worn = [s for s in RING_SLOTS if char.equipped.get(s)]
+    trimmed = []
+    for iid in {char.equipped[s] for s in worn}:
+        slots = [s for s in worn if char.equipped.get(s) == iid]
+        while len(slots) > count_item(char, iid):
+            slot = slots.pop()
+            del char.equipped[slot]
+            trimmed.append(slot)
+    return trimmed
+
+
 def equip_jewelry(char: Character, gamedata: GameData, item_id: str) -> str | None:
     """戴上飾品(amulet/ring)。戒指有兩個槽,填第一個空槽(都滿則換掉 ring1)。
+    同一枚戒指不能同時戴在兩指:另一指已戴著同 id 的份數必須少於持有份數(要戴兩指得有兩枚;同 `equip_offhand` 同型雙持需 2 把)。
 
     回傳實際使用的槽位(供 UI),不可戴回傳 None。
     """
@@ -500,6 +519,8 @@ def equip_jewelry(char: Character, gamedata: GameData, item_id: str) -> str | No
     if slot == "ring":
         target = "ring1" if "ring1" not in char.equipped else (
             "ring2" if "ring2" not in char.equipped else "ring1")
+        if sum(1 for s in RING_SLOTS if s != target and char.equipped.get(s) == item_id) >= count_item(char, item_id):
+            return None
     else:
         target = "amulet"
     char.equipped[target] = item_id
