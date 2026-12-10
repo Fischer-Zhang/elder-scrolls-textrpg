@@ -153,7 +153,7 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 | R62 | 職業深化:偏好屬性功能化(創角 +5)+ 專精跑時加速(同系技能 +20% XP)；🔴 非 byte-identical 必跑 sim:刺客偏好 speed/agility +5 → solo 秒殺仍 0%、群戰死亡率 ↓3-5pp | re-sim |
 | R63 | 屬性深化:每個屬性過 200 仍有意義(漸進曲線 + 第二段效果 _soft_cap)；🔴 hit_chance 完全不動(刺客 agi55 撞 0.95 舊夾,改它即破 byte-identical),敏捷改走第二段 | re-sim, recompute, save |
 | R64 | 升級資源精簡:移除三選一資源 + 屬性點 4→5(資源全屬性驅動)；🔴 存檔相容:char.resource_levels 欄位保留、stats.recompute_max_resources 續讀舊加成,零遷移零刪欄位(R03) | save |
-| R65 | 魔抗再分配:意志 + 大法師套裝給魔抗、布萊頓魔抗下修；🔴 sim_assassin byte-identical(刺客非布萊頓);法師 vs 元素 boss 顯著改善為設計目的;魔抗免疫需極限堆疊 | re-sim, recompute |
+| R65 | 魔抗再分配:意志 + 大法師套裝給魔抗、布萊頓魔抗下修；🔴 sim_assassin byte-identical(刺客非布萊頓);法師 vs 元素 boss 顯著改善為設計目的;~~魔抗免疫需極限堆疊~~〔12-10 更正:兩件神器即達〕 | re-sim, recompute |
 | R66 | resist 附魔再平衡:soul^0.7 非線性 + 魔抗/單元素分流；🔴 單元素 = 魔抗×2 為構造式;調 RESIST_SOUL_EXP/RESIST_MAGIC_ANCHOR 改 _resist_magnitude | save |
 | R67 | 智力法術威力大改〔R214 部分取代:曲線仍有效、屬性改依學派〕:int100=+30%、>100 才 softcap；🔴 只動 intelligence_spell_potency;sim_assassin byte-identical | re-sim |
 | R68 | 法袍三階套裝再平衡:新增「法術威力」set-bonus + 魔抗分級；🔴 調數值純改 armor_sets.json 重跑 sim_builds;新 set-bonus 鍵走專屬 getter(勿進 _apply_enchant) | re-sim |
