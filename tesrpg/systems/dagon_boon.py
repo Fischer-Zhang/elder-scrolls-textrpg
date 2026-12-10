@@ -17,7 +17,7 @@ from tesrpg.systems import stats
 # 達貢之力的永久加成(竊得湮滅之君殘力)。
 DAGON_ATTR = {"strength": 18, "willpower": 12, "endurance": 12}   # 野心/意志/堅韌(+42)
 DAGON_SKILL = {"destruction": 10, "conjuration": 8}               # 湮滅之君的領域:毀滅 + 咒術
-DAGON_RESIST = {"fire": 60}                                       # 烈焰之主 → 近乎耐火(非全免)
+DAGON_RESIST = {"fire": 60}                                       # 烈焰之主 → 火抗 60(單靠它非全免;疊上黑暗精靈種族 75 / 十字軍護心 50 就破百 = 完全免疫)
 DAGON_MAGICKA = 25                                               # 永久法力上限
 
 

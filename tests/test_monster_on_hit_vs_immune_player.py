@@ -3,24 +3,30 @@
 緣起:F3(2026-12-09)只管「玩家方的施加點」(法術 / 刃 / 附魔 / 共鳴 / 召喚物 / 塗毒打向敵人)。反過來,怪物招式的 `on_hit`(→ 玩家本人)沒管:
 火抗 100 的玩家被「炎爆衝擊」打,傷害 0 卻照樣踉蹌、被「灼炎詛咒」削弱;冰抗 100 被冰系招式凍麻;阿爾戈尼亞人(天生毒抗 100)被毒牙咬了照樣
 掛上毒 DoT。實測 250 筆 on_hit 中 96 筆的元素是火 / 冰 / 雷 / 毒(DoT 73 筆掛上也每回合 0 傷害、只是狀態列雜訊;削弱 12、凍麻 5、踉蹌 5、
-懼意 1 共 23 筆是真損失)。而且免疫不「極限」:阿爾戈尼亞毒抗 100 是種族天生;黑暗精靈火抗 75 + 達貢之力「烈焰之主」+60;諾德冰抗 50 + 一個抗冰附魔。
+懼意 1 共 23 筆是真損失)。免疫的難度因元素而異:阿爾戈尼亞毒抗 100 是種族天生;黑暗精靈火抗 75 + 一個來源(烈焰之主 +60 / 十字軍護心 +50);諾德冰抗 50
+要再補 50 點(單件抗元素附魔至多 12 / 18、藥水至多約 22 …至少 3 個來源);魔抗層靠任務神器 —— 救主之皮 50 + 靈破者 45(或十字軍聖壁 30,再加布萊頓 25)就破百,火 / 冰 / 雷全免。
 決定(使用者 2026-12-10「做,照你的建議」):怪物招式的元素(on_hit 自帶的、沒有就取這一招的)玩家完全免疫 → 該招的 on_hit 不掛。
-玩家只認火 / 冰 / 雷 / 毒;**魔法類**(凝視 / 咒 / 尖嘯,防線是意志)與**沒有元素的招**(踉蹌 / 懼意 / 蛛網)、出血都不在此閘 —— 第 7 項把它釘住。
+玩家只認火 / 冰 / 雷 / 毒;**魔法類**(凝視 / 咒 / 尖嘯)與**沒有元素的招**(踉蹌 / 懼意 / 蛛網)、出血都不在此閘 —— 第 7 項把它釘住。
+魔法類不納入當時的理由是「魔抗 100 幾乎做不到」,對抗審查(2026-12-10)查證不成立(兩件神器就破百),納入與否待使用者重新裁示 —— 要納入就改清單並改第 7 項。
 共用 `combat._on_hit_nullified`(玩家與敵人 / 盟友共用,敵人那邊仍是 `magic.element_immune` 的一般判準,F3 的測試守著)。
 守衛:
   1 前提不空轉(資料驅動:火 / 冰 / 雷 / 毒各有招;「on_hit 自帶元素」與「只有招式元素」兩種來源都有)
   2 承重掃描:全部 96 招 × 對應元素抗性 100 的玩家 → 零狀態、`status_applied` 空
   3 對照:同一批招打沒抗性的玩家,狀態照掛(沒有過度閘)
   4 門檻:抗性 99 照掛、100 免疫;魔抗層 100 擋火 / 冰 / 雷、擋不了毒(毒不吃魔抗層)
-  5 真實來源:阿爾戈尼亞(毒)/ 黑暗精靈 + 烈焰之主(火)/ 諾德 + 抗冰附魔(冰);只靠種族的 75 / 50 不夠 → 照掛
+  5 真實來源:阿爾戈尼亞(毒)/ 黑暗精靈 + 烈焰之主(火)/ 諾德 + 50 點裝備抗性(冰);只靠種族的 75 / 50 不夠 → 照掛;
+    布萊頓 + 救主之皮 + 十字軍聖壁 = 魔抗 109 → 火 / 冰 / 雷全免、毒不受影響
   6 別的元素不受影響(冰抗 100 擋不了火招)
   7 範圍釘住:魔法類、無元素、出血的 on_hit 即使玩家四種元素全免疫仍照掛
   8 突變:閘拿掉 / 恆擋 / 元素來源只讀一邊 / 清單加減元素 → 對應守衛變紅
+  9 (對抗審查補)免疫時不擲 on_hit 機率(哨兵機率:免疫者 0 次、對照 1 次);元素優先序(on_hit 自帶 > 招式)用合成招式釘住
+    〔資料裡兩者從不衝突,只有合成招式分辨得出〕;敵方 / 盟友判準維持一般式(含 magic,四元素清單只套玩家);物理元素不入閘
+    (玩家物抗實際被 R127 夾在 25%,`element_immune` 卻會說免疫)
 """
 from tesrpg.creation import build_character
 from tesrpg.gamedata import get_gamedata
 from tesrpg.rng import RNG
-from tesrpg.systems import combat, magic, stats
+from tesrpg.systems import combat, inventory, magic, stats
 
 gd = get_gamedata()
 ELEMENTS = ("fire", "frost", "shock", "poison")                    # 測試自己的一份:清單被誤改時別跟著一起變
@@ -153,7 +159,7 @@ def test_a_dunmer_needs_the_flame_lords_boon_on_top_of_the_racial_75():
         assert not _lands(item, _player(race="dunmer", dagon_resist={"fire": 60}))[0], (item[0], item[2]["name"])   # 135 → 免疫
 
 
-def test_a_nord_needs_one_resist_enchant_on_top_of_the_racial_50():
+def test_a_nord_needs_another_50_points_of_gear_on_top_of_the_racial_50():   # 50 點 = 至少 3 個來源(附魔護甲每件 ≤ 12、飾品 ≤ 18、藥水 ≤ 22、神殿 25)
     for item in _of("frost"):
         assert _lands(item, _player(race="nord"))[0], (item[0], item[2]["name"])             # 50 不夠
         assert not _lands(item, _player({"frost": 50}, race="nord"))[0], (item[0], item[2]["name"])   # +50 → 100
@@ -172,7 +178,7 @@ def test_magic_class_attacks_are_outside_the_gate():
     items = [x for x in ALL if x[4] == "magic" and x[3]["status"] in SOFT]
     assert items
     for item in items:
-        assert _lands(item, _player({"magic": 100}))[0], (item[0], item[2]["name"])     # 魔法類的防線是意志,不是元素抗性
+        assert _lands(item, _player({"magic": 100}))[0], (item[0], item[2]["name"])     # 魔法類不在此閘(使用者決定;魔抗 100 其實兩件神器就到,納入與否待重新裁示)
 
 
 def test_attacks_without_an_element_and_bleed_are_outside_the_gate():
@@ -182,6 +188,120 @@ def test_attacks_without_an_element_and_bleed_are_outside_the_gate():
     assert plain and bleed
     for item in plain + bleed:
         assert _lands(item, _player(everything))[0], (item[0], item[2]["name"], item[4])   # 四種元素全免疫也一樣掛
+
+
+# --- 9 對抗審查補(2026-12-10)-----------------------------------------------------------------
+SENTINEL = 0.123456                                                # 別處不會出現的機率,用來認出「on_hit 的機率判定」
+
+
+class _Spy(RNG):
+    """一律回 True(同 _Always),並記下每次 chance(p) 的 p。"""
+
+    def __init__(self, seed):
+        super().__init__(seed)
+        self.rolls = []
+
+    def chance(self, p):
+        self.rolls.append(p)
+        return True
+
+
+def _bandit_with(element, on_hit):
+    """合成招式:拿強盜的第一招,換掉元素與 on_hit(資料裡 on_hit 元素與招式元素從不衝突,要分辨優先序只能合成)。"""
+    foe = combat.spawn_creature(gd, "bandit", RNG(1))
+    foe.health = foe.max_health = 10 ** 6
+    atk = dict(foe.attacks[0])
+    for k in ("infect", "infect_kind", "disease"):
+        atk.pop(k, None)
+    atk["element"] = element
+    atk["on_hit"] = on_hit
+    return foe, atk
+
+
+def _swing_until_hit(foe, atk, c, rng_factory=_Always, tries=60):
+    for i in range(tries):
+        c.active_effects[:] = []
+        c.health = c.max_health
+        rng = rng_factory(i)
+        r = combat.resolve_attack(foe, c, gd, rng, attack=atk)
+        if r["hit"]:
+            return r, rng
+    raise AssertionError("沒命中(測試前提不成立)")
+
+
+def _has(c, kind):
+    return any(e["kind"] == kind for e in c.active_effects)
+
+
+def test_an_immune_player_does_not_roll_the_on_hit_chance():
+    """「免疫時不擲 on_hit 機率」(combat 註解與 handoff 的宣稱;只改變免疫玩家的 rng 流,非免疫者逐位元組不變)。
+    哨兵機率 SENTINEL 只會出現在 on_hit 的機率判定:免疫者 0 次、對照(沒抗性)恰 1 次。"""
+    tid, idx, atk, oh, el = next(x for x in ELEMENTAL if x[3]["status"] in SOFT)
+    foe = combat.spawn_creature(gd, tid, RNG(1))
+    foe.health = foe.max_health = 10 ** 6
+    probe = dict(foe.attacks[idx], on_hit=dict(oh, chance=SENTINEL))
+    for resist, expected in (({el: 100}, 0), ({}, 1)):
+        c = _player(resist)
+        _r, spy = _swing_until_hit(foe, probe, c, _Spy)
+        assert spy.rolls.count(SENTINEL) == expected, (resist, spy.rolls)
+        assert _has(c, oh["status"]) == (expected == 1), (resist, c.active_effects)   # 哨兵確實就是那次判定
+
+
+def test_the_status_element_wins_over_the_attack_element():
+    on_hit = {"status": "weaken", "element": "frost", "magnitude": 0.25, "turns": 2, "chance": 1.0}
+    foe, atk = _bandit_with("fire", on_hit)                       # 招式是火、附帶狀態自帶冰
+    for resist, lands in (({"frost": 100}, False), ({"fire": 100}, True)):
+        c = _player(resist)
+        _swing_until_hit(foe, atk, c)
+        assert _has(c, "weaken") == lands, ("on_hit 自帶元素優先", resist, c.active_effects)
+    foe, atk = _bandit_with("fire", {"status": "weaken", "magnitude": 0.25, "turns": 2, "chance": 1.0})   # 沒有自帶元素 → 取招式元素
+    for resist, lands in (({"fire": 100}, False), ({"frost": 100}, True)):
+        c = _player(resist)
+        _swing_until_hit(foe, atk, c)
+        assert _has(c, "weaken") == lands, ("退而取招式元素", resist, c.active_effects)
+
+
+def test_the_enemy_side_keeps_the_generic_rule_including_magic():
+    """敵人 / 盟友防守方:判準是一般的 `magic.element_immune`(含 magic,F3 的既定行為);玩家那邊的四元素清單不套用到敵人身上。"""
+    summ = combat.spawn_creature(gd, "summoned_atronach", RNG(1))
+    summ.summon_turns = 5                                         # R105:召喚物標記 → 打敵人時也施加自己的 on_hit
+    atk = dict(summ.attacks[0], element="magic", on_hit={"status": "weaken", "magnitude": 0.25, "turns": 2, "chance": 1.0})
+    for resist, lands in (({"magic": 100}, False), ({}, True)):
+        foe = combat.spawn_creature(gd, "bandit", RNG(2))
+        foe.health = foe.max_health = 10 ** 6
+        foe.resist = dict(resist)
+        assert magic.element_immune(foe, "magic", gd) == (not lands)
+        for i in range(60):
+            foe.active_effects[:] = []
+            r = combat.resolve_attack(summ, foe, gd, _Always(i), attack=atk)
+            if r["hit"]:
+                break
+        assert r["hit"]
+        assert _has(foe, "weaken") == lands, (resist, foe.active_effects)
+
+
+def test_a_physical_element_attack_is_outside_the_gate_even_at_physical_100():
+    """玩家物抗在傷害端另被 R127 夾在 25%;`element_immune` 卻會對 physical 100 說免疫 → 閘不能把 physical 算進來。(資料裡沒有 physical 的 on_hit,只能合成)"""
+    foe, atk = _bandit_with("physical", {"status": "stagger", "turns": 1, "chance": 1.0})
+    c = _player({"physical": 100})
+    assert magic.element_immune(c, "physical", gd)                 # 前提:判斷式本身確實會說免疫
+    _swing_until_hit(foe, atk, c)
+    assert _has(c, "stagger"), c.active_effects
+
+
+def test_two_quest_artifacts_give_a_breton_full_magic_resist_and_fire_frost_shock_immunity():
+    """真實來源(對抗審查 F2 補):魔抗 100 並不難 —— 布萊頓 25 + 救主之皮 50 + 十字軍聖壁 30 = 109 → 火 / 冰 / 雷全免(魔抗層為 0)、毒不受影響。"""
+    c = build_character(gd, name="神", sex="male", race="breton", birthsign="warrior", class_id="warrior")
+    for iid in ("saviors_hide", "crusaders_ward"):
+        inventory.add_item(c, iid, 1)
+        assert inventory.equip_armor(c, gd, iid), iid
+    stats.recompute_max_resources(c, gd, restore_full=True)
+    c.health = c.max_health = 10 ** 6
+    assert magic.entity_resist(c, gd)["magic"] >= 100, magic.entity_resist(c, gd)
+    for item in ELEMENTAL:
+        if item[3]["status"] not in SOFT:
+            continue
+        assert _lands(item, c)[0] == (item[4] == "poison"), (item[0], item[2]["name"], item[4])
 
 
 # --- 8 突變 ---------------------------------------------------------------------------
@@ -204,7 +324,7 @@ def test_guards_fail_under_mutation():
     off = lambda *a, **k: False
     for probe in sweep + (test_ninety_nine_still_lands_and_one_hundred_does_not, test_argonians_are_born_immune_to_poison_on_hit,
                           test_a_dunmer_needs_the_flame_lords_boon_on_top_of_the_racial_75,
-                          test_a_nord_needs_one_resist_enchant_on_top_of_the_racial_50,
+                          test_a_nord_needs_another_50_points_of_gear_on_top_of_the_racial_50,
                           test_the_magic_layer_blocks_fire_frost_shock_but_not_poison):
         assert not _swap(combat, "_on_hit_nullified", off, (probe,)), ("off", probe.__name__)
     # 恆擋 → 對照 / 6 / 7 要紅
@@ -224,6 +344,12 @@ def test_guards_fail_under_mutation():
         assert not _swap(combat, "_PLAYER_ON_HIT_IMMUNITY_ELEMENTS", narrowed, sweep), ("narrow", gone)
     assert not _swap(combat, "_PLAYER_ON_HIT_IMMUNITY_ELEMENTS", ELEMENTS + ("magic", "bleed"),
                      (test_magic_class_attacks_are_outside_the_gate, test_attacks_without_an_element_and_bleed_are_outside_the_gate))
+    # (對抗審查補)元素優先序對調 → 優先序測試要紅;清單多 physical → 物理釘住要紅。
+    # 「先擲機率再判免疫」「四元素清單也套到敵人身上」改的是呼叫端 / 分支而非可替換的函式,在修改原始碼的副本上驗(見 handoff)。
+    assert not _swap(combat, "_on_hit_element", lambda atk, oh: atk.get("element") or oh.get("element"),
+                     (test_the_status_element_wins_over_the_attack_element,))
+    assert not _swap(combat, "_PLAYER_ON_HIT_IMMUNITY_ELEMENTS", ELEMENTS + ("physical",),
+                     (test_a_physical_element_attack_is_outside_the_gate_even_at_physical_100,))
 
 
 def run():
