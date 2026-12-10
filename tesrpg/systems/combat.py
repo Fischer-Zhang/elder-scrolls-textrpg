@@ -591,6 +591,9 @@ def _apply_dot_capped(target, eff) -> None:
 # 全歸零,卻仍被魔法類招式的恐懼 / 削弱 / 踉蹌 / 麻痺掛上(實測 18 隻怪 1,946 次擊中中 526 次);見 handoff「修正記錄 · 2026-12-10 續二」。
 # 不在此閘:物理 / 出血(玩家物抗在傷害端另被 R127 夾在 25%、沒有免疫)與沒有元素的招(踉蹌 / 懼意 / 蛛網…,無從免疫)。
 # 恐懼 / 麻痺另有意志抵抗(`apply_control` 的 resisted_mind),與這道閘互不相干。
+# 同一道閘也管「被吸收」:巨魔像座 / 布萊頓龍皮把那一擊吸收成法力(傷害 0)→ 整招沒作用,附帶狀態一併不掛(2026-12-10 續三,使用者
+# 「做,照你的建議」;修前吸收的命中燃燒仍掛上 51%、沒吸收的 52%,與「完全免疫 = 傷害 0 且狀態不掛」不一致,戰報還同一擊先寫「吸收了來襲的魔法」
+# 再寫「中了火焰」)。吸魔結界(`magic.consume_ward`:池子先吃一段傷害、吃不完照扣)不是整招被吸走 → 不動,測試釘住。
 _PLAYER_ON_HIT_IMMUNITY_ELEMENTS = ("fire", "frost", "shock", "poison", "magic")
 
 
@@ -600,9 +603,14 @@ def _on_hit_element(atk, oh):
     return oh.get("element") or atk.get("element")
 
 
-def _on_hit_nullified(defender, atk, oh, gamedata) -> bool:
-    """防守方對這個 on_hit 的元素完全免疫 → 不掛(傷害已因抗性算成 0,狀態也不該中:冰魂不會被冰凍麻、火抗 100 的人不會被火焰詛咒削弱)。
-    防守方是玩家 → 只認 `_PLAYER_ON_HIT_IMMUNITY_ELEMENTS`;敵人 / 盟友(召喚物 → 敵人的 on_hit)→ 一般判準 `magic.element_immune`。"""
+def _on_hit_nullified(defender, atk, oh, gamedata, absorbed=False) -> bool:
+    """這一擊的 on_hit 附帶狀態要不要作廢:
+    ① `absorbed`(本擊被巨魔像座 / 布萊頓龍皮吸收成法力)→ 整招沒作用,狀態也不掛。吸收分支只在「招式本身有元素」時走,
+       故被吸收的一定是元素 / 魔法招式;只有玩家會吸收,敵人 / 盟友這邊恆為 False。
+    ② 防守方對這個 on_hit 的元素完全免疫 → 不掛(傷害已因抗性算成 0,狀態也不該中:冰魂不會被冰凍麻、火抗 100 的人不會被火焰詛咒削弱)。
+       防守方是玩家 → 只認 `_PLAYER_ON_HIT_IMMUNITY_ELEMENTS`;敵人 / 盟友(召喚物 → 敵人的 on_hit)→ 一般判準 `magic.element_immune`。"""
+    if absorbed:
+        return True
     el = _on_hit_element(atk, oh)
     if _is_player(defender) and el not in _PLAYER_ON_HIT_IMMUNITY_ELEMENTS:
         return False
@@ -1592,6 +1600,7 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
 
         if atk_element:
             # 元素攻擊:無視物理護甲,改吃元素抗性;巨魔像座可吸收為法力
+            # (被吸收的一擊整招沒作用:傷害 0 之外,on_hit 附帶狀態也不掛,見 `_on_hit_nullified(absorbed=)`)
             if _is_player(defender) and defender.birthsign == "atronach" and rng.chance(0.5):
                 gain = int(round(raw))
                 defender.magicka = min(defender.max_magicka, defender.magicka + gain)
@@ -1782,9 +1791,10 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
         # 🔴 怪物→一般同伴仍不觸發(僅 summon 或 →玩家)→ 不改既有 monster→ally 行為·sim 無召喚故 byte-identical。
         if not _is_player(attacker) and (_is_player(defender) or getattr(attacker, "summon_turns", None) is not None):
             oh = atk.get("on_hit")
-            # 防守方完全免疫這個招式元素就不掛(敵人 / 盟友 / 玩家本人;玩家只認火冰雷毒,見 `_on_hit_nullified`)。
-            # 傷害早已被抗性算成 0,狀態(踉蹌 / 削弱 / 凍麻 / 燃燒…)也不該中;不擲機率判定 → 只影響免疫者的 rng 流。
-            if oh and _on_hit_nullified(defender, atk, oh, gamedata):
+            # 防守方完全免疫這個招式元素就不掛(敵人 / 盟友 / 玩家本人;玩家只認火冰雷毒魔法,見 `_on_hit_nullified`);
+            # 這一擊被吸收(巨魔像座 / 布萊頓龍皮)也不掛 —— 整招已化成法力。
+            # 傷害早已被抗性 / 吸收算成 0,狀態(踉蹌 / 削弱 / 凍麻 / 燃燒…)也不該中;不擲機率判定 → 只影響免疫 / 吸收者的 rng 流。
+            if oh and _on_hit_nullified(defender, atk, oh, gamedata, absorbed=absorbed):
                 oh = None
             if oh and rng.chance(oh.get("chance", 1.0)):
                 st = oh["status"]

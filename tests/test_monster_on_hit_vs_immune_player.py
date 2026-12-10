@@ -28,7 +28,7 @@
 from tesrpg.creation import build_character
 from tesrpg.gamedata import get_gamedata
 from tesrpg.rng import RNG
-from tesrpg.systems import combat, inventory, magic, stats
+from tesrpg.systems import combat, inventory, magic, race_ability, stats
 
 gd = get_gamedata()
 ELEMENTS = ("fire", "frost", "shock", "poison", "magic")           # 測試自己的一份:清單被誤改時別跟著一起變
@@ -319,7 +319,9 @@ def test_immune_means_zero_damage_and_one_point_short_means_real_damage():
 
 
 def test_two_quest_artifacts_give_a_breton_full_magic_resist_and_fire_frost_shock_magic_immunity():
-    """真實來源(對抗審查 F2 補):魔抗 100 並不難 —— 布萊頓 25 + 救主之皮 50 + 十字軍聖壁 30 = 109 → 火 / 冰 / 雷 / 魔法全免(魔抗層為 0)、毒不受影響。"""
+    """真實來源(對抗審查 F2 補):魔抗 100 並不難 —— 布萊頓 25 + 救主之皮 50 + 十字軍聖壁 30 = 109 → 火 / 冰 / 雷 / 魔法全免(魔抗層為 0)、毒不受影響。
+    (布萊頓龍皮另會吸收:`_Always` 下 100% 吸收、整招沒作用,毒系的狀態也不掛 —— 見 test_monster_on_hit_vs_absorbing_player。
+    這裡只驗魔抗層,所以暫時關掉龍皮,免得吸收把「毒不受影響」這個對照蓋掉。)"""
     c = build_character(gd, name="神", sex="male", race="breton", birthsign="warrior", class_id="warrior")
     for iid in ("saviors_hide", "crusaders_ward"):
         inventory.add_item(c, iid, 1)
@@ -327,10 +329,15 @@ def test_two_quest_artifacts_give_a_breton_full_magic_resist_and_fire_frost_shoc
     stats.recompute_max_resources(c, gd, restore_full=True)
     c.health = c.max_health = 10 ** 6
     assert magic.entity_resist(c, gd)["magic"] >= 100, magic.entity_resist(c, gd)
-    for item in ELEMENTAL:
-        if item[3]["status"] not in SOFT:
-            continue
-        assert _lands(item, c)[0] == (item[4] == "poison"), (item[0], item[2]["name"], item[4])
+    old_skin = race_ability.dragonskin_chance
+    race_ability.dragonskin_chance = lambda *a, **k: 0.0
+    try:
+        for item in ELEMENTAL:
+            if item[3]["status"] not in SOFT:
+                continue
+            assert _lands(item, c)[0] == (item[4] == "poison"), (item[0], item[2]["name"], item[4])
+    finally:
+        race_ability.dragonskin_chance = old_skin
 
 
 # --- 8 突變 ---------------------------------------------------------------------------

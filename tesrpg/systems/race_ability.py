@@ -48,5 +48,6 @@ def magicka_regen_factor(char, gamedata: GameData) -> float:
 
 
 def dragonskin_chance(char, gamedata: GameData) -> float:
-    """布萊頓龍皮:來襲元素/魔法被吸收為法力的機率(比照巨魔像座吸收)。非布萊頓 → 0。"""
+    """布萊頓龍皮:來襲元素/魔法被吸收為法力的機率(比照巨魔像座吸收)。非布萊頓 → 0。
+    被吸收的那一擊整招沒作用:傷害 0、附帶狀態(on_hit)也不掛(`combat._on_hit_nullified(absorbed=True)`)。"""
     return _passive(char, gamedata).get("spell_absorb", 0.0)
