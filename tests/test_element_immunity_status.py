@@ -14,7 +14,8 @@
   4 全體法術逐敵判定  5 三種刃 rider × 免疫  6 三種附魔 × 免疫(含燒魔 / 削弱 / 踉蹌)
   7 承重掃描:全怪物 × 全帶狀態法術,免疫 ⇒ 不新增任何效果  8 突變(判斷式失效)下 3~7 會紅
   9 衝擊餘波對免疫目標照舊(釘住使用者決定)
-  10 (對抗審查補)共鳴一擊的 DoT、召喚物 on_hit(→ 敵人)也受閘;怪物 → 玩家的 on_hit 照舊;判定用的是「秘蝕降抗後的 mult」
+  10 (對抗審查補)共鳴一擊的 DoT、召喚物 on_hit(→ 敵人)也受閘;判定用的是「秘蝕降抗後的 mult」
+     〔怪物 → 玩家本人的 on_hit 原先照舊,2026-12-10 起也受閘 —— 見 tests/test_monster_on_hit_vs_immune_player.py;本檔留的是「沒有完全免疫者照掛」的對照〕
 """
 from tesrpg import formulas, synth
 from tesrpg.creation import build_character
@@ -302,8 +303,9 @@ def test_summon_on_hit_skips_an_enemy_immune_to_its_element_but_lands_on_others(
         assert any(k == kind for k, _ in _summon_hits(summon, _foe(NORMAL))), (summon, kind)   # 一般敵人:照掛
 
 
-def test_monster_on_hit_against_the_player_is_unchanged():
-    """範圍界線:怪物 → 玩家的 on_hit 照舊(玩家要極限堆疊才免疫;未納入,見 element_immune 文件字串)。"""
+def test_monster_on_hit_still_lands_on_a_player_who_is_only_partly_resistant():
+    """對照:怪物 → 玩家的 on_hit 對「沒有完全免疫」的玩家照掛(諾德天生冰抗 50 不是免疫)。完全免疫者不掛的守衛在
+    tests/test_monster_on_hit_vs_immune_player.py(2026-12-10;原本這支叫 `..._is_unchanged`,釘的是「怪物 → 玩家不納入」,已被取代)。"""
     c = _swordsman()
     seen = False
     for i in range(10):

@@ -583,6 +583,29 @@ def _apply_dot_capped(target, eff) -> None:
     target.active_effects.append(eff)
 
 
+# 怪物招式附帶狀態(on_hit)× 元素免疫(2026-12-10;F3「元素免疫不掛附帶狀態」的鏡像 —— F3 只管玩家方的施加點,怪物 → 玩家沒管:
+# 火抗 100 的玩家被「炎爆衝擊」打,傷害 0 卻照樣踉蹌、被「灼炎詛咒」削弱)。
+# 防守方是玩家時只認有「免疫」概念的四種元素:火 / 冰 / 雷(元素層或魔抗層 ≥ 100)與毒(種族 / 抗毒藥水 / 附魔);魔法類
+# (凝視 / 咒 / 尖嘯等心智 / 奧術攻擊)的防線是意志(`apply_control` 的 resisted_mind),物理 / 出血玩家有上限、沒有免疫,
+# 沒有元素的招(踉蹌 / 懼意 / 蛛網…)則無從免疫 —— 這些不在此閘(使用者 2026-12-10「照你的建議」)。
+_PLAYER_ON_HIT_IMMUNITY_ELEMENTS = ("fire", "frost", "shock", "poison")
+
+
+def _on_hit_element(atk, oh):
+    """怪物招式附帶狀態的元素:on_hit 自帶的(DoT 的元素、衰弱 / 凍麻的元素)優先;沒有就取這一招的元素
+    (踉蹌等控場沒有自己的元素欄,屬招式元素)。"""
+    return oh.get("element") or atk.get("element")
+
+
+def _on_hit_nullified(defender, atk, oh, gamedata) -> bool:
+    """防守方對這個 on_hit 的元素完全免疫 → 不掛(傷害已因抗性算成 0,狀態也不該中:冰魂不會被冰凍麻、火抗 100 的人不會被火焰詛咒削弱)。
+    防守方是玩家 → 只認 `_PLAYER_ON_HIT_IMMUNITY_ELEMENTS`;敵人 / 盟友(召喚物 → 敵人的 on_hit)→ 一般判準 `magic.element_immune`。"""
+    el = _on_hit_element(atk, oh)
+    if _is_player(defender) and el not in _PLAYER_ON_HIT_IMMUNITY_ELEMENTS:
+        return False
+    return magic.element_immune(defender, el, gamedata)
+
+
 def _apply_imbue_rider(defender, element, rider, gamedata, rng) -> None:
     """R149 元素刃招牌狀態:焰刃引燃(fire→burn DoT)/霜刃凍麻(frost→benumb 減命中)/
     雷刃踉蹌(shock→stagger)。命中時掛載,給戰法師「選哪一系刃」的戰術身份。
@@ -1756,10 +1779,9 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
         # 🔴 怪物→一般同伴仍不觸發(僅 summon 或 →玩家)→ 不改既有 monster→ally 行為·sim 無召喚故 byte-identical。
         if not _is_player(attacker) and (_is_player(defender) or getattr(attacker, "summon_turns", None) is not None):
             oh = atk.get("on_hit")
-            # 防守方是「敵人 / 盟友」(非玩家)時,免疫該元素就不掛(元素 = DoT 自帶的 element,控場取這一招的 element:
-            # 凍麻 / 踉蹌沒有自己的元素欄,屬招式元素)。打玩家本人不在此列(玩家要極限堆疊才免疫;怪物 on_hit → 玩家照舊,見 element_immune 文件字串)
-            if oh and not _is_player(defender) and magic.element_immune(
-                    defender, oh.get("element") or atk.get("element"), gamedata):
+            # 防守方完全免疫這個招式元素就不掛(敵人 / 盟友 / 玩家本人;玩家只認火冰雷毒,見 `_on_hit_nullified`)。
+            # 傷害早已被抗性算成 0,狀態(踉蹌 / 削弱 / 凍麻 / 燃燒…)也不該中;不擲機率判定 → 只影響免疫者的 rng 流。
+            if oh and _on_hit_nullified(defender, atk, oh, gamedata):
                 oh = None
             if oh and rng.chance(oh.get("chance", 1.0)):
                 st = oh["status"]
