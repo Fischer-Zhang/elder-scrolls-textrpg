@@ -10,6 +10,8 @@
 該招的 on_hit 不掛。玩家認火 / 冰 / 雷 / 毒 / 魔法(魔抗 ≥ 100);**沒有元素的招**(踉蹌 / 懼意 / 蛛網)、出血、物理不在此閘 —— 第 7 項把它釘住。
 魔法類最初不納入(理由「魔抗 100 幾乎做不到」),對抗審查查證該前提不成立(兩件神器就破百;現況下 1,946 次擊中有 526 次掛上狀態、傷害全 0),使用者改為納入。
 共用 `combat._on_hit_nullified`(玩家與敵人 / 盟友共用,敵人那邊仍是 `magic.element_immune` 的一般判準,F3 的測試守著)。
+〔2026-12-10 對抗審查後續:上面的 250 / 118 / 45 / 73 是只掃 `attacks` 陣列的口徑;掃描現已改用 `_bestiary_attacks.all_attacks`(加上 25 隻單招怪與 11 隻
+不同的後備單招:on_hit 261 條、元素 + on_hit 116 條、81 隻怪),各項守衛涵蓋的招式隨之增加。〕
 守衛:
   1 前提不空轉(資料驅動:火 / 冰 / 雷 / 毒 / 魔法各有招;「on_hit 自帶元素」與「只有招式元素」兩種來源都有)
   2 承重掃描:全部 118 招 × 對應元素總抗性剛好 100 的玩家 → 零狀態、`status_applied` 空
@@ -25,6 +27,7 @@
     (玩家物抗實際被 R127 夾在 25%,`element_immune` 卻會說免疫)
   10 閘門的判準和實際傷害同一個數:免疫者那一擊傷害 0、只差 1 點(剛好 99)的玩家傷害 ≥ 1
 """
+from _bestiary_attacks import all_attacks, live
 from tesrpg.creation import build_character
 from tesrpg.gamedata import get_gamedata
 from tesrpg.rng import RNG
@@ -41,13 +44,13 @@ class _Always(RNG):
 
 
 def _on_hit_attacks():
-    """(怪物 id, 招式索引, 招式 dict, on_hit, 附帶狀態的元素)—— 全資料,日後新增怪自動納入。"""
+    """(怪物 id, where, 招式 dict, on_hit, 附帶狀態的元素)—— 遊戲會用到的每一招(曲目 + 單招怪 / 後備單招,見 `_bestiary_attacks`),日後新增怪自動納入。
+    where = 曲目索引,或字串 "attack"(對抗審查 D2:原版只掃 `attacks` 陣列,漏掉 25 隻只有單招的怪與 11 隻不同的後備單招)。"""
     out = []
-    for tid, b in sorted(gd.bestiary.items()):
-        for idx, a in enumerate(b.get("attacks") or []):
-            oh = a.get("on_hit")
-            if oh:
-                out.append((tid, idx, a, oh, oh.get("element") or a.get("element")))
+    for tid, where, a in all_attacks(gd):
+        oh = a.get("on_hit")
+        if oh:
+            out.append((tid, where, a, oh, oh.get("element") or a.get("element")))
     return out
 
 
@@ -78,7 +81,7 @@ def _player_at(el, total, **kw):
 def _hit(tid, idx, c, tries=60):
     """怪物用這一招打玩家直到命中;回傳那一擊的結果(每刀前清空玩家狀態)。"""
     foe = combat.spawn_creature(gd, tid, RNG(1))
-    atk = foe.attacks[idx]
+    atk = live(foe, idx)
     for i in range(tries):
         c.active_effects[:] = []
         c.health = c.max_health
@@ -254,7 +257,7 @@ def test_an_immune_player_does_not_roll_the_on_hit_chance():
     tid, idx, atk, oh, el = next(x for x in ELEMENTAL if x[3]["status"] in SOFT)
     foe = combat.spawn_creature(gd, tid, RNG(1))
     foe.health = foe.max_health = 10 ** 6
-    probe = dict(foe.attacks[idx], on_hit=dict(oh, chance=SENTINEL))
+    probe = dict(live(foe, idx), on_hit=dict(oh, chance=SENTINEL))
     for c, expected in ((_player_at(el, 100), 0), (_player(), 1)):
         _r, spy = _swing_until_hit(foe, probe, c, _Spy)
         assert spy.rolls.count(SENTINEL) == expected, (expected, spy.rolls)
