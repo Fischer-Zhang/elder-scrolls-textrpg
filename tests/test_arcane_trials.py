@@ -1,13 +1,17 @@
-"""奧術試煉(R-arcane:終極法術改任務取得 + 三系完全體大法師 + 合體王頂點)回歸測試:
+"""奧術試煉(R-arcane:終極法術改任務取得 + 三系大法師 + 合體王頂點〔元素大法師〕)回歸測試:
 - 終極法術已從所有商店 spell_stock 移除;
 - requires_skill 門檻以 base_skill 判定(R21:臨時加成蒙混無效);
 - requires_level 門檻;requires_quests 複數前置(合體王需三系試煉皆畢);
 - reward.spells 直接授法術(去重);source="arcane" 完成不誤觸公會晉升;
-- 四隻完全體大法師內容完整(solo、高抗自身元素、硬控節制 ≤0.30/turns1)。
+- 四位大法師內容完整(solo、高抗自身元素、硬控節制 ≤0.30/turns1);
+- 五位大法師都是有血肉的人(2026-12-11 使用者裁示),名稱 / 描述不再稱「完全體」「三元合體」,也不再寫成「吸收」元素(抗性 70~80 ≠ 免疫),
+  織魂大法師的提示不再說「元素」能勝過牠(魔抗層同樣擋元素)。
 """
+from tesrpg import formulas
 from tesrpg.creation import build_character
 from tesrpg.gamedata import get_gamedata
-from tesrpg.systems import boons, magic, quests
+from tesrpg.rng import RNG
+from tesrpg.systems import boons, combat, magic, quests
 
 _ULTIMATES = ("incinerate", "thunderbolt", "absolute_zero")
 _TRIALS = {
@@ -98,7 +102,7 @@ def test_arcane_completion_does_not_promote_guild():
     assert c.factions["mages_guild"] == 2                      # 階級不變
 
 
-# --- 內容完整性:完全體大法師 + 地城 ----------------------------------
+# --- 內容完整性:三系大法師 + 地城 ----------------------------------
 def test_archmage_bosses_content_valid():
     gd = get_gamedata()
     for trial, (boss, dungeon, element, spell) in _TRIALS.items():
@@ -127,6 +131,63 @@ def test_fused_capstone_boss_valid():
     assert b["max_health"] < gd.bestiary["mehrunes_dagon"]["max_health"]
     assert gd.quests["trial_fused"]["requires_quests"] == ["trial_fire", "trial_frost", "trial_shock"]
     assert "spells" not in gd.quests["trial_fused"].get("reward", {})   # 頂點無第 4 法術
+
+
+# --- 五位大法師:有血肉的人、稱號、描述與機制一致(2026-12-11 使用者裁示) ---------------------
+_MAGES = ("arch_mystic", "fire_archmage", "frost_archmage", "shock_archmage", "fused_archmage")
+
+
+def _mage_texts(gd):
+    """所有描述這五位大法師的玩家可見文字:(出處, 文字)。"""
+    out = [(f"bestiary/{m}/flavor", gd.bestiary[m]["flavor"]) for m in _MAGES]
+    for dungeon in ("soul_sanctum", "pyre_sanctum", "rime_sanctum", "tempest_sanctum", "convergence_sanctum"):
+        out.append((f"dungeons/{dungeon}/boss", gd.dungeons[dungeon]["boss"]["desc"]))
+        out.append((f"world/{dungeon}", gd.world["locations"][dungeon]["desc"]))
+    for trial in ("trial_soul", "trial_fire", "trial_frost", "trial_shock", "trial_fused"):
+        q = gd.quests[trial]
+        out.append((f"quests/{trial}", q["text"]))
+        out += [(f"quests/{trial}/stage{i}", st["text"]) for i, st in enumerate(q["stages"])]
+    ach = next(a for a in gd.achievements if a["id"] == "archmage_transcendent")
+    out.append(("achievements/archmage_transcendent", ach["desc"]))
+    return out
+
+
+def test_the_five_archmages_are_flesh_and_blood_with_titles_not_complete_forms():
+    gd = get_gamedata()
+    for m in _MAGES:
+        assert not gd.bestiary[m].get("bloodless"), f"{m} 是有血肉的人,不該標無血肉"
+    for m in _MAGES[1:]:                                        # 焚心 / 絕霜 / 轟雷 / 元素大法師:名稱只用稱號
+        name = gd.bestiary[m]["name"]
+        assert name.endswith("大法師") and "完全體" not in name and "合體" not in name, name
+    assert [gd.bestiary[m]["name"] for m in _MAGES[1:]] == ["焚心大法師", "絕霜大法師", "轟雷大法師", "元素大法師"]
+    for where, text in _mage_texts(gd):
+        for bad in ("完全體", "三元合體"):
+            assert bad not in text, (where, bad)
+
+
+def test_archmage_texts_do_not_claim_absorption_or_being_the_element():
+    """四位元素大法師只是高抗(70~80),不是免疫更不會吸收;描述不得寫成吸收 / 本身即元素(那是元素體的設定)。"""
+    gd = get_gamedata()
+    for where, text in _mage_texts(gd):
+        if "soul" in where or "arch_mystic" in where:
+            continue
+        for bad in ("吸納", "盡數吸入", "匯入", "本身即是", "形同助燃", "毫無作用"):
+            assert bad not in text, (where, bad)
+    for m, el in (("fire_archmage", "fire"), ("frost_archmage", "frost"), ("shock_archmage", "shock")):
+        assert 70 <= gd.bestiary[m]["resist"][el] < 100, m      # 高抗、不免疫:描述才能寫「收效甚微」而不是「無效 / 吸收」
+
+
+def test_the_soul_archmage_hint_is_steel_only_because_magic_resist_also_blocks_elements():
+    """R131 兩層抗性:火 / 冰 / 電 = 元素層 × 魔抗層。織魂大法師魔抗 75 → 元素打在牠身上同樣被削到 ~19%,只有沒有物抗的鋼鐵暢行無阻,
+    所以提示(描述 / 地城 / 任務)只能寫鋼鐵,不能再寫「元素與鋼鐵」(2026-12-11 使用者指出)。"""
+    gd = get_gamedata()
+    foe = combat.spawn_creature(gd, "arch_mystic", RNG(1))
+    res = magic.entity_resist(foe, gd)
+    for el in ("fire", "frost", "shock", "magic"):
+        assert formulas.resist_multiplier(res, el) < 0.3, el
+    assert gd.bestiary["arch_mystic"]["resist"].get("physical", 0) == 0          # 鋼鐵不被抗
+    for where, text in _mage_texts(gd):
+        assert "元素與鋼鐵" not in text and "鋼鐵與元素" not in text, where
 
 
 # --- 分散發起點:地點 arcane_trials 標籤配對任務 arcane_site(各省法師城) ----------

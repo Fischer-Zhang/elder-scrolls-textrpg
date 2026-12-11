@@ -6,8 +6,8 @@
 
 規則(測試釘住):
   ① 回血 = min(round(造成傷害 × 比例), 造成傷害),再夾血上限;`result["lifesteal"]` 回報、`result["lifesteal_innate"]` = True(戰報用字改「汲取了 X 的血」)。
-  ② 無血肉之軀(資料標 bloodless:白骨 / 構造 / 元素 / 植物 / 不死…,`combat._bloodless`)沒有血可汲 → 不回;**玩家恆有血**(阿爾貢人毒抗 100 是種族體質 ——
-     ~~`_bloodless` 對玩家會誤判 → 玩家例外~~〔2026-12-11 無血肉改讀旗標、與毒免疫分開後,`_bloodless` 對玩家恆為否,不再需要例外〕)。
+  ② 無血肉之軀(資料標 bloodless:白骨 / 構造 / 元素 / 植物 / 不死…,`combat._bloodless`)沒有血可汲 → 不回;**玩家看身體**(已轉化的吸血鬼 = 不死 = 無血肉,汲不到;其餘玩家有血,含阿爾貢人:毒抗 100 是種族體質 ——
+     ~~`_bloodless` 對玩家會誤判 → 玩家例外~~〔2026-12-11 無血肉改讀旗標、與毒免疫分開後,玩家改看身體〔`is_vampire`〕,不再需要例外〕)。
   ③ 傷害為 0(被吸收 / 完全免疫)不回;沒有 `lifesteal` 欄的招逐位元組不變。
   ④ 武器吸血附魔走原本那條路,不受影響(`tests/test_assassin.py` / `test_daedric.py` 守)。
 守衛靠來源副本突變驗(見 handoff):拿掉無血肉閘 / 拿掉傷害 > 0 閘 / 拿掉夾實傷 / 拿掉夾血上限 / 玩家例外被拿掉 / 戰報用字不分來源。
@@ -89,7 +89,7 @@ def test_attacks_without_the_field_do_not_drain():
 
 
 # --- 2 範圍:誰有血可汲 ---------------------------------------------------------------------
-def test_bloodless_defenders_have_no_blood_to_drain_but_players_always_do():
+def test_bloodless_defenders_have_no_blood_to_drain_and_players_go_by_their_body():
     skeleton = combat.spawn_creature(gd, "skeleton", RNG(1))
     skeleton.health = skeleton.max_health = 10 ** 6
     assert combat._bloodless(skeleton, gd), "前提:白骨是無血肉之軀(旗標)"
@@ -102,10 +102,19 @@ def test_bloodless_defenders_have_no_blood_to_drain_but_players_always_do():
     foe, atk = _drainer(0.5, hp=40, max_hp=100)
     r = _hit(foe, atk, rat)
     assert r["lifesteal"] > 0 and foe.health == 40 + r["lifesteal"]
-    arg = _player("argonian")                                            # 玩家恆有血:阿爾貢人毒抗 100(毒免疫)≠ 無血肉
+    arg = _player("argonian")                                            # 玩家看身體:阿爾貢人毒抗 100(毒免疫)≠ 無血肉
     assert magic.element_immune(arg, "poison", gd) and not combat._bloodless(arg, gd), "前提:毒免疫的阿爾貢人玩家仍有血"
     foe, atk = _drainer(0.5, hp=40, max_hp=100)
     r = _hit(foe, atk, arg)
+    assert r["lifesteal"] > 0 and foe.health == 40 + r["lifesteal"]
+    vamp = _player()                                                     # 已轉化的吸血鬼玩家 = 不死 = 無血肉:汲不到(使用者「玩家也要分類」)
+    vamp.is_vampire = True
+    foe, atk = _drainer(0.5, hp=40, max_hp=100)
+    r = _hit(foe, atk, vamp)
+    assert r["damage"] > 0 and r["lifesteal"] == 0 and foe.health == 40, (r["damage"], r["lifesteal"], foe.health)
+    vamp.is_vampire = False                                              # 治好了 → 又汲得到
+    foe, atk = _drainer(0.5, hp=40, max_hp=100)
+    r = _hit(foe, atk, vamp)
     assert r["lifesteal"] > 0 and foe.health == 40 + r["lifesteal"]
 
 

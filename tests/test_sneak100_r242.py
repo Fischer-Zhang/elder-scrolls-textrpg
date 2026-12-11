@@ -236,7 +236,7 @@ def test_throat_cut_mode_matrix():
 
 def test_solo_boss_is_never_executed_only_rewounded():
     c = _assassin("shadowblade")
-    for tid in ("werewolf_alpha", "dremora_lord", "ancient_dragon", "boethiah_champion", "madness_avatar"):
+    for tid in ("werewolf_alpha", "dremora_lord", "ancient_dragon", "boethiah_champion", "fire_archmage"):   # 都是有血的 solo 首領(瘋癲化身 2026-12-11 起標無血肉,換成確定有血肉的焚心大法師)
         boss = combat.spawn_creature(gd, tid, RNG(1))
         assert combat._is_solo(boss, gd) and not combat._bloodless(boss, gd), tid
         _mark(boss)

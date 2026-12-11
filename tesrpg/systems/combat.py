@@ -614,6 +614,10 @@ def _on_hit_nullified(defender, atk, oh, gamedata, absorbed=False) -> bool:
     if absorbed:
         return True
     el = _on_hit_element(atk, oh)
+    # ③ 撕裂傷(流血)要有血才流:無血肉的防守方(資料標 bloodless 的怪 / 已轉化的吸血鬼玩家,見 `_bloodless`)掛不上 —— 與匕首偷襲殘響 / 割喉對無血肉者
+    #    不流血同一條標準(使用者 2026-12-11「玩家也要分類」)。流血不吃任何抗性,所以不走 `element_immune`。
+    if el == "bleed" and _bloodless(defender, gamedata):
+        return True
     if _is_player(defender) and el not in _PLAYER_ON_HIT_IMMUNITY_ELEMENTS:
         return False
     return magic.element_immune(defender, el, gamedata)
@@ -1180,9 +1184,11 @@ def _bloodless(target, gamedata: GameData) -> bool:
     匕首偷襲劃不出流血、**沒有血可汲**(怪物天生吸血 / 武器吸血 / 吸取生命 / 汲血擁抱都吸不到)。
     🔴 **與毒免疫是兩回事**(使用者 2026-12-11「無血肉跟毒免疫是分開的」):毒蛛有血卻毒免疫、吸血鬼與植物無血肉卻只是毒抗不免疫;毒免疫另走
     `magic.element_immune(…, "poison")`(R139 毒抗由各怪資料自己配)。舊版把「無血肉」等同「毒抗 100」,對玩家會把阿爾貢人(毒抗 100)誤判成沒血肉。
-    玩家恆有血(含阿爾貢人、吸血鬼 / 狼人玩家);旗標從 bestiary 讀(同 `_is_solo`:以 `template_id` 查表);沒有 template_id(同伴 / 合成生物)→ 有血。"""
+    **玩家**(使用者 2026-12-11「玩家也要分類」):已轉化的吸血鬼(`is_vampire`)= 不死 = 無血肉,與吸血鬼系怪物同一條標準;染上吸血熱還在潛伏期
+    (尚未轉化的活人,同血奴)、狼人 / 獸形、其餘種族(含阿爾貢人)都有血 —— 判準是「身體是什麼」,不看毒抗。
+    怪物的旗標從 bestiary 讀(同 `_is_solo`:以 `template_id` 查表);沒有 template_id(同伴 / 合成生物)→ 有血。"""
     if _is_player(target):
-        return False
+        return bool(getattr(target, "is_vampire", False))
     tid = getattr(target, "template_id", None)
     return bool(tid and gamedata.bestiary.get(tid, {}).get("bloodless"))
 
@@ -2026,7 +2032,7 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
 
         # 怪物「天生吸血」招(`attack["lifesteal"]` = 回血佔造成傷害的比例;使用者 2026-12-11「汲血爪擊 改成吸血好了」):與武器吸血附魔同一條回血公式
         # (回血夾在本擊實傷內、夾血上限;`result["lifesteal"]` 沿用),差別只在來源 —— 怪沒有裝備武器,所以資料驅動寫在招式上。
-        # 🔴 ① 無血肉之軀(`_bloodless`:資料標 bloodless 的白骨 / 構造 / 元素 / 植物 / 不死…)沒有血可汲 → 不回(玩家恆有血,`_bloodless` 已處理);
+        # 🔴 ① 無血肉之軀(`_bloodless`:資料標 bloodless 的白骨 / 構造 / 元素 / 植物 / 不死…)沒有血可汲 → 不回(玩家看身體:已轉化的吸血鬼無血肉、汲不到,其餘有血,`_bloodless` 已處理);
         # ② 被吸收 / 完全免疫 → dmg_done 為 0 → 不回;③ 沒有 `lifesteal` 欄的招逐位元組不變(sim 不受影響)。
         if atk and atk.get("lifesteal") and dmg_done > 0 and not _bloodless(defender, gamedata):
             _heal = min(int(round(dmg_done * atk["lifesteal"])), dmg_done)
