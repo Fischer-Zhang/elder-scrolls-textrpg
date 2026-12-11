@@ -37,7 +37,8 @@ gd = get_gamedata()
 def test_summon_spec_schema():
     """summon 譜:爪牙存在且非 solo;召主是 solo 高危王;wave/cap/cooldown 合法;d4 早期王不配;
     R135 隨機表(ids)加「反樂透牆」:表內任一爪牙不得對玩家四大魔法元素帶 ≥100 免疫
-    (固定 id 譜可帶=刻意自系牆;隨機表帶=1/N 機率鎖死某系法師的 feels-bad 樂透,禁用)。"""
+    (固定 id 譜可帶=刻意自系牆;隨機表帶=1/N 機率鎖死某系法師的 feels-bad 樂透,禁用;
+    2026-12-11 起 seq 確定性輪流表同固定 id 譜:每場編排相同、不靠運氣,可帶自系免疫)。"""
     n = 0
     for bid, b in gd.bestiary.items():
         spec = b.get("summon")
@@ -46,9 +47,11 @@ def test_summon_spec_schema():
         n += 1
         assert b.get("solo"), f"{bid}:召主須為 solo boss"
         assert b.get("danger", 0) >= 5, f"{bid}:召主須 danger≥5(d4 早期王不配·保逃跑機率)"
-        assert ("id" in spec) != ("ids" in spec), f"{bid}:id / ids 恰取其一"
-        assert spec.get("ids") or "id" in spec, f"{bid}:ids 不得為空表"
-        tids = spec.get("ids") or [spec["id"]]
+        assert len([k for k in ("id", "ids", "seq") if k in spec]) == 1, f"{bid}:id / ids / seq 恰取其一"
+        assert spec.get("ids") or spec.get("seq") or "id" in spec, f"{bid}:ids / seq 不得為空表"
+        if "seq" in spec:   # 確定性輪流表(2026-12-11 元素大法師):至少兩種;cap 須為表長倍數 → 滿編時每種出場次數相同,輪流才不偏
+            assert len(spec["seq"]) >= 2 and int(spec.get("cap", 6)) % len(spec["seq"]) == 0, f"{bid}:seq 須 ≥2 種且 cap 為表長倍數"
+        tids = spec.get("ids") or spec.get("seq") or [spec["id"]]
         for tid in tids:
             add = gd.bestiary.get(tid)
             assert add is not None, f"{bid}:爪牙 {tid} 不存在"
@@ -124,6 +127,42 @@ def test_random_minion_table_madness_avatar():
             assert getattr(a, "summoned", False) and a.template_id in table
             seen.add(a.template_id)
     assert len(seen) >= 3                                # 30 場抽樣應覆蓋表內多數(混沌成立)
+
+
+def _summon_all_waves(boss_id, seed):
+    """一路召到上限:每波召出後立刻打光,回傳全場依序出現的爪牙模板 id。"""
+    boss = combat.spawn_creature(gd, boss_id, RNG(seed))
+    enemies = [boss]
+    got = []
+    for rd in range(60):
+        if combat.try_boss_summon(boss, enemies, gd, RNG(seed * 31 + rd)):
+            got += [e.template_id for e in enemies if getattr(e, "summoned", False) and combat.is_alive(e)]
+            for e in enemies[1:]:
+                e.health = 0
+    return got, boss
+
+
+def test_fused_archmage_rotates_all_three_atronachs_deterministically_cap_six():
+    """元素大法師「三種都會招」(2026-12-11,使用者):seq 輪流 烈焰 → 冰霜 → 雷暴,每波 2 隻、上限 6 → 滿編每種恰 2 隻;
+    不擲亂數(換 seed 編排不變 = 不是樂透);之後不再召。"""
+    flame, frost, storm = "summoned_flame_atronach", "summoned_frost_atronach", "summoned_storm_atronach"
+    spec = gd.bestiary["fused_archmage"]["summon"]
+    assert spec["seq"] == [flame, frost, storm] and spec["wave"] == 2 and spec["cap"] == 6
+    runs = [_summon_all_waves("fused_archmage", seed) for seed in (1, 7, 99)]
+    for got, boss in runs:
+        assert got == [flame, frost, storm, flame, frost, storm], got        # 第 1 波 烈焰 + 冰霜、第 2 波 雷暴 + 烈焰、第 3 波 冰霜 + 雷暴
+        assert boss._summon_total == 6
+    boss = runs[0][1]
+    assert combat.try_boss_summon(boss, [boss], gd, RNG(5)) is None           # 滿編 → 不再召
+
+
+def test_the_other_archmages_keep_their_own_summons():
+    """焚心 / 絕霜 / 轟雷 = 固定同系元素體(刻意自系牆),不受元素大法師改動影響。"""
+    for bid, tid in (("fire_archmage", "summoned_flame_atronach"), ("frost_archmage", "summoned_frost_atronach"),
+                     ("shock_archmage", "summoned_storm_atronach")):
+        spec = gd.bestiary[bid]["summon"]
+        assert spec == {"id": tid, "wave": 2, "cap": 6, "cooldown": 3}, (bid, spec)
+        assert _summon_all_waves(bid, 3)[0] == [tid] * 6
 
 
 # ---------- 嘲諷招 fallback(玩家召喚模板被敵方使用)----------

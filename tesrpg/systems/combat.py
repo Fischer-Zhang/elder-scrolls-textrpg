@@ -221,7 +221,7 @@ def choose_enemy_attack(creature, rng: RNG, target=None) -> dict:
 def try_boss_summon(boss, enemies: list, gamedata: GameData, rng: RNG) -> str | None:
     """R134 BOSS 召喚爪牙 —— **唯一決策點**(main.run_battle 與 sim_builds 共用,防語意漂移)。
 
-    bestiary 可選 `summon` 譜:{"id": 爪牙模板, "wave": 每波隻數, "cap": 全場總量上限, "cooldown": 冷卻回合}。
+    bestiary 可選 `summon` 譜:{"id" | "ids" | "seq": 爪牙模板(固定一種 / 隨機表 / 確定性輪流表), "wave": 每波隻數, "cap": 全場總量上限, "cooldown": 冷卻回合}。
     條件:冷卻到 + 場上無存活爪牙 + 未達總量 → 生成 wave 隻(標 `summoned=True`)append 進 enemies、
     回訊息(呼叫端以此**耗掉 boss 本回合攻擊** = mode A 自限);否則回 None(照常攻擊)。
     🔴 爪牙三重排除(使用者定案):擒魂 / 擊殺計數 / 戰利品 —— 由 run_battle 勝利結算讀 `summoned` 旗標。
@@ -240,9 +240,15 @@ def try_boss_summon(boss, enemies: list, gamedata: GameData, rng: RNG) -> str | 
         return None                       # 場上仍有存活爪牙 → 不重召(打完一波才有下一波)
     wave = min(int(spec.get("wave", 2)), cap - total)
     ids = spec.get("ids")                 # R135 隨機爪牙表(瘋神混沌):每隻獨立抽;僅 ids 分支耗 rng → 固定 id 譜 byte-identical
+    seq = spec.get("seq")                 # 確定性輪流表(2026-12-11 元素大法師「三種都會招」):全場第 n 隻爪牙 = seq[n % len(seq)];不擲亂數、每場同編排
+    #   = 刻意設計的編排而非樂透(R135「反樂透牆」只管隨機表 ids;seq 與固定 id 譜同屬可帶自系免疫的刻意牆)
     adds = []
     for i in range(wave):
-        cre = spawn_creature(gamedata, rng.choice(ids) if ids else spec["id"], rng)
+        if seq:
+            tid = seq[(total + i) % len(seq)]
+        else:
+            tid = rng.choice(ids) if ids else spec["id"]
+        cre = spawn_creature(gamedata, tid, rng)
         cre.summoned = True               # 戰鬥暫態旗標:勝利結算三重排除 + 潰散判定
         adds.append(cre)
     enemies.extend(adds)                  # 本回合即參戰(敵人階段迭代會走到)

@@ -1466,7 +1466,7 @@
 - 掉落:金幣 400–800 · 魔性之心(100%) · 黎明之牙(50%) · 魔族長劍(40%) · 上魂石(已充能)(60%)
 
 #### 元素大法師 `fused_archmage` ✦曲目
-- danger 6 · L18 · HP 300 · 甲 16 · 力58/敏54/速52 · @通用 【SOLO首領 · 召喚:summoned_frost_atronach×2(總4) · 腳本/召喚·不進野外池】
+- danger 6 · L18 · HP 300 · 甲 16 · 力58/敏54/速52 · @通用 【SOLO首領 · 召喚:summoned_flame_atronach→summoned_frost_atronach→summoned_storm_atronach輪流×2(總6) · 腳本/召喚·不進野外池】
 - 曲目（5 模式）:
     - 烈焰亂擊 傷36/技70·火元·火DoT 7×3@50% ·權2
     - 凜冬詛咒 傷36/技70·冰元·benumb(0.3)@40% ·權2

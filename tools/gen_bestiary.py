@@ -87,9 +87,10 @@ def flags(k, v):
         f.append("無心智")   # R140 現實邏輯:恐懼/安撫/馭獸無效(聖光驅散除外)
     if v.get("bloodless"):
         f.append("無血肉")   # 2026-12-11:沒有血可流 / 可汲 / 可割喉(與毒免疫分開)
-    if v.get("summon"):    # R134/R135 BOSS 召喚爪牙:標明召什麼(固定 id 或隨機表)·wave/總量
+    if v.get("summon"):    # R134/R135 BOSS 召喚爪牙:標明召什麼(固定 id / 隨機表 / 輪流表)·wave/總量
         sp = v["summon"]
-        what = "/".join(sp["ids"]) + "隨機" if sp.get("ids") else sp["id"]
+        what = ("/".join(sp["ids"]) + "隨機" if sp.get("ids")
+                else ("→".join(sp["seq"]) + "輪流" if sp.get("seq") else sp["id"]))   # seq = 確定性輪流表(每隻依序換下一種)
         f.append(f"召喚:{what}×{sp.get('wave', 2)}(總{sp.get('cap', 6)})")
     if v.get("weight", 1) == 0:
         f.append("腳本/召喚·不進野外池")

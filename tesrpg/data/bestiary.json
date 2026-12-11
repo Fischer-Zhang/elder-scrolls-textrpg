@@ -9676,9 +9676,13 @@
  },
  "fused_archmage": {
   "summon": {
-   "id": "summoned_frost_atronach",
+   "seq": [
+    "summoned_flame_atronach",
+    "summoned_frost_atronach",
+    "summoned_storm_atronach"
+   ],
    "wave": 2,
-   "cap": 4,
+   "cap": 6,
    "cooldown": 3
   },
   "name": "元素大法師",
