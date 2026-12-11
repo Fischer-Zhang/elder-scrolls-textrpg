@@ -1733,6 +1733,13 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
             if _so != 1.0:
                 dmg = max(dmg * _so, min(dmg, 1.0))    # 不把「本來有 ≥ 1 的一擊」乘成 0
         dmg_done = int(round(dmg))
+        # 命中至少 1 點(使用者 2026-12-11「做,至少 1 點」):玩家被物理命中時,乘在護甲之後的各層減傷(物抗上限 / 壁壘 / 盾牆 / 重盾 / 聖化領域 / 姿態卸力…)
+        # 疊起來會把一次命中減到 0(實測 6 點的毒牙突咬:+聖化領域起 24%、疊滿 100%,且 0 傷害那一擊毒 DoT / 疾病照掛)—— 「大於 0 卻四捨五入成 0」補成 1,
+        # 與 `formulas.damage_after_armor`「至少造成 1 點」/ `magic._scaled_damage` 的 max(1) 同一原則(那兩處的下限被後面的乘數繞過了)。
+        # 🔴 範圍:① 只管玩家被物理命中 —— 元素分支不補(結界吃掉一段後的零頭、元素完全免疫的 0 都是設計);② dmg 恰為 0(完全免疫)不補;
+        # ③ 怪被打不補(怪的物抗是設計出來的減傷);鐵布衫最多代扣 20%,不會單獨把 dmg 扣成 0。
+        if dmg_done < 1 and dmg > 0 and not atk_element and _is_player(defender):
+            dmg_done = 1
         _set_hp(defender, _get_hp(defender) - dmg_done)
 
         # 里程碑「沉勁揮擊」(blunt_50 heavy_swing)反作用:造成傷害的一部分回噬自身(代價,不致死 → 夾 ≥1)
