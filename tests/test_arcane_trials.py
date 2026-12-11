@@ -156,10 +156,10 @@ def test_the_five_archmages_are_flesh_and_blood_with_titles_not_complete_forms()
     gd = get_gamedata()
     for m in _MAGES:
         assert not gd.bestiary[m].get("bloodless"), f"{m} 是有血肉的人,不該標無血肉"
-    for m in _MAGES[1:]:                                        # 焚心 / 絕霜 / 轟雷 / 元素大法師:名稱只用稱號
+    for m in _MAGES:                                            # 織魂 / 焚心 / 絕霜 / 轟雷 / 元素大法師:名稱只用稱號
         name = gd.bestiary[m]["name"]
-        assert name.endswith("大法師") and "完全體" not in name and "合體" not in name, name
-    assert [gd.bestiary[m]["name"] for m in _MAGES[1:]] == ["焚心大法師", "絕霜大法師", "轟雷大法師", "元素大法師"]
+        assert name.endswith("大法師") and "完全體" not in name and "合體" not in name and "·" not in name, name
+    assert [gd.bestiary[m]["name"] for m in _MAGES] == ["織魂大法師", "焚心大法師", "絕霜大法師", "轟雷大法師", "元素大法師"]
     for where, text in _mage_texts(gd):
         for bad in ("完全體", "三元合體"):
             assert bad not in text, (where, bad)
