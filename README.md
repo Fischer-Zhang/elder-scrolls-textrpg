@@ -64,7 +64,7 @@ python3 -m tesrpg.web      # 啟動後用瀏覽器開 http://127.0.0.1:8080
 
 開發/設計文件見 [DESIGN.md](DESIGN.md) 與 [CLAUDE.md](CLAUDE.md)。
 數量快照若有疑義,以 `python3 tests/run_all.py` 輸出與 `get_gamedata()`/`tesrpg/data/*.json` 載入結果為準
-(目前:22 技能、229 地點、任務 raw 382 / 載入 510〔含程序化領主委託〕、163 怪物、75 法術、
+(目前:22 技能、229 地點、任務 raw 382 / 載入 510〔含程序化領主委託〕、164 怪物、75 法術、
 244 物品索引、13 同伴、59 事件)。
 
 ## 測試

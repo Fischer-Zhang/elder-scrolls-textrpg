@@ -4,12 +4,13 @@
 吸血鬼系毒抗 50~75;對玩家會把阿爾貢人(毒抗 100)誤判成沒血肉(怪物天生吸血那一輪還得加「玩家例外」補洞)。改成資料明確標旗標。
 
 分類(使用者逐項過目):
-  - 無血肉(48 隻):白骨 / 幽魂 / 構造體 / 元素體 / 魔神 / 哨衛 / 不死屍體(原本毒免疫的 29 隻,去掉叢林巨蛛)+ 植物(樹靈、絞殺藤蔓、糖晶藤、枯萎的林母)
+  - 無血肉(49 隻):白骨 / 幽魂 / 構造體 / 元素體 / 魔神 / 哨衛 / 不死屍體(原本毒免疫的 29 隻,去掉叢林巨蛛)+ 植物(樹靈、絞殺藤蔓、糖晶藤、枯萎的林母)
     + 吸血鬼系 7 隻(新血、貴族、宗主、血族夜刃 / 夜爵 / 血主級、莫拉格血裔領主;使用者「吸血鬼系改無血肉」)+ 冰魂 / 恐懼幽靈(幽魂類)。
     所有 `undead` / `mindless` 的怪都在內。
     **續(使用者「治療精靈、魔靈伴、各完全體大法師、噬夢者、亞波克里法求知者、瘋癲化身、言靈所噬的術士、玩家 也要分類」,逐隻看描述後裁示)再收 6 隻**:
     召喚來的靈體 2(魔靈伴〔靈狼〕、治療精靈〔輝光〕)、魔神的造物 / 化身 3(亞波克里法求知者〔墨與書頁〕、噬夢者〔夢霧〕、瘋癲化身〔幻光〕)、
     被言靈啃噬殆盡的軀殼 1(言靈所噬的術士)。
+    **續二(2026-12-11,使用者「E 方案,總 6,魔抗 60」)新增 1 隻**:織魂大法師的爪牙「魂縛甲士」(以活人靈魂為梭縫進的空甲 → 無血肉)。
     **五位大法師(織魂 / 焚心 / 絕霜 / 轟雷 / 元素)仍是有血肉的人**(使用者裁示):名稱改只用稱號、描述不再寫成非血肉 / 吸收元素,
     守衛在 `test_arcane_trials`。
   - 有血:蛛類(叢林巨蛛毒免疫但有血)、狼人系、人形、動物、有肉身的戴德拉(魔人 / 魔蜥…);血奴(血僕妮拉)是同伴、不在怪物表,旗標只標在怪物資料上 → 自動有血。
@@ -40,6 +41,7 @@ SPIRITS = ("summoned_familiar", "summoned_healer")                              
 DAEDRIC_SERVANTS = ("apocrypha_seeker", "dream_devourer", "madness_avatar")                       # 魔神的造物 / 化身
 ARCHMAGES = ("arch_mystic", "fire_archmage", "frost_archmage", "shock_archmage", "fused_archmage")   # 五位大法師:有血肉的人(使用者裁示)
 HUSK = "wish_eaten_sorcerer"                                                                      # 被言靈啃噬殆盡的軀殼
+SOULBOUND = ("soul_bound_armor",)                                                                 # 織魂大法師的爪牙:以活人靈魂為梭縫進的空甲
 
 
 class _Always(RNG):
@@ -60,11 +62,11 @@ def _flag(tid):
 # --- 1 分類 ----------------------------------------------------------------------------------
 def test_the_flag_covers_the_agreed_categories():
     flagged = {t for t in gd.bestiary if _flag(t)}
-    assert len(flagged) == 48, len(flagged)
+    assert len(flagged) == 49, len(flagged)
     assert all(_flag(t) for t in VAMPIRES), [t for t in VAMPIRES if not _flag(t)]                 # 吸血鬼系 7 隻
     assert all(_flag(t) for t in PLANTS), [t for t in PLANTS if not _flag(t)]                     # 植物 5 隻
     assert _flag("ice_wraith") and _flag("summoned_terror")                                       # 幽魂類
-    for group in (SPIRITS, DAEDRIC_SERVANTS, (HUSK,)):                                            # 續:逐隻看描述後裁示收進的 6 隻
+    for group in (SPIRITS, DAEDRIC_SERVANTS, (HUSK,), SOULBOUND):                                 # 續:逐隻看描述後裁示收進的 6 隻 + 織魂的空甲爪牙
         assert all(_flag(t) for t in group), [t for t in group if not _flag(t)]
     assert not any(_flag(t) for t in ARCHMAGES), [t for t in ARCHMAGES if _flag(t)]               # 五位大法師仍有血肉
     assert not _flag("summoned_dremora")                              # 有肉身的召喚魔人(戴德拉)不在此列,照有血

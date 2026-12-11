@@ -165,6 +165,22 @@ def test_the_other_archmages_keep_their_own_summons():
         assert _summon_all_waves(bid, 3)[0] == [tid] * 6
 
 
+def test_soul_archmage_summons_soul_bound_armor_two_per_wave_cap_six():
+    """織魂大法師的爪牙 = 魂縛甲士(2026-12-11,使用者「E 方案,總 6,魔抗 60」):固定 id、每波 2 隻、三波共 6 隻;
+    換 seed 編排不變;滿編不再召;每隻都標 summoned(戰利品 / 擒魂 / 擊殺計數的三重排除靠這個旗標)。"""
+    spec = gd.bestiary["arch_mystic"]["summon"]
+    assert spec == {"id": "soul_bound_armor", "wave": 2, "cap": 6, "cooldown": 3}, spec
+    for seed in (1, 7, 99):
+        got, boss = _summon_all_waves("arch_mystic", seed)
+        assert got == ["soul_bound_armor"] * 6, got
+        assert boss._summon_total == 6
+        assert combat.try_boss_summon(boss, [boss], gd, RNG(5)) is None            # 滿編 → 不再召
+    boss = combat.spawn_creature(gd, "arch_mystic", RNG(2))
+    enemies = [boss]
+    assert combat.try_boss_summon(boss, enemies, gd, RNG(3))
+    assert len(enemies) == 3 and all(getattr(e, "summoned", False) for e in enemies[1:])   # 第 1 波 2 隻,都標 summoned
+
+
 # ---------- 嘲諷招 fallback(玩家召喚模板被敵方使用)----------
 def test_choose_enemy_attack_never_returns_taunt():
     """summoned_dremora 帶 R105 嘲諷招(無 damage 鍵)→ 敵方選招必退回基礎單招,絕不回無傷害招。"""

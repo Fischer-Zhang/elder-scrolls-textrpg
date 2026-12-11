@@ -190,6 +190,30 @@ def test_the_soul_archmage_hint_is_steel_only_because_magic_resist_also_blocks_e
         assert "元素與鋼鐵" not in text and "鋼鐵與元素" not in text, where
 
 
+def test_the_soul_archmage_minion_is_a_spell_wall_that_steel_breaks():
+    """織魂的爪牙「魂縛甲士」(2026-12-11,使用者「E 方案,總 6,魔抗 60」):專剋施法者、鋼鐵幾下就破 ——
+    法術(火 / 冰 / 電 / 純魔法)打上去剩 40%(魔抗 60,低於主人的 75:爪牙比主人好打)、物理只減 15%(物抗 15)、HP 70;
+    無血肉的空甲、毒免疫;爪牙專用(不進野外池、無戰利品)。穿透率走遊戲自己的公式;描述的說法要對得上數字(現實邏輯優先)。"""
+    gd = get_gamedata()
+    t = gd.bestiary["soul_bound_armor"]
+    assert t["name"] == "魂縛甲士" and t["max_health"] == 70 and t["armor_rating"] == 20
+    assert t["resist"] == {"magic": 60, "physical": 15, "poison": 100}
+    assert t["resist"]["magic"] < gd.bestiary["arch_mystic"]["resist"]["magic"]               # 魔抗低於主人(75)
+    cre = combat.spawn_creature(gd, "soul_bound_armor", RNG(1))
+    res = magic.entity_resist(cre, gd)
+    for el in ("fire", "frost", "shock", "magic"):
+        assert abs(formulas.resist_multiplier(res, el) - 0.40) < 1e-9, el                      # 法術剩 40%
+    assert abs(formulas.resist_multiplier(res, "physical") - 0.85) < 1e-9                      # 物理只減 15%
+    assert t.get("bloodless") is True                                                          # 空甲,沒有血
+    assert t["weight"] == 0 and t["min_level"] >= 99 and not t.get("solo")                     # 爪牙專用:不進野外池
+    assert t["loot_gold"] == [0, 0] and t["loot"] == []
+    assert gd.bestiary["arch_mystic"]["summon"]["id"] == "soul_bound_armor"
+    # 描述的說法對得上數字:「大半法術滑開」= 魔抗過半;「擋不住鋼鐵」= 物抗低
+    assert "大半法術" in t["flavor"] and t["resist"]["magic"] > 50
+    assert "鋼鐵" in t["flavor"] and t["resist"]["physical"] < 25
+    assert "完全體" not in t["flavor"] and "完全體" not in t["name"]
+
+
 # --- 分散發起點:地點 arcane_trials 標籤配對任務 arcane_site(各省法師城) ----------
 _SITES = {"fire": "blacklight", "frost": "winterhold", "shock": "gideon", "fused": "imperial_city",
           "soul": "sadrith_mora", "true_dagon": "skingrad"}   # R121 神秘試煉;R127 真身試煉(史金格拉德)

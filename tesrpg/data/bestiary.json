@@ -9109,7 +9109,7 @@
  },
  "arch_mystic": {
   "summon": {
-   "id": "imperial_ghost",
+   "id": "soul_bound_armor",
    "wave": 2,
    "cap": 6,
    "cooldown": 3
@@ -9219,6 +9219,53 @@
    }
   ],
   "flavor": "織魂聖殿的核心懸浮著一名將秘法修煉至極致的大法師 —— 牠通身縈繞層層魔法屏障,任何魔法打在牠身上都如泥牛入海,連火、冰、雷這些元素之術也被屏障削去大半。牠不吟唱,只以一念驅動奧能;想以魔法征服魔法,無異緣木求魚 —— 你得以鋼鐵勝過牠,真言方會降臨。"
+ },
+ "soul_bound_armor": {
+  "name": "魂縛甲士",
+  "danger": 4,
+  "min_level": 99,
+  "weight": 0,
+  "strength": 45,
+  "agility": 40,
+  "speed": 40,
+  "max_health": 70,
+  "armor_rating": 20,
+  "attack": {
+   "name": "纏魂劍擊",
+   "damage": 17,
+   "skill": 62
+  },
+  "attacks": [
+   {
+    "name": "纏魂劍擊",
+    "damage": 17,
+    "skill": 62,
+    "weight": 3
+   },
+   {
+    "name": "縛魂重擊",
+    "damage": 21,
+    "skill": 62,
+    "weight": 2,
+    "on_hit": {
+     "status": "stagger",
+     "turns": 1,
+     "chance": 0.3
+    }
+   }
+  ],
+  "loot_gold": [
+   0,
+   0
+  ],
+  "loot": [],
+  "resist": {
+   "magic": 60,
+   "physical": 15,
+   "poison": 100
+  },
+  "flavor": "織魂大法師以活人的靈魂為梭、縫進空甲而成的守衛。甲上的魔紋把大半法術滑開,卻擋不住鋼鐵劈開那些縫線。",
+  "bloodless": true
  },
  "deathless_king": {
   "summon": {
