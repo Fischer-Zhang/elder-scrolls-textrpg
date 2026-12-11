@@ -221,6 +221,24 @@ def test_the_soul_archmage_minion_is_a_spell_wall_that_steel_breaks():
     assert "完全體" not in t["flavor"] and "完全體" not in t["name"]
 
 
+def test_the_archmage_achievement_names_the_trial_that_actually_ends_with_that_boss():
+    """成就「淩越大法師」(擊敗元素大法師)的描述要寫對試煉名(2026-12-11 統一成就描述:原本寫「神秘終極試煉」,那是 R121 織魂試煉的舊稱;
+    擊敗元素大法師的是「三元歸一試煉」)。從資料推,不寫死名字:成就擊敗的首領 → 守著牠的地城 → 以清空該地城為關卡的奧術試煉 → 任務名須出現在成就描述裡,
+    日後改任務名或描述不同步就會紅。"""
+    gd = get_gamedata()
+    ach = next(a for a in gd.achievements if a["id"] == "archmage_transcendent")
+    boss = ach["cond"]["creature"]
+    sanctums = [d for d, v in gd.dungeons.items() if v.get("boss", {}).get("enemy") == boss]
+    assert sanctums, "前提:該首領守著某座地城"
+    trials = [q for q in gd.quests.values()
+              if q.get("source") == "arcane"
+              and any(s.get("objective", {}).get("type") == "clear_dungeon" and s["objective"].get("dungeon") in sanctums
+                      for s in q.get("stages", []))]
+    assert len(trials) == 1, [q["name"] for q in trials]
+    assert trials[0]["name"] in ach["desc"], (trials[0]["name"], ach["desc"])
+    assert "神秘終極試煉" not in ach["desc"]
+
+
 # --- 分散發起點:地點 arcane_trials 標籤配對任務 arcane_site(各省法師城) ----------
 _SITES = {"fire": "blacklight", "frost": "winterhold", "shock": "gideon", "fused": "imperial_city",
           "soul": "sadrith_mora", "true_dagon": "skingrad"}   # R121 神秘試煉;R127 真身試煉(史金格拉德)
