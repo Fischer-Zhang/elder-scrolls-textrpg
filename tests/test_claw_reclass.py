@@ -77,6 +77,8 @@ def test_the_vampire_patriarchs_claw_is_physical_with_a_lifesteal():
         assert a["damage"] == 25 and a["skill"] == 62, a
     names = {a["name"]: a for a in gd.bestiary["vampire_patriarch"]["attacks"]}
     assert not names["撕裂利爪"].get("element") and names["魅惑凝視"]["element"] == "magic"      # 同組其他招不動
+    # 吸血招要真的留在曲目輪替裡(權重 0 = 永遠抽不到,等於把使用者要的吸血招拿掉;2026-12-11 對抗審查:權重被改成 0 的變異曾全綠)
+    assert names["汲血爪擊"].get("weight", 1) >= 1, names["汲血爪擊"]
 
 
 def test_the_lamias_claw_is_physical_with_a_weaken():

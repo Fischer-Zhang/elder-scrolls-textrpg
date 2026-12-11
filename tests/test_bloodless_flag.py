@@ -29,8 +29,10 @@ import tesrpg.ui.console as ui
 ui.console = Console(file=io.StringIO(), force_terminal=False, width=200)
 from tesrpg import formulas, synth
 from tesrpg.creation import build_character
+import tesrpg.main as main
 from tesrpg.gamedata import get_gamedata
 from tesrpg.rng import RNG
+from tesrpg.state import GameState, GameTime
 from tesrpg.systems import combat, magic, powers, stats
 
 gd = get_gamedata()
@@ -220,6 +222,102 @@ def test_the_vampire_power_cannot_drain_the_bloodless_and_the_menu_filters_them_
     bandit = _foe("bandit", hp=300)
     res = powers.use(vamp, _State, gd, target=bandit)
     assert bandit.health == 300 - 40 and vamp.health == 140, (bandit.health, vamp.health)
+
+
+class _Stop(Exception):
+    pass
+
+
+def _drain_menu(enemies):
+    """吸血鬼玩家在戰鬥選單選「汲血擁抱」(走真實入口 `main._choose_combat_action`,只把 ui.menu / ui.message 換成記錄器):
+    回 (行動結果, 提示訊息, 目標選單〔title, keys〕)。行動選單第一次選 power、被退回後第二次就停(免得無限迴圈);目標選單一出現就停。"""
+    vamp = build_character(gd, name="吸", sex="male", race="imperial", birthsign="warrior", class_id="warrior")
+    vamp.is_vampire = True
+    stats.recompute_max_resources(vamp, gd, restore_full=True)
+    st = GameState(player=vamp, rng=RNG(3), time=GameTime())
+    assert powers.power_id(vamp, gd) == "vampiric_drain" and powers.usable_in(vamp, st, gd, "combat"), "前提:汲血擁抱可用"
+    seen, msgs, n = [], [], {"power": 0}
+
+    def fake_menu(title, opts, *a, **k):
+        keys = [o[0] if isinstance(o, (tuple, list)) else o for o in opts]
+        seen.append((title, keys))
+        if "power" in keys:
+            n["power"] += 1
+            if n["power"] > 1:
+                raise _Stop("退回行動選單")
+            return "power"
+        raise _Stop("目標選單已出現")
+
+    real_menu, real_msg = ui.menu, ui.message
+    ui.menu = fake_menu
+    ui.message = lambda text, *a, **k: msgs.append(text)
+    try:
+        res = main._choose_combat_action(st, gd, enemies, [])
+    except _Stop as e:
+        res = str(e)
+    finally:
+        ui.menu, ui.message = real_menu, real_msg
+    return res, msgs, [(t, k) for t, k in seen if "power" not in k]
+
+
+def _corpse(tid):
+    f = combat.spawn_creature(gd, tid, RNG(1))
+    f.health = 0                                                         # 屍體仍留在敵人清單裡(戰鬥中死去的敵人不會自清單移除)
+    return f
+
+
+def test_the_drain_menu_skips_corpses_and_says_so_when_nothing_can_be_drained():
+    """對抗審查 F2 / F3(2026-12-11):目標池原本只濾無血肉、沒濾已死 —— 「只剩無血肉的活敵 + 已死的有血敵」時清單非空、跳過「沒有可汲血的敵人」
+    提示,目標選單卻變成只剩「返回」的空選單。接線本身(選單過濾 / 提示)原本一個測試都沒有:拿掉過濾、拿掉提示的變異都全綠。"""
+    hint = "場上沒有可汲血的敵人"
+    for label, enemies in (("只有白骨", [_foe("skeleton")]),
+                           ("白骨活著 + 狼的屍體(F2)", [_foe("skeleton"), _corpse("wolf")]),
+                           ("全是屍體 + 白骨", [_corpse("wolf"), _corpse("bandit"), _foe("skeleton")])):
+        res, msgs, menus = _drain_menu(enemies)
+        assert res == "退回行動選單" and any(hint in m for m in msgs) and menus == [], (label, res, msgs, menus)
+    skel, w1, w2 = _foe("skeleton"), _foe("wolf"), _foe("wolf")          # 白骨 + 兩隻活狼:選單只列兩隻狼(不列白骨),沒有「沒有可汲血」提示
+    res, msgs, menus = _drain_menu([skel, w1, w2])
+    assert res == "目標選單已出現" and not msgs and menus == [("攻擊哪個目標?", ["0", "1"])], (res, msgs, menus)
+    wolf, dead = _foe("wolf"), _corpse("wolf")                           # 只剩一隻活的有血敵(旁邊有白骨 + 屍體)→ 自動選牠,不跳選單
+    res, msgs, menus = _drain_menu([_foe("skeleton"), dead, wolf])
+    assert isinstance(res, dict) and res["type"] == "power" and res["target"] is wolf and not msgs and menus == [], (res, msgs, menus)
+
+
+class _DrainState:
+    class time:
+        @staticmethod
+        def absolute_hours():
+            return 24 * 5
+    rng = RNG(1)
+
+
+def test_the_vampire_power_drains_no_more_than_the_target_has_left():
+    """汲血擁抱的回血夾在目標剩餘血量內(撕咬一個只剩 5 血的人,最多汲 5,不是 40);2026-12-11 對抗審查:拿掉這個夾限的變異曾全綠。"""
+    vamp = build_character(gd, name="吸", sex="male", race="imperial", birthsign="warrior", class_id="warrior")
+    vamp.is_vampire = True
+    stats.recompute_max_resources(vamp, gd, restore_full=True)
+    vamp.max_health = 500
+    vamp.health = 100
+    bandit = _foe("bandit", hp=5)
+    res = powers.use(vamp, _DrainState, gd, target=bandit)
+    assert bandit.health == 0 and vamp.health == 105 and any("汲取了 5 點生命" in m for m in res["messages"]), (bandit.health, vamp.health, res)
+
+
+def test_a_player_killed_by_a_reflecting_monster_is_not_healed_back_to_life():
+    """對抗審查 F1 同型(2026-12-11):怪物反傷(R117 `reflect`)可致死;打死玩家後,武器吸血 / 吸取生命不得把死者補活。
+    資料裡唯一的反傷怪(秩序騎士)是無血肉 → 真實遊戲碰不到(吸不到血),所以用一隻合成的「有血肉、會反傷」的怪來守這條不變式,免得日後新增有血肉的反傷怪才爆。"""
+    gd.bestiary["_reflect_flesh_probe"] = dict(gd.bestiary["bandit"], reflect=5.0)
+    try:
+        for kind, mag in (("vampiric", 50), ("absorb_health", 12)):
+            c = _fighter("steel_sword", kind, mag)
+            c.health = 1                                                 # 進場 1 血:反傷必致死
+            foe = _foe("_reflect_flesh_probe", hp=10 ** 6)
+            assert not combat._bloodless(foe, gd), "前提:有血肉(否則吸血本來就不觸發)"
+            r = combat.resolve_attack(c, foe, gd, _Always(0))
+            assert r["hit"] and r["damage"] > 0, (kind, r["hit"], r["damage"])
+            assert c.health == 0 and not combat.is_alive(c) and r["lifesteal"] == 0, (kind, c.health, r["lifesteal"])
+    finally:
+        del gd.bestiary["_reflect_flesh_probe"]
 
 
 def test_the_combat_log_says_why_the_weapon_drank_nothing():

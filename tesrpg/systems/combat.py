@@ -1947,6 +1947,8 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
                     if stat == "health" and _bloodless(defender, gamedata):
                         lifesteal_wasted = True       # 🔴 無血肉之軀沒有血可汲:不扣牠也不回我(吸取法力 / 體力不在此限)
                         continue
+                    if stat == "health" and not is_alive(attacker):
+                        continue                      # 攻擊者已被反傷打死 → 沒人可回血,也不扣牠(死者不被補活;F1 同型)
                     if stat == "health":
                         if _is_solo(defender, gamedata):
                             amt = max(1, int(round(amt * formulas.WEAPON_ABSORB_SOLO_FACTOR)))
@@ -2030,17 +2032,20 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
                         # 回火治敵:自限的混沌·直接賦值非遞迴(solo 上微不足道)
                         _set_hp(defender, min(defender.max_health,
                                               _get_hp(defender) + formulas.WABBAJACK_BACKFIRE_TARGET_HEAL))
-            if heal_frac > 0:   # 雙持雙吸血 → 0.30 + 0.30×0.6 = 0.48(回血夾在本擊傷害內,不超過造成傷害)
+            if heal_frac > 0 and is_alive(attacker):   # 雙持雙吸血 → 0.30 + 0.30×0.6 = 0.48(回血夾在本擊傷害內,不超過造成傷害);攻擊者已被反傷打死則不回(F1 同型)
                 heal = min(int(round(dmg_done * heal_frac)), dmg_done)
                 before = attacker.health
                 attacker.health = min(attacker.max_health, attacker.health + heal)
                 lifesteal = int(attacker.health - before)
 
         # 怪物「天生吸血」招(`attack["lifesteal"]` = 回血佔造成傷害的比例;使用者 2026-12-11「汲血爪擊 改成吸血好了」):與武器吸血附魔同一條回血公式
-        # (回血夾在本擊實傷內、夾血上限;`result["lifesteal"]` 沿用),差別只在來源 —— 怪沒有裝備武器,所以資料驅動寫在招式上。
+        # (回血 = min(round(傷害值 × 比例), 傷害值),再夾血上限;用傷害值本身、不扣目標剩餘血量,溢殺也算 —— 武器吸血同;`result["lifesteal"]` 沿用),
+        # 差別只在來源 —— 怪沒有裝備武器,所以資料驅動寫在招式上。
         # 🔴 ① 無血肉之軀(`_bloodless`:資料標 bloodless 的白骨 / 構造 / 元素 / 植物 / 不死…)沒有血可汲 → 不回(玩家看身體:已轉化的吸血鬼無血肉、汲不到,其餘有血,`_bloodless` 已處理);
-        # ② 被吸收 / 完全免疫 → dmg_done 為 0 → 不回;③ 沒有 `lifesteal` 欄的招逐位元組不變(sim 不受影響)。
-        if atk and atk.get("lifesteal") and dmg_done > 0 and not _bloodless(defender, gamedata):
+        # ② 被吸收 / 完全免疫 → dmg_done 為 0 → 不回;③ 沒有 `lifesteal` 欄的招逐位元組不變(sim 不受影響);
+        # ④ 攻擊者已被同一擊的反傷(荊棘 / 重甲反震 / 盾反,上面那段)打死 → 不回:`_set_hp` 把死者夾在 0,再加回血就會「死而復活」
+        #    (2026-12-11 對抗審查 F1:有吸血的怪被反傷殺死後又被補回 4 血,實測 304 / 304 次;同怪無吸血的對照 0 / 295)。
+        if atk and atk.get("lifesteal") and dmg_done > 0 and is_alive(attacker) and not _bloodless(defender, gamedata):
             _heal = min(int(round(dmg_done * atk["lifesteal"])), dmg_done)
             _before = _get_hp(attacker)
             _set_hp(attacker, min(attacker.max_health, _before + _heal))

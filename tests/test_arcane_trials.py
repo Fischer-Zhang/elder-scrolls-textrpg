@@ -207,6 +207,13 @@ def test_the_soul_archmage_minion_is_a_spell_wall_that_steel_breaks():
     assert t.get("bloodless") is True                                                          # 空甲,沒有血
     assert t["weight"] == 0 and t["min_level"] >= 99 and not t.get("solo")                     # 爪牙專用:不進野外池
     assert t["loot_gold"] == [0, 0] and t["loot"] == []
+    # 力量 / 敏捷 / 速度與招式(評估時量的就是這組;2026-12-11 對抗審查:這些欄位被改掉的變異只有圖鑑新鮮度測試會抓,語意沒測試)
+    assert (t["strength"], t["agility"], t["speed"]) == (45, 40, 40)
+    assert t["attack"] == {"name": "纏魂劍擊", "damage": 17, "skill": 62}
+    assert [(a["name"], a["damage"], a["skill"], a["weight"]) for a in t["attacks"]] == [("纏魂劍擊", 17, 62, 3), ("縛魂重擊", 21, 62, 2)]
+    assert not t["attacks"][0].get("on_hit") and not any(a.get("element") for a in t["attacks"])   # 兩招都是物理
+    assert t["attacks"][1]["on_hit"] == {"status": "stagger", "turns": 1, "chance": 0.3}           # 重擊 30% 踉蹌 1 回合
+    assert not t.get("undead") and not t.get("mindless")        # 沒標不死 / 無心智:聖光不剋、恐懼 / 安撫對牠有效(使用者看過的規格)
     assert gd.bestiary["arch_mystic"]["summon"]["id"] == "soul_bound_armor"
     # 描述的說法對得上數字:「大半法術滑開」= 魔抗過半;「擋不住鋼鐵」= 物抗低
     assert "大半法術" in t["flavor"] and t["resist"]["magic"] > 50

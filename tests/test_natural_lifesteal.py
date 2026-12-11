@@ -10,7 +10,8 @@
      ~~`_bloodless` 對玩家會誤判 → 玩家例外~~〔2026-12-11 無血肉改讀旗標、與毒免疫分開後,玩家改看身體〔`is_vampire`〕,不再需要例外〕)。
   ③ 傷害為 0(被吸收 / 完全免疫)不回;沒有 `lifesteal` 欄的招逐位元組不變。
   ④ 武器吸血附魔走原本那條路,不受影響(`tests/test_assassin.py` / `test_daedric.py` 守)。
-守衛靠來源副本突變驗(見 handoff):拿掉無血肉閘 / 拿掉傷害 > 0 閘 / 拿掉夾實傷 / 拿掉夾血上限 / 玩家例外被拿掉 / 戰報用字不分來源。
+  ⑤ 攻擊者已被同一擊的反傷(荊棘 / 重甲反震 / 盾反)打死 → 不回血(死者不被補活;2026-12-11 對抗審查 F1:原本 304 / 304 次復活)。
+守衛靠來源副本突變驗(見 handoff):拿掉無血肉閘 / 拿掉傷害 > 0 閘 / 拿掉夾實傷 / 拿掉夾血上限 / 玩家例外被拿掉 / 戰報用字不分來源 / 拿掉「攻擊者仍活著」閘。
 """
 import io
 
@@ -18,10 +19,11 @@ from rich.console import Console
 
 import tesrpg.ui.console as ui
 ui.console = Console(file=io.StringIO(), force_terminal=False, width=200)
+import tesrpg.synth as synth
 from tesrpg.creation import build_character
 from tesrpg.gamedata import get_gamedata
 from tesrpg.rng import RNG
-from tesrpg.systems import combat, magic, stats
+from tesrpg.systems import combat, inventory, magic, stats
 
 gd = get_gamedata()
 
@@ -136,11 +138,48 @@ def test_the_combat_log_names_the_drained_blood():
     ui.combat_event(r, gd)
     out = ui.console.file.getvalue()
     assert "汲取了" in out and r["defender"] in out and str(r["lifesteal"]) in out and "兵刃汲血" not in out, out
+    # 誰汲誰要對:「攻擊者 汲取了 防守者 的血」(2026-12-11 對抗審查:攻守兩個名字對調的變異曾全綠,因為兩個名字都還出現在戰報裡)
+    assert f"{r['attacker']} 汲取了 {r['defender']} 的血,回復了 {r['lifesteal']} 點生命" in out, out
     weapon = dict(r, lifesteal_innate=False)                             # 武器吸血附魔:原本的用字不變
     ui.console = Console(file=io.StringIO(), force_terminal=False, width=200)
     ui.combat_event(weapon, gd)
     out = ui.console.file.getvalue()
     assert "兵刃汲血" in out and "汲取了" not in out, out
+
+
+# --- 4 死者不被補活 -------------------------------------------------------------------------
+def _thorny_player():
+    """整套荊棘附魔重甲(`inventory.thorns_reflect` 0.25):被物理擊中 → 攻方完整物理輸出的 25% 反彈給攻擊者(R42)。"""
+    c = build_character(gd, name="荊", sex="male", race="imperial", birthsign="warrior", class_id="warrior")
+    for base in ("daedric_helmet", "daedric_cuirass", "daedric_gauntlets", "daedric_boots", "daedric_shield"):
+        tid = synth.enchant_armor_id(base, "thorns", "", 5)
+        inventory.add_item(c, tid, 1)
+        inventory.equip_armor(c, gd, tid)
+    stats.recompute_max_resources(c, gd, restore_full=True)
+    c.health = c.max_health = 10 ** 6
+    return c
+
+
+def test_an_attacker_killed_by_the_same_hits_thorns_is_not_healed_back_to_life():
+    """對抗審查 F1(2026-12-11):天生吸血的回血區塊沒檢查攻擊者還活著 —— 有吸血招的怪被同一擊的反傷打到 0 血,`_set_hp` 把死者夾在 0,
+    再加回血就「死而復活」(真實資料:吸血鬼宗主進場 1 血、汲血爪擊命中荊棘甲玩家,304 / 304 次事後仍活著;同怪無吸血的撕裂利爪 0 / 295)。
+    走真實入口 `combat.resolve_attack` + 真實怪物 / 真實附魔。"""
+    c = _thorny_player()
+    assert inventory.thorns_reflect(c, gd) > 0, "前提:玩家有荊棘反傷"
+    for seed in range(20):
+        foe = combat.spawn_creature(gd, "vampire_patriarch", RNG(seed))
+        foe.health = 1                                                   # 進場 1 血:任何反傷都會打死牠
+        c.health = c.max_health
+        atk = next(a for a in foe.attacks if a.get("lifesteal"))         # 汲血爪擊
+        r = _hit(foe, atk, c, seed)
+        assert r["damage"] > 0, "前提:這一擊要有傷害(反傷才會觸發)"
+        assert foe.health == 0 and r["lifesteal"] == 0 and r["lifesteal_innate"] is False, (seed, foe.health, r["lifesteal"])
+    # 對照:反傷打不死的(血夠多)照常回血,不是把吸血整個關掉
+    foe = combat.spawn_creature(gd, "vampire_patriarch", RNG(1))
+    foe.health = 100
+    atk = next(a for a in foe.attacks if a.get("lifesteal"))
+    r = _hit(foe, atk, c)
+    assert foe.health > 0 and r["lifesteal"] > 0 and r["lifesteal_innate"] is True, (foe.health, r["lifesteal"])
 
 
 def run():

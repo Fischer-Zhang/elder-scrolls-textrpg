@@ -96,6 +96,37 @@ def test_try_boss_summon_cooldown_and_cap():
     assert boss._summon_total == 2
 
 
+def test_no_resummon_while_any_minion_lives_even_after_the_cooldown_has_passed():
+    """「場上仍有存活爪牙 → 不重召」要單獨成立。2026-12-11 對抗審查:拿掉這條的變異曾全綠 —— 既有測試在召完的當下(冷卻中)就先被冷卻擋下,
+    根本碰不到存活檢查;這裡讓冷卻早已過完、爪牙仍活著,再看會不會重召。"""
+    boss = combat.spawn_creature(gd, "grave_tyrant", RNG(1))
+    enemies = [boss]
+    assert combat.try_boss_summon(boss, enemies, gd, RNG(2))
+    cd = int(gd.bestiary["grave_tyrant"]["summon"].get("cooldown", 3))
+    for rd in range(cd + 4):                                           # 冷卻過完後再多等幾回合,爪牙一直活著 → 一律不重召
+        assert combat.try_boss_summon(boss, enemies, gd, RNG(3 + rd)) is None, rd
+    assert boss._summon_total == 2 and len(enemies) == 3
+    for e in enemies[1:]:
+        e.health = 0                                                   # 打光這一波
+    assert combat.try_boss_summon(boss, enemies, gd, RNG(9)), "冷卻過了 + 無存活爪牙 → 才有下一波"
+
+
+def test_the_last_wave_is_cut_to_the_cap_and_a_seq_keeps_its_order_across_waves():
+    """wave 不整除 cap 時,最後一波只召到上限(`wave = min(wave, cap - total)`);seq 的輪流順序跨波接續。
+    2026-12-11 對抗審查:拿掉截斷的變異曾全綠(現行資料的 wave 都整除 cap,等價變異)—— 用暫時改的譜驗,測完還原。"""
+    a, b = "summoned_flame_atronach", "summoned_frost_atronach"
+    orig = gd.bestiary["fused_archmage"]["summon"]
+    try:
+        gd.bestiary["fused_archmage"]["summon"] = {"seq": [a, b], "wave": 4, "cap": 6, "cooldown": 3}      # 4 + 2(最後一波被截成 2)
+        got, boss = _summon_all_waves("fused_archmage", 5)
+        assert got == [a, b, a, b, a, b] and boss._summon_total == 6, (got, boss._summon_total)           # 輪流跨波接續、不超過上限
+        gd.bestiary["fused_archmage"]["summon"] = {"id": a, "wave": 2, "cap": 5, "cooldown": 3}           # 2 + 2 + 1
+        got, boss = _summon_all_waves("fused_archmage", 5)
+        assert got == [a] * 5 and boss._summon_total == 5, (got, boss._summon_total)
+    finally:
+        gd.bestiary["fused_archmage"]["summon"] = orig
+
+
 def test_try_boss_summon_none_for_non_summoner():
     wolf = combat.spawn_creature(gd, "wolf", RNG(1))
     enemies = [wolf]

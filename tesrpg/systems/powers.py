@@ -83,10 +83,12 @@ def usable_in(char: Character, state, gamedata: GameData, context: str) -> bool:
 
 
 def drain_targets(enemies, gamedata: GameData) -> list:
-    """汲血擁抱(`vampiric_drain`)的可選目標 = 有血的敵人。無血肉之軀(白骨 / 幽魂 / 構造體 / 元素體 / 植物 / 不死…,資料標 `bloodless`)
-    沒有血可汲 —— 戰鬥選單用這份清單,別讓每日一次的能力白費(2026-12-11「玩家吸血也加閘」)。"""
+    """汲血擁抱(`vampiric_drain`)的可選目標 = **存活**且有血的敵人。無血肉之軀(白骨 / 幽魂 / 構造體 / 元素體 / 植物 / 不死…,資料標 `bloodless`)
+    沒有血可汲 —— 戰鬥選單用這份清單,別讓每日一次的能力白費(2026-12-11「玩家吸血也加閘」)。
+    🔴 要濾掉已死的敵人:屍體還留在敵人清單裡,沒濾的話「場上只剩無血肉的活敵 + 已死的有血敵」時清單非空、跳過「沒有可汲血的敵人」提示,
+    選單卻變成只剩「返回」的空目標選單(2026-12-11 對抗審查 F2)。"""
     from tesrpg.systems import combat      # 函式內 import:避開循環
-    return [e for e in enemies if combat.has_blood(e, gamedata)]
+    return [e for e in enemies if combat.is_alive(e) and combat.has_blood(e, gamedata)]
 
 
 def use(char: Character, state, gamedata: GameData, target=None) -> dict:
