@@ -1526,7 +1526,8 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
     infected = False
     infect_kind = None     # 傳染的詛咒種類("vampire"/"lycanthropy"/"disease"),供 run_battle 分派
     disease_id = None      # R53:普通病感染的病種 id(僅 infect_kind=="disease" 時有值)
-    lifesteal = 0          # 武器吸血附魔本擊回血量(供敘事)
+    lifesteal = 0          # 武器吸血附魔本擊回血量(供敘事);怪物天生吸血招(`attack["lifesteal"]`)同欄
+    lifesteal_innate = False   # 這次回血來自招式本身的 `lifesteal`(怪的天生吸血)而非武器附魔 —— 只影響戰報用字
     aftermath = None
     counter = None         # R206:閃身反打(輕甲迴身反打 / 風暴之舞 / 雜技凌空奇襲)這一擊閃過後的反擊結果 {damage, stagger},供戰鬥日誌
     sneak_mult = (formulas.sneak_attack_multiplier(attacker.skill("sneak"))
@@ -2005,6 +2006,17 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
                 attacker.health = min(attacker.max_health, attacker.health + heal)
                 lifesteal = int(attacker.health - before)
 
+        # 怪物「天生吸血」招(`attack["lifesteal"]` = 回血佔造成傷害的比例;使用者 2026-12-11「汲血爪擊 改成吸血好了」):與武器吸血附魔同一條回血公式
+        # (回血夾在本擊實傷內、夾血上限;`result["lifesteal"]` 沿用),差別只在來源 —— 怪沒有裝備武器,所以資料驅動寫在招式上。
+        # 🔴 ① 無血肉之軀(`_bloodless`:白骨 / 構造 / 元素…)沒有血可汲 → 不回;但**玩家恆有血**(阿爾貢人毒抗 100 是種族體質、不是沒血肉,
+        # `_bloodless` 對玩家會誤判)→ 玩家除外;② 被吸收 / 完全免疫 → dmg_done 為 0 → 不回;③ 沒有 `lifesteal` 欄的招逐位元組不變(sim 不受影響)。
+        if atk and atk.get("lifesteal") and dmg_done > 0 and (_is_player(defender) or not _bloodless(defender, gamedata)):
+            _heal = min(int(round(dmg_done * atk["lifesteal"])), dmg_done)
+            _before = _get_hp(attacker)
+            _set_hp(attacker, min(attacker.max_health, _before + _heal))
+            lifesteal = int(_get_hp(attacker) - _before)
+            lifesteal_innate = True
+
         # 里程碑武器流派「命中附狀態」(震盪一擊=weaken / 卸力擒拿=stagger)+「盾擊踉蹌」
         if _is_player(attacker) and is_alive(defender):
             ohs = wmod.get("on_hit_status")
@@ -2170,7 +2182,7 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
         "absorbed": absorbed, "iron_absorbed": iron_absorbed,
         "status_applied": status_applied, "poison_applied": poison_applied, "poison_wasted": poison_wasted,
         "sneak": sneak_mult, "self_restored": self_restored, "infected": infected,
-        "infect_kind": infect_kind, "disease_id": disease_id, "lifesteal": lifesteal,
+        "infect_kind": infect_kind, "disease_id": disease_id, "lifesteal": lifesteal, "lifesteal_innate": lifesteal_innate,
         "aftermath": aftermath, "counter": counter,
     }
 

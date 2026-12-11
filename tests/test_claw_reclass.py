@@ -6,13 +6,15 @@
 物理爪「撕裂利爪」。同一把尺下拉米亞「魅惑爪擊」(電 + 電 DoT)也不符。
 
 修:
-  - 吸血鬼宗主「汲血爪擊」:去掉招式元素(frost)→ 物理傷害;命中後的 DoT 改流血(element bleed;傷 4 × 3 回合 @50% 沿用原冰 DoT 的數字)。
+  - 吸血鬼宗主「汲血爪擊」:去掉招式元素(frost)→ 物理傷害;命中後的 DoT 先改流血(element bleed;傷 4 × 3 回合 @50% 沿用原冰 DoT 的數字),
+    ~~流血~~〔同日稍後使用者「汲血爪擊 改成吸血好了」→ 去掉 on_hit、改 `lifesteal` 0.30(回血 = 造成傷害 × 30%,= 武器吸血的預設比例;
+    引擎規則見 `tests/test_natural_lifesteal.py`)〕。
   - 拉米亞「魅惑爪擊」:去掉招式元素(shock)→ 物理傷害;命中後改削弱(−25% 傷害 / 2 回合 —— 既有 weaken on_hit 最常見的組合;機率 40% 沿用原電 DoT)。
   - 冰霜巨魔「雙爪猛擊」(冰元素 22,無 on_hit)改名「霜爪猛擊」,元素不動(冰霜巨魔傷口結霜癒合 → 冰屬性的爪);另一隻怪的物理「雙爪猛擊」(23)不動,
     名字從此只指那條物理爪。
 實測(每被打中 1200 次的平均傷害,汲血爪擊 / 魅惑爪擊;黑檀甲每刀全新角色):無甲 30.48 / 18.04 → 31.10 / 18.43(舊版冰 / 電元素招會被玩家意志換算的魔抗層
 再減約 2%,物理招沒有這一層);黑檀甲 25.81 / 15.26(只靠套裝魔抗)→ 21.01 / 12.44(護甲);同元素抗 50%:15.20 / 9.01 → 31.10 / 18.43(冰 / 電抗不再縮爪傷);
-同元素抗 100%:0 / 0 → 31.10 / 18.43(冰 / 電免疫仍吃爪傷;流血不吃冰抗,削弱不吃電抗)。
+同元素抗 100%:0 / 0 → 31.10 / 18.43(冰 / 電免疫仍吃爪傷;削弱不吃電抗)。(汲血爪擊的流血 DoT 數字為先前版本;現為吸血。)
 """
 from tesrpg.gamedata import get_gamedata
 from tesrpg.creation import build_character
@@ -21,7 +23,7 @@ from tesrpg.systems import combat, inventory, magic, stats
 
 gd = get_gamedata()
 EBONY = ("ebony_cuirass", "ebony_helmet", "ebony_gauntlets", "ebony_boots")
-BLEED = {"status": "dot", "element": "bleed", "magnitude": 4, "turns": 3, "chance": 0.5}
+LIFESTEAL = 0.3
 WEAKEN = {"status": "weaken", "magnitude": 0.25, "turns": 2, "chance": 0.4}
 
 
@@ -49,11 +51,15 @@ def _player(armor=(), resist=None):
     return c
 
 
-def _hit(tid, name, c, seed=0):
+def _hit(tid, name, c, seed=0, foe_hp=None):
     foe = combat.spawn_creature(gd, tid, RNG(1))
+    if foe_hp is not None:
+        foe.health = foe_hp                                              # 先把怪打殘,吸血才補得進去(滿血補 0)
     atk = next(a for a in [foe.attack] + list(foe.attacks) if a["name"] == name)
     c.active_effects[:] = []
-    return combat.resolve_attack(foe, c, gd, _Always(seed), attack=atk)
+    r = combat.resolve_attack(foe, c, gd, _Always(seed), attack=atk)
+    r["_foe"] = foe
+    return r
 
 
 def _has(c, kind, **kw):
@@ -61,12 +67,13 @@ def _has(c, kind, **kw):
 
 
 # --- 1 資料 ----------------------------------------------------------------------------------
-def test_the_vampire_patriarchs_claw_is_physical_with_a_bleed():
+def test_the_vampire_patriarchs_claw_is_physical_with_a_lifesteal():
     copies = _copies("vampire_patriarch", "汲血爪擊")
     assert len(copies) == 2, len(copies)                                  # 後備單招 + 曲目各一份,都要改
     for a in copies:
         assert not a.get("element"), a
-        assert a["on_hit"] == BLEED, a["on_hit"]
+        assert "on_hit" not in a, a                                       # 流血 / 冰 DoT 都拿掉了,只剩吸血
+        assert a["lifesteal"] == LIFESTEAL, a
         assert a["damage"] == 25 and a["skill"] == 62, a
     names = {a["name"]: a for a in gd.bestiary["vampire_patriarch"]["attacks"]}
     assert not names["撕裂利爪"].get("element") and names["魅惑凝視"]["element"] == "magic"      # 同組其他招不動
@@ -95,16 +102,20 @@ def test_the_frost_trolls_claw_is_renamed_and_still_frost():
 
 
 # --- 2 行為 ----------------------------------------------------------------------------------
-def test_the_vampires_claw_hurts_through_frost_immunity_and_bleeds():
-    plain = _hit("vampire_patriarch", "汲血爪擊", c0 := _player())
+def test_the_vampires_claw_hurts_through_frost_immunity_and_drains():
+    plain = _hit("vampire_patriarch", "汲血爪擊", c0 := _player(), foe_hp=60)
     assert plain["hit"] and plain["damage"] > 0
-    assert _has(c0, "dot", element="bleed") and not _has(c0, "dot", element="frost")            # 流血,不再是冰 DoT
-    c1 = _player(resist={"frost": 100})                                                           # 冰免疫:修前整招 0 傷、冰 DoT 不掛
-    r = _hit("vampire_patriarch", "汲血爪擊", c1)
-    assert r["damage"] == plain["damage"] and _has(c1, "dot", element="bleed"), (r["damage"], plain["damage"])
+    want = min(int(round(plain["damage"] * LIFESTEAL)), plain["damage"])
+    assert plain["lifesteal"] == want > 0 and plain["lifesteal_innate"] is True, (plain["lifesteal"], want)
+    assert plain["_foe"].health == 60 + want                                                      # 血真的補到怪身上
+    assert not any(e.get("kind") == "dot" for e in c0.active_effects)                             # 沒有冰 DoT / 流血了
+    c1 = _player(resist={"frost": 100})                                                           # 冰免疫:修前整招 0 傷
+    r = _hit("vampire_patriarch", "汲血爪擊", c1, foe_hp=60)
+    assert r["damage"] == plain["damage"] and r["lifesteal"] == want, (r["damage"], plain["damage"])
     assert not r["absorbed"]
-    armored = _hit("vampire_patriarch", "汲血爪擊", _player(armor=EBONY))
+    armored = _hit("vampire_patriarch", "汲血爪擊", _player(armor=EBONY), foe_hp=60)
     assert armored["damage"] < plain["damage"], (armored["damage"], plain["damage"])             # 護甲擋得住爪傷
+    assert armored["lifesteal"] <= plain["lifesteal"]                                            # 傷害少 → 吸得也少
 
 
 def test_the_lamias_claw_hurts_through_shock_immunity_and_weakens():
@@ -157,8 +168,16 @@ def test_guards_fail_under_mutation():
             if a["name"] == "霜爪猛擊":
                 a["name"] = "雙爪猛擊"
 
-    assert not _mutate("vampire_patriarch", vampire_frost_back, (test_the_vampire_patriarchs_claw_is_physical_with_a_bleed,)), "frost back"
-    assert not _mutate("vampire_patriarch", vampire_frost_back, (test_the_vampires_claw_hurts_through_frost_immunity_and_bleeds,)), "frost back (behavior)"
+    def vampire_bleed_back(m):
+        for a in _each(m):
+            if a["name"] == "汲血爪擊":
+                a.pop("lifesteal", None)
+                a["on_hit"] = {"status": "dot", "element": "bleed", "magnitude": 4, "turns": 3, "chance": 0.5}
+
+    assert not _mutate("vampire_patriarch", vampire_frost_back, (test_the_vampire_patriarchs_claw_is_physical_with_a_lifesteal,)), "frost back"
+    assert not _mutate("vampire_patriarch", vampire_frost_back, (test_the_vampires_claw_hurts_through_frost_immunity_and_drains,)), "frost back (behavior)"
+    assert not _mutate("vampire_patriarch", vampire_bleed_back, (test_the_vampire_patriarchs_claw_is_physical_with_a_lifesteal,
+                                                                 test_the_vampires_claw_hurts_through_frost_immunity_and_drains)), "bleed back"
     assert not _mutate("lamia", lamia_shock_back, (test_the_lamias_claw_is_physical_with_a_weaken,)), "shock back"
     assert not _mutate("lamia", lamia_shock_back, (test_the_lamias_claw_hurts_through_shock_immunity_and_weakens,)), "shock back (behavior)"
     assert not _mutate("frost_troll", troll_old_name, (test_the_frost_trolls_claw_is_renamed_and_still_frost,)), "old name"

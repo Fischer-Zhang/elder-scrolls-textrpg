@@ -5498,13 +5498,7 @@
    "name": "汲血爪擊",
    "damage": 25,
    "skill": 62,
-   "on_hit": {
-    "status": "dot",
-    "element": "bleed",
-    "magnitude": 4,
-    "turns": 3,
-    "chance": 0.5
-   }
+   "lifesteal": 0.3
   },
   "attacks": [
    {
@@ -5512,13 +5506,7 @@
     "damage": 25,
     "skill": 62,
     "weight": 2,
-    "on_hit": {
-     "status": "dot",
-     "element": "bleed",
-     "magnitude": 4,
-     "turns": 3,
-     "chance": 0.5
-    }
+    "lifesteal": 0.3
    },
    {
     "name": "撕裂利爪",

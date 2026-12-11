@@ -3189,7 +3189,10 @@ def combat_event(ev: dict, gamedata: GameData) -> None:
     if ev.get("poison_wasted"):   # 無血肉之軀(毒免疫):沒有傷口可滲,塗層仍耗一次 —— 明說免得以為塗層無故消失
         lines.append(f"[grey62]武器上的{ev['poison_wasted']}對{ev['defender']}無效(沒有血肉可滲,毒液白費了)。[/]")
     if ev.get("lifesteal"):
-        lines.append(f"[red]🩸 兵刃汲血,{ev['attacker']} 回復了 {ev['lifesteal']} 點生命。[/]")
+        if ev.get("lifesteal_innate"):   # 怪物天生吸血招(吸血鬼宗主的汲血爪擊):汲的是對方的血,不是兵刃
+            lines.append(f"[red]🩸 {ev['attacker']} 汲取了 {ev['defender']} 的血,回復了 {ev['lifesteal']} 點生命。[/]")
+        else:
+            lines.append(f"[red]🩸 兵刃汲血,{ev['attacker']} 回復了 {ev['lifesteal']} 點生命。[/]")
     if ev.get("counter"):   # R206 閃身反打(閃過後的反擊):原本只悄悄扣敵血、玩家看不到發生了什麼
         ct = ev["counter"]
         dmg_txt = f"造成 {ct['damage']} 點傷害" if ct["damage"] > 0 else "卻傷不了對方"

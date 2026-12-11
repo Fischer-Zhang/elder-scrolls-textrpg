@@ -44,6 +44,8 @@ def atk_line(a):
         else:
             mag = f"({oh.get('magnitude')})" if oh.get("magnitude") else ""
             s += f"·{CC.get(st, st)}{mag}@{ch}%"
+    if a.get("lifesteal"):
+        s += f"·吸血{round(a['lifesteal'] * 100)}%"
     if a.get("infect"):
         kind = "狼化" if a.get("infect_kind") == "lycanthropy" else "吸血"
         s += f"·感染{kind}{round(a['infect'] * 100)}%"
@@ -110,6 +112,8 @@ BEHAVIOR = """## 行為系統(怪物怎麼打)
 - 不逃跑、不自我增益;法系/祭司怪會治療/護盾隊友(R87·換損攻擊);**帶召喚譜的 BOSS 會喚爪牙**(R134/R135:換損該回合攻擊 · 打完一波才召下一波 · 終身總量上限 · 殺王=爪牙潰散;爪牙無戰利品/擒魂/擊殺計數,不可復生取魂)。
 
 **② 命中附效**(打中玩家時):**元素**(無視物理護甲,吃元素抗性;火/冰/電另吃 magic 抗、毒/血不吃)· **DoT**(回合末扣血,玩家側同元素疊加上限 3)· **控場**(stagger/fear 等,經 R44 `magic.apply_control`)· **感染**(吸血鬼/狼人咬擊機率傳染,疾病抗性削減)。
+
+**②′ 天生吸血**(招式的 `lifesteal` 欄,圖鑑標 `吸血N%`):回血 = 造成傷害 × N%,夾在本擊實傷內與血上限,與武器吸血附魔同一條公式;無血肉之軀(白骨 / 構造 / 元素…)沒有血可汲 → 不回,玩家恆有血;打空 / 被吸收 / 完全免疫(傷害 0)不回。
 
 **③ 玩家防禦雙軌**(R43/R44):① 閃過/格擋(落空 → 連傷帶控全免)· ② 命中後 fear/paralyze 再吃意志(willpower)抵抗。被恐懼/麻痺的怪自己也跳過回合。
 
