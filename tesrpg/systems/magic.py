@@ -614,7 +614,7 @@ def cast(char: Character, gamedata: GameData, spell_id: str, rng: RNG,
                                     "source": SPELL_SHIELD_SOURCE})
         msg = f"{sp['name']}在你身上凝成護盾(護甲 +{mag},{eff['turns']} 回合)。" + _replaced_note(old)
 
-    elif kind == "ward":   # 神秘「結界」:吸收來襲法術/元素傷害的可耗盡池(吸魔變體按吸收量回魔)
+    elif kind == "ward":   # 神秘「結界」:吸收來襲法術類傷害(火/冰/電/魔法;毒不吃)的可耗盡池(吸魔變體按吸收量回魔)
         mag = round(eff["magnitude"] * power)
         old = occupied_slot(char, "ward")              # R218
         char.active_effects[:] = [e for e in char.active_effects if e.get("kind") != "ward"]  # 重施去重 → 不疊無敵
@@ -933,7 +933,7 @@ def shield_elemental_factor(char, gamedata: GameData, element: str | None) -> fl
 
 
 def consume_ward(char, dmg: float) -> tuple[float, int]:
-    """神秘結界:吸收來襲法術/元素傷害。扣減 ward magnitude(耗盡即失效),回傳
+    """神秘結界:吸收來襲法術類傷害(火 / 冰 / 電 / 魔法;毒不算,由呼叫端 `combat.resolve_attack` 依 `formulas.MAGIC_RESISTED_ELEMENTS` 判斷)。扣減 ward magnitude(耗盡即失效),回傳
     (剩餘傷害, 吸魔回魔量)。cast 端已重施去重 → 至多一道,取第一道未耗盡者。
     吸魔結界(absorb)按實際吸收量比例回魔;一般結界回魔 0。"""
     for e in char.active_effects:

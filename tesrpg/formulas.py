@@ -869,6 +869,11 @@ def prep_budget(scout_skill: int) -> int:
 
 # --- 抗性與元素 ---------------------------------------------------------
 MAGIC_ELEMENTS = ("fire", "frost", "shock")   # 受「magic」總抗性影響的學派元素
+# 「魔抗能抵抗的全部傷害類型」= 火 / 冰 / 電(元素層 × 魔抗層)+ 魔法(只吃魔抗層)= 法術類;毒 / 疾病只吃自己的抗性、魔抗對它們無效 → 不是法術類。
+# 使用者 2026-12-11 的定義:「火 / 冰 / 電 會被元素抗、魔抗抵抗;毒與疾病只吃自己的抗性;魔法只吃魔抗層」。
+# 巨魔像座 / 布萊頓龍皮的吸收與神秘結界(`combat.resolve_attack` 元素分支)只認這個集合 —— 由 MAGIC_ELEMENTS 推得、不另列一份,
+# `resist_multiplier` 改了哪些元素吃魔抗,吸收範圍自動跟著走(`tests/test_monster_on_hit_vs_absorbing_player.py` 用行為對帳)。
+MAGIC_RESISTED_ELEMENTS = MAGIC_ELEMENTS + ("magic",)
 
 # R123 聖騎士反死靈改制:治療能量對不死是烈焰(正典 —— 治療 = 生命能量,療活物、焚亡者)。
 # 治療法術(minor_heal/heal/close_wounds·smite_undead)指向不死敵 → 造傷 = 回復量 × 此係數 × 威力(element magic)。

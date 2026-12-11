@@ -1,6 +1,7 @@
 """怪物招式附帶狀態(on_hit)與感染 / 疾病 × 玩家的「吸收」(2026-12-10 續三;使用者「做,照你的建議」;對抗審查後續見 handoff 同節)。
 
-「吸收」= 巨魔像座星座(50%)與布萊頓種族龍皮(25%):被元素 / 魔法招式命中時,把那一擊吸收成法力,傷害 0。
+「吸收」= 巨魔像座星座(50%)與布萊頓種族龍皮(25%):被**法術類**招式(火 / 冰 / 電 / 魔法 = 魔抗能抵抗的)命中時,把那一擊吸收成法力,傷害 0。
+**毒不算**(2026-12-11 起,見範圍 2 與「4b」):毒只吃自己的抗性、魔抗無效,不是法術類 → 毒元素招不被吸收,神秘結界也不先吃它。
 修前:傷害 0、回了法力,招式附帶的狀態(燃燒 / 恐懼 / 削弱 / 踉蹌…)卻照原機率掛上 —— 實測古龍「烈焰吐息」打巨魔像座:被吸收的
 1,397 擊中燃燒掛上 713 次(51%),沒被吸收的 703 / 1,363(52%),吸不吸收對狀態毫無影響;而「完全免疫」(抗性 100)是傷害 0 **且**
 狀態不掛(見 test_monster_on_hit_vs_immune_player.py),兩者不一致,戰報同一擊還先寫「吸收了來襲的魔法,化為法力!」再寫「中了火焰!」。
@@ -10,13 +11,17 @@
 範圍(使用者決定,測試釘住):
   1. 只有「被吸收」的那一擊。吸魔結界(神秘法術)是「池子先吃一段傷害、吃不完照扣」,不是整招被吸走 → 不動,狀態照掛。
      護盾 / 鐵布衫 / 格擋只是減傷,也不算吸收,狀態照掛(對抗審查資訊項;`test_other_damage_reductions_are_not_absorption`)。
-  2. 吸收分支只看「招式本身的元素」:招式沒元素(物理牙咬 + 毒…)不會被吸收 → 狀態照掛。
+  2. 吸收分支只看「招式本身的元素」,且只認魔抗能抵抗的火 / 冰 / 電 / 魔法(`formulas.MAGIC_RESISTED_ELEMENTS`):招式沒元素(物理牙咬 + 毒…)
+     不會被吸收 → 狀態照掛;**毒元素招**(毒牙突咬、毒液噴吐…共 29 條 / 24 隻怪)也不進吸收,神秘結界同樣不先吃它 —— 使用者 2026-12-11
+     「現在定義:火 / 冰 / 電 會被元素抗、魔抗抵抗;毒與疾病只吃自己的抗性;魔法只吃魔抗層」→「做」。修前它們照吸:毒牙突咬每被打中 1000 次,
+     巨魔像座吸走 504 次(回 2,571 法力)、布萊頓 250 次(回 1,293);修後與一般玩家逐項相同。
   3. 「元素招帶哪些命中後附帶」用白名單守住(`test_elemental_attacks_carry_only_riders_the_absorb_gate_knows`):日後新增欄位要先決定被吸收時作不作廢。
 
 掃描口徑:**一律用 `_bestiary_attacks.all_attacks`**(曲目每一招 + 單招怪 / 與曲目不同的後備單招)。原版只掃 `attacks` 陣列,漏掉 25 隻只有單招
 `attack` 的怪 —— 「0 / 166 帶 infect / disease」「250 條 on_hit」都是那個漏掃口徑的數字(對抗審查 D1 / D2)。
 """
 from _bestiary_attacks import all_attacks, live
+from tesrpg import formulas
 from tesrpg.creation import build_character
 from tesrpg.gamedata import get_gamedata
 from tesrpg.rng import RNG
@@ -24,6 +29,7 @@ from tesrpg.systems import combat, mastery, race_ability, stats
 
 gd = get_gamedata()
 ELEMENTS = ("fire", "frost", "shock", "poison", "magic")           # 測試自己的一份:清單被誤改時別跟著一起變
+SPELL_LIKE = ("fire", "frost", "shock", "magic")                   # 魔抗能抵抗的 = 可被吸收 / 被結界先吃的(同上,自己的一份;毒不在內)
 SOFT = ("dot", "weaken", "slow", "benumb", "stagger")              # 一般玩家身上必定掛得上的種類
 HARD = ("fear", "paralyze")                                        # 另吃意志抵抗:沒被吸收也不一定掛得上
 SENTINEL = 0.123456                                                # 別處不會出現的機率,用來認出「on_hit / 傳染的機率判定」
@@ -52,10 +58,11 @@ class _Spy(RNG):
 
 
 ALL = all_attacks(gd)                                              # (怪物 id, where, 招式)
-ABSORBABLE = [(t, w, a, a["on_hit"]) for t, w, a in ALL if a.get("element") and a.get("on_hit")]       # 招式本身有元素 → 走吸收分支
+ABSORBABLE = [(t, w, a, a["on_hit"]) for t, w, a in ALL if a.get("element") in SPELL_LIKE and a.get("on_hit")]   # 招式是法術類元素 → 走吸收分支
+POISON_ATTACKS = [(t, w, a) for t, w, a in ALL if a.get("element") == "poison"]                         # 毒元素招:不進吸收 / 結界
 NO_ELEMENT = [(t, w, a, a["on_hit"]) for t, w, a in ALL
               if not a.get("element") and a.get("on_hit") and a["on_hit"]["status"] in SOFT]
-CARRIES_DISEASE = [(t, w, a) for t, w, a in ALL if a.get("element") and (a.get("infect") or a.get("disease"))]
+CARRIES_DISEASE = [(t, w, a) for t, w, a in ALL if a.get("element") in SPELL_LIKE and (a.get("infect") or a.get("disease"))]
 STATUSES = sorted({oh["status"] for _t, _w, _a, oh in ABSORBABLE})
 
 
@@ -121,12 +128,14 @@ def test_the_premise_both_absorbers_exist_and_the_attack_set_is_broad():
     assert race_ability.dragonskin_chance(_player(race="breton"), gd) > 0       # 布萊頓龍皮存在
     assert race_ability.dragonskin_chance(_player(), gd) == 0                   # 對照:一般玩家沒有
     els = {a["element"] for _t, _w, a, _o in ABSORBABLE}
-    assert set(ELEMENTS) <= els, els
+    assert set(SPELL_LIKE) <= els and "poison" not in els, els                 # 可被吸收的 = 火 / 冰 / 電 / 魔法四種,毒不在內
     assert {"dot", "weaken", "stagger", "benumb", "fear", "paralyze"} <= set(STATUSES), STATUSES   # 軟控 + 兩種硬控都在資料裡
-    assert len(ABSORBABLE) >= 100, len(ABSORBABLE)
+    assert len(ABSORBABLE) >= 80, len(ABSORBABLE)
     assert len(NO_ELEMENT) >= 30, len(NO_ELEMENT)
     assert any(w == "attack" for _t, w, _a, _o in ABSORBABLE)                  # 單招怪(只有 `attack`)也在掃描範圍內(對抗審查 D2)
-    assert CARRIES_DISEASE, "資料裡沒有『元素招 + 疾病』了:`test_an_absorbed_hit_does_not_infect…` 靠它,要改成合成招"
+    assert CARRIES_DISEASE, "資料裡沒有『法術類元素招 + 疾病』了:`test_an_absorbed_hit_does_not_infect…` 靠它,要改成合成招"
+    assert len(POISON_ATTACKS) >= 25 and any(a.get("on_hit") for _t, _w, a in POISON_ATTACKS), len(POISON_ATTACKS)   # 毒元素招存在、有帶狀態的
+    assert any(a.get("disease") for _t, _w, a in POISON_ATTACKS), "資料裡沒有『毒元素招 + 疾病』了:新守衛靠它驗「毒招仍傳病」"
 
 
 # --- 2 被吸收的那一擊 -----------------------------------------------------------------
@@ -150,7 +159,8 @@ def test_an_absorbed_hit_deals_nothing_and_carries_no_status():
 
 def test_an_absorbed_hit_does_not_infect():
     """對抗審查 D1:jungle_toad / moor_witch / sand_adder 的單招是元素招 + 疾病(witbane / brain_rot / ataxia)。被吸收的那一擊不傳病;
-    對照:同一招打一般玩家(`_Always`)必染病 —— 證明上面的「沒染」是吸收擋下的,不是這一招本來就傳不了。"""
+    對照:同一招打一般玩家(`_Always`)必染病 —— 證明上面的「沒染」是吸收擋下的,不是這一招本來就傳不了。
+    (2026-12-11 起毒蛙 / 響尾蛇是毒元素招、不再被吸收,照常傳病 —— 由 `test_poison_element_attacks_are_never_absorbed` 守;這裡只剩法術類的沼地女巫。)"""
     for label, mk in ABSORBERS:
         c = mk()
         for tid, where, _a in CARRIES_DISEASE:
@@ -194,10 +204,10 @@ def test_an_absorbed_hit_does_not_roll_the_on_hit_or_infection_chance():
         assert SENTINEL in rng.rolls, status
     dis = {"id": "witbane", "chance": SENTINEL}
     for label, mk in ABSORBERS:
-        foe, atk = _bandit_with("poison", None, disease=dis)
+        foe, atk = _bandit_with("frost", None, disease=dis)
         r, rng = _swing(foe, atk, mk(), _Spy)
         assert r["absorbed"] and SENTINEL not in rng.rolls, label
-    foe, atk = _bandit_with("poison", None, disease=dis)
+    foe, atk = _bandit_with("frost", None, disease=dis)
     _r, rng = _swing(foe, atk, _player(), _Spy)
     assert SENTINEL in rng.rolls
     for label, mk in ABSORBERS:                                    # 吸血 / 狼人感染(`infect`)走另一段,同樣不擲
@@ -300,6 +310,72 @@ def test_other_damage_reductions_are_not_absorption():
     assert not r["absorbed"] and _has(m, "stagger"), "鐵布衫"
 
 
+# --- 4b 毒不進吸收與結界(2026-12-11,使用者「現在定義…」→「做」)----------------------------
+def test_the_resist_definition_the_absorb_rule_rests_on():
+    """使用者的定義(2026-12-11):火 / 冰 / 電 會被元素抗、魔抗抵抗;毒與疾病只吃自己的抗性;魔法只吃魔抗層。吸收 / 結界的範圍由它推得,
+    所以先把這三句釘成行為(`formulas.resist_multiplier`),後面的吸收測試再與它對帳。"""
+    rm = formulas.resist_multiplier
+    for el in ("fire", "frost", "shock"):
+        assert rm({"magic": 50}, el) == 0.5 and rm({el: 50}, el) == 0.5, el        # 兩層都抵抗
+        assert rm({el: 50, "magic": 50}, el) == 0.25, el                            # 相乘,不相加
+    for el in ("poison", "disease"):
+        assert rm({"magic": 100}, el) == 1.0, el                                    # 魔抗對它們無效
+        assert rm({el: 50}, el) == 0.5, el                                          # 只吃自己的
+    assert rm({"fire": 100, "frost": 100, "shock": 100, "poison": 100}, "magic") == 1.0     # 魔法不吃元素層 / 毒抗
+    assert rm({"magic": 50}, "magic") == 0.5 and rm({"magic": 100}, "magic") == 0.0         # 只吃魔抗層
+
+
+def test_poison_element_attacks_are_never_absorbed():
+    """毒元素招(毒牙突咬、毒液噴吐…共 29 條 / 24 隻怪)× 兩個吸收來源:rng 一律過(法術類在這裡一定被吸收)卻**一次都不被吸收**、不回法力,
+    結果(傷害、附帶狀態、疾病)與一般玩家逐項相同 —— 證明巨魔像座 / 布萊頓對毒招沒有任何特殊待遇;毒蛙 / 響尾蛇的疾病照傳。"""
+    plain = _player()
+    diseased = 0
+    for tid, where, _a in POISON_ATTACKS:
+        foe, atk = _foe(tid, where)
+        want, _rng = _swing(foe, atk, plain)
+        diseased += int(bool(want["infected"]))
+        for label, mk in ABSORBERS:
+            c = mk()
+            foe, atk = _foe(tid, where)
+            r, _rng = _swing(foe, atk, c)
+            here = (label, tid, atk["name"])
+            assert not r["absorbed"], here
+            assert c.magicka == 0, here
+            for k in ("damage", "status_applied", "infected", "infect_kind", "disease_id"):
+                assert r[k] == want[k], (here, k, r[k], want[k])
+    assert diseased >= 2, diseased                                  # 前提:毒蛙 / 響尾蛇打一般玩家確實染病(沒被這個測試空轉掉)
+
+
+def test_the_ward_soaks_spell_like_damage_but_not_poison():
+    """神秘結界(`magic.consume_ward`)只先吃法術類傷害:同一道大池子,火 / 冰 / 電 / 魔法招把池子吃掉一段、傷害 0;毒招照常結算(池子原封不動、
+    傷害照扣)。用一般玩家(不吸收)隔開被動吸收的影響。"""
+    for el in SPELL_LIKE + ("poison",):
+        ward = {"kind": "ward", "magnitude": 10 ** 6, "turns": 5, "absorb": 0.5}
+        foe, atk = _bandit_with(el, None, damage=20)
+        r, _rng = _swing(foe, atk, _player(), effects=[ward])
+        assert not r["absorbed"], el
+        if el in SPELL_LIKE:
+            assert ward["magnitude"] < 10 ** 6 and r["damage"] == 0, (el, ward["magnitude"], r["damage"])
+        else:
+            assert ward["magnitude"] == 10 ** 6 and r["damage"] > 0, (el, ward["magnitude"], r["damage"])
+
+
+def test_absorption_covers_exactly_the_elements_the_magic_resist_covers():
+    """行為對帳:一個元素「會被魔抗抵抗」⇔「真的揮一刀會被巨魔像座 / 布萊頓吸收」⇔ 在 `formulas.MAGIC_RESISTED_ELEMENTS` 裡。三件事從三個角度量
+    (抗性函式、實揮、常數本身),任何一邊被改歪就紅 —— 日後 `resist_multiplier` 讓更多 / 更少元素吃魔抗,吸收範圍要跟著走。"""
+    by_resist = {el for el in ELEMENTS if formulas.resist_multiplier({"magic": 50}, el) < 1.0}
+    assert by_resist == set(SPELL_LIKE), by_resist
+    for label, mk in ABSORBERS:
+        by_swing = set()
+        for el in ELEMENTS:
+            foe, atk = _bandit_with(el, None)
+            r, _rng = _swing(foe, atk, mk())
+            if r["absorbed"]:
+                by_swing.add(el)
+        assert by_swing == by_resist, (label, by_swing)
+    assert set(formulas.MAGIC_RESISTED_ELEMENTS) == by_resist, formulas.MAGIC_RESISTED_ELEMENTS
+
+
 # --- 5 資料守衛 -----------------------------------------------------------------------
 def test_elemental_attacks_carry_only_riders_the_absorb_gate_knows():
     """吸收閘管的「命中後附帶」只有 on_hit(`_on_hit_nullified(absorbed=)`)與 infect / disease(`resolve_attack` 的傳染兩段)。元素招若日後出現
@@ -350,7 +426,19 @@ def test_guards_fail_under_mutation():
     # 布萊頓龍皮失效 → 掃描的前提(確實被吸收)要紅:證明掃描真的走到龍皮這個來源
     assert not _swap(race_ability, "dragonskin_chance", lambda c, g: 0.0,
                      (test_an_absorbed_hit_deals_nothing_and_carries_no_status,)), "dragonskin off"
-    # 感染 / 疾病的傳染閘、護盾鐵布衫當吸收、吸收不回法力改的是呼叫端 / 分支而非可替換的函式,在修改原始碼的副本上驗(見 handoff)。
+    # 毒也進吸收 / 結界(把毒加回集合)→ 毒不吸、結界不吃毒、行為對帳都要紅;集合漏了魔法 / 冰 → 吸收掃描與行為對帳要紅
+    for probe in (test_poison_element_attacks_are_never_absorbed,
+                  test_the_ward_soaks_spell_like_damage_but_not_poison,
+                  test_absorption_covers_exactly_the_elements_the_magic_resist_covers):
+        assert not _swap(formulas, "MAGIC_RESISTED_ELEMENTS", tuple(ELEMENTS), (probe,)), ("poison back in", probe.__name__)
+    assert not _swap(formulas, "MAGIC_RESISTED_ELEMENTS", ("fire", "frost", "shock"),
+                     (test_absorption_covers_exactly_the_elements_the_magic_resist_covers,
+                      test_an_absorbed_hit_deals_nothing_and_carries_no_status)), "magic dropped"
+    assert not _swap(formulas, "MAGIC_RESISTED_ELEMENTS", ("fire", "shock", "magic"),
+                     (test_absorption_covers_exactly_the_elements_the_magic_resist_covers,
+                      test_an_absorbed_hit_deals_nothing_and_carries_no_status)), "frost dropped"
+    # 感染 / 疾病的傳染閘、護盾鐵布衫當吸收、吸收不回法力、巨魔像座 / 布萊頓 / 結界三處各自漏掉 `_spell_like` 條件,改的是呼叫端 / 分支而非可替換的函式,
+    # 在修改原始碼的副本上驗(見 handoff)。
 
 
 def run():

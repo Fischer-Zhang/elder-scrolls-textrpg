@@ -594,6 +594,8 @@ def _apply_dot_capped(target, eff) -> None:
 # 同一道閘也管「被吸收」:巨魔像座 / 布萊頓龍皮把那一擊吸收成法力(傷害 0)→ 整招沒作用,附帶狀態一併不掛〔感染 / 疾病的傳染在 `resolve_attack` 另行擋,見 D1〕(2026-12-10 續三,使用者
 # 「做,照你的建議」;修前吸收的命中燃燒仍掛上 51%、沒吸收的 52%,與「完全免疫 = 傷害 0 且狀態不掛」不一致,戰報還同一擊先寫「吸收了來襲的魔法」
 # 再寫「中了火焰」)。吸魔結界(`magic.consume_ward`:池子先吃一段傷害、吃不完照扣)不是整招被吸走 → 不動,測試釘住。
+# 吸收(與結界)只對法術類 —— `formulas.MAGIC_RESISTED_ELEMENTS`(火 / 冰 / 電 / 魔法,即魔抗能抵抗的);毒元素招不進吸收、結界也不先吃它
+# (2026-12-11,使用者「現在定義…」→「做」),所以被吸收的一定是這四種元素的招;毒的完全免疫仍照上面的免疫判準(`_PLAYER_ON_HIT_IMMUNITY_ELEMENTS` 含 "poison")。
 _PLAYER_ON_HIT_IMMUNITY_ELEMENTS = ("fire", "frost", "shock", "poison", "magic")
 
 
@@ -605,8 +607,8 @@ def _on_hit_element(atk, oh):
 
 def _on_hit_nullified(defender, atk, oh, gamedata, absorbed=False) -> bool:
     """這一擊的 on_hit 附帶狀態要不要作廢:
-    ① `absorbed`(本擊被巨魔像座 / 布萊頓龍皮吸收成法力)→ 整招沒作用,狀態也不掛(感染 / 疾病另在 `resolve_attack` 擋)。吸收分支只在「招式本身有元素」時走,
-       故被吸收的一定是元素 / 魔法招式;只有玩家會吸收,敵人 / 盟友這邊恆為 False。
+    ① `absorbed`(本擊被巨魔像座 / 布萊頓龍皮吸收成法力)→ 整招沒作用,狀態也不掛(感染 / 疾病另在 `resolve_attack` 擋)。吸收分支只在招式元素屬
+       `formulas.MAGIC_RESISTED_ELEMENTS`(火 / 冰 / 電 / 魔法)時走,毒不進,故被吸收的一定是這四種元素的招;只有玩家會吸收,敵人 / 盟友這邊恆為 False。
     ② 防守方對這個 on_hit 的元素完全免疫 → 不掛(傷害已因抗性算成 0,狀態也不該中:冰魂不會被冰凍麻、火抗 100 的人不會被火焰詛咒削弱)。
        防守方是玩家 → 只認 `_PLAYER_ON_HIT_IMMUNITY_ELEMENTS`;敵人 / 盟友(召喚物 → 敵人的 on_hit)→ 一般判準 `magic.element_immune`。"""
     if absorbed:
@@ -1599,14 +1601,17 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
         raw *= getattr(attacker, "summon_power", 1.0)   # R105 召喚物傷害隨召喚主 conjuration 威力成長(非召喚者無此屬性 → ×1.0 byte-identical)
 
         if atk_element:
-            # 元素攻擊:無視物理護甲,改吃元素抗性;巨魔像座可吸收為法力
+            # 元素攻擊:無視物理護甲,改吃元素抗性;**法術類**(魔抗能抵抗的:火 / 冰 / 電 / 魔法,`formulas.MAGIC_RESISTED_ELEMENTS`)才可被巨魔像座吸收為法力、
+            # 被神秘結界先吃;毒(只吃自己的抗性、魔抗無效)不是法術類 → 不進吸收與結界,照常吃毒抗結算(2026-12-11,使用者「現在定義…」→「做」)。
             # (被吸收的一擊整招沒作用:傷害 0 之外,on_hit 附帶狀態也不掛,見 `_on_hit_nullified(absorbed=)`)
-            if _is_player(defender) and defender.birthsign == "atronach" and rng.chance(0.5):
+            # 🔴 `_spell_like` 排在每個吸收條件的最前面:毒招短路 → 不擲吸收的 rng;法術類招式的擲骰順序與修前完全相同。
+            _spell_like = atk_element in formulas.MAGIC_RESISTED_ELEMENTS
+            if _spell_like and _is_player(defender) and defender.birthsign == "atronach" and rng.chance(0.5):
                 gain = int(round(raw))
                 defender.magicka = min(defender.max_magicka, defender.magicka + gain)
                 absorbed = True
                 dmg = 0.0
-            elif (_is_player(defender)
+            elif (_spell_like and _is_player(defender)
                   and (_ds := race_ability.dragonskin_chance(defender, gamedata)) > 0
                   and rng.chance(_ds)):
                 # 布萊頓龍皮(R61):來襲元素/魔法吸收為法力(比照巨魔像座)。
@@ -1622,7 +1627,7 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
                 # 範圍 = 敵方直擊的元素傷害;DoT 跳傷 / 毒 / 疾病 / 魔法元素不走此路徑。
                 mult *= magic.shield_elemental_factor(defender, gamedata, atk_element)
                 dmg = magic._scaled_damage(raw, mult)
-                if _is_player(defender):   # 神秘「結界」:先吃法術/元素傷,吸魔結界按吸收量回魔(可耗盡池)
+                if _spell_like and _is_player(defender):   # 神秘「結界」:先吃法術類傷害(火/冰/電/魔法;毒不吃),吸魔結界按吸收量回魔(可耗盡池)
                     dmg, refunded = magic.consume_ward(defender, dmg)
                     if refunded:
                         defender.magicka = min(defender.max_magicka, defender.magicka + refunded)
