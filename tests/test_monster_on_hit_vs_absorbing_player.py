@@ -2,6 +2,8 @@
 
 「吸收」= 巨魔像座星座(50%)與布萊頓種族龍皮(25%):被**法術類**招式(火 / 冰 / 電 / 魔法 = 魔抗能抵抗的)命中時,把那一擊吸收成法力,傷害 0。
 **毒不算**(2026-12-11 起,見範圍 2 與「4b」):毒只吃自己的抗性、魔抗無效,不是法術類 → 毒元素招不被吸收,神秘結界也不先吃它。
+(同日稍後,毒牙 / 毒刺 / 毒爪 / 纏絞這 16 條身體接觸的招又改成「物理傷害 + 毒 DoT」,不再是毒元素招 —— 見 `test_poison_body_attacks_physical.py`;
+留在毒元素招的只剩噴吐 / 吐息 / 孢子 / 黏液 / 咒擊 / 爆發 這類 13 條 / 9 隻怪。物理招本來就不進吸收。)
 修前:傷害 0、回了法力,招式附帶的狀態(燃燒 / 恐懼 / 削弱 / 踉蹌…)卻照原機率掛上 —— 實測古龍「烈焰吐息」打巨魔像座:被吸收的
 1,397 擊中燃燒掛上 713 次(51%),沒被吸收的 703 / 1,363(52%),吸不吸收對狀態毫無影響;而「完全免疫」(抗性 100)是傷害 0 **且**
 狀態不掛(見 test_monster_on_hit_vs_immune_player.py),兩者不一致,戰報同一擊還先寫「吸收了來襲的魔法,化為法力!」再寫「中了火焰!」。
@@ -12,7 +14,7 @@
   1. 只有「被吸收」的那一擊。吸魔結界(神秘法術)是「池子先吃一段傷害、吃不完照扣」,不是整招被吸走 → 不動,狀態照掛。
      護盾 / 鐵布衫 / 格擋只是減傷,也不算吸收,狀態照掛(對抗審查資訊項;`test_other_damage_reductions_are_not_absorption`)。
   2. 吸收分支只看「招式本身的元素」,且只認魔抗能抵抗的火 / 冰 / 電 / 魔法(`formulas.MAGIC_RESISTED_ELEMENTS`):招式沒元素(物理牙咬 + 毒…)
-     不會被吸收 → 狀態照掛;**毒元素招**(毒牙突咬、毒液噴吐…共 29 條 / 24 隻怪)也不進吸收,神秘結界同樣不先吃它 —— 使用者 2026-12-11
+     不會被吸收 → 狀態照掛;**毒元素招**(2026-12-11 當時 29 條 / 24 隻怪,含毒牙突咬、毒液噴吐;其中 16 條身體接觸的招稍後改成物理 + 毒 DoT,現餘 13 條 / 9 隻怪)也不進吸收,神秘結界同樣不先吃它 —— 使用者 2026-12-11
      「現在定義:火 / 冰 / 電 會被元素抗、魔抗抵抗;毒與疾病只吃自己的抗性;魔法只吃魔抗層」→「做」。修前它們照吸:毒牙突咬每被打中 1000 次,
      巨魔像座吸走 504 次(回 2,571 法力)、布萊頓 250 次(回 1,293);修後與一般玩家逐項相同。
   3. 「元素招帶哪些命中後附帶」用白名單守住(`test_elemental_attacks_carry_only_riders_the_absorb_gate_knows`):日後新增欄位要先決定被吸收時作不作廢。
@@ -134,7 +136,7 @@ def test_the_premise_both_absorbers_exist_and_the_attack_set_is_broad():
     assert len(NO_ELEMENT) >= 30, len(NO_ELEMENT)
     assert any(w == "attack" for _t, w, _a, _o in ABSORBABLE)                  # 單招怪(只有 `attack`)也在掃描範圍內(對抗審查 D2)
     assert CARRIES_DISEASE, "資料裡沒有『法術類元素招 + 疾病』了:`test_an_absorbed_hit_does_not_infect…` 靠它,要改成合成招"
-    assert len(POISON_ATTACKS) >= 25 and any(a.get("on_hit") for _t, _w, a in POISON_ATTACKS), len(POISON_ATTACKS)   # 毒元素招存在、有帶狀態的
+    assert len(POISON_ATTACKS) >= 10 and any(a.get("on_hit") for _t, _w, a in POISON_ATTACKS), len(POISON_ATTACKS)   # 毒元素招存在、有帶狀態的(噴吐 / 吐息 / 孢子 / 黏液 / 咒擊 / 爆發類)
     assert any(a.get("disease") for _t, _w, a in POISON_ATTACKS), "資料裡沒有『毒元素招 + 疾病』了:新守衛靠它驗「毒招仍傳病」"
 
 
@@ -326,8 +328,8 @@ def test_the_resist_definition_the_absorb_rule_rests_on():
 
 
 def test_poison_element_attacks_are_never_absorbed():
-    """毒元素招(毒牙突咬、毒液噴吐…共 29 條 / 24 隻怪)× 兩個吸收來源:rng 一律過(法術類在這裡一定被吸收)卻**一次都不被吸收**、不回法力,
-    結果(傷害、附帶狀態、疾病)與一般玩家逐項相同 —— 證明巨魔像座 / 布萊頓對毒招沒有任何特殊待遇;毒蛙 / 響尾蛇的疾病照傳。"""
+    """毒元素招(噴吐 / 吐息 / 孢子 / 黏液 / 咒擊 / 爆發類,現 13 條 / 9 隻怪;含叢林毒蛙的毒液噴吐)× 兩個吸收來源:rng 一律過(法術類在這裡一定被吸收)
+    卻**一次都不被吸收**、不回法力,結果(傷害、附帶狀態、疾病)與一般玩家逐項相同 —— 證明巨魔像座 / 布萊頓對毒招沒有任何特殊待遇;毒蛙的疾病照傳。"""
     plain = _player()
     diseased = 0
     for tid, where, _a in POISON_ATTACKS:
@@ -343,7 +345,7 @@ def test_poison_element_attacks_are_never_absorbed():
             assert c.magicka == 0, here
             for k in ("damage", "status_applied", "infected", "infect_kind", "disease_id"):
                 assert r[k] == want[k], (here, k, r[k], want[k])
-    assert diseased >= 2, diseased                                  # 前提:毒蛙 / 響尾蛇打一般玩家確實染病(沒被這個測試空轉掉)
+    assert diseased >= 1, diseased                                  # 前提:毒蛙打一般玩家確實染病(沒被這個測試空轉掉;響尾蛇已改物理,見 test_poison_body_attacks_physical.py)
 
 
 def test_the_ward_soaks_spell_like_damage_but_not_poison():

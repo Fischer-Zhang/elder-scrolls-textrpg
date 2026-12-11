@@ -1469,7 +1469,6 @@
    "name": "巨顎撕咬",
    "damage": 26,
    "skill": 58,
-   "element": "poison",
    "on_hit": {
     "status": "dot",
     "element": "poison",
@@ -1483,7 +1482,6 @@
     "name": "巨顎撕咬",
     "damage": 26,
     "skill": 58,
-    "element": "poison",
     "weight": 2,
     "on_hit": {
      "status": "dot",
@@ -2259,7 +2257,6 @@
    "name": "撕咬注毒",
    "damage": 34,
    "skill": 66,
-   "element": "poison",
    "on_hit": {
     "status": "dot",
     "element": "poison",
@@ -2273,7 +2270,6 @@
     "name": "撕咬注毒",
     "damage": 34,
     "skill": 66,
-    "element": "poison",
     "weight": 2,
     "on_hit": {
      "status": "dot",
@@ -3626,7 +3622,6 @@
    "name": "突咬",
    "damage": 8,
    "skill": 38,
-   "element": "poison",
    "on_hit": {
     "status": "dot",
     "element": "poison",
@@ -3668,7 +3663,6 @@
    "name": "腐爛撕抓",
    "damage": 13,
    "skill": 44,
-   "element": "poison",
    "on_hit": {
     "status": "dot",
     "element": "poison",
@@ -3682,7 +3676,6 @@
     "name": "腐爛撕抓",
     "damage": 13,
     "skill": 44,
-    "element": "poison",
     "weight": 2,
     "on_hit": {
      "status": "dot",
@@ -5894,7 +5887,6 @@
    "name": "毒尾突刺",
    "damage": 8,
    "skill": 38,
-   "element": "poison",
    "on_hit": {
     "status": "dot",
     "element": "poison",
@@ -6622,7 +6614,6 @@
    "name": "纏絞毒鞭",
    "damage": 9,
    "skill": 40,
-   "element": "poison",
    "on_hit": {
     "status": "dot",
     "element": "poison",
@@ -6668,7 +6659,6 @@
    "name": "荊棘毒刺",
    "damage": 15,
    "skill": 52,
-   "element": "poison",
    "on_hit": {
     "status": "dot",
     "element": "poison",
@@ -6682,7 +6672,6 @@
     "name": "荊棘毒刺",
     "damage": 15,
     "skill": 52,
-    "element": "poison",
     "weight": 2,
     "on_hit": {
      "status": "dot",
@@ -6811,7 +6800,6 @@
    "name": "劇毒撕咬",
    "damage": 18,
    "skill": 56,
-   "element": "poison",
    "on_hit": {
     "status": "dot",
     "element": "poison",
@@ -6825,7 +6813,6 @@
     "name": "劇毒撕咬",
     "damage": 18,
     "skill": 56,
-    "element": "poison",
     "weight": 2,
     "on_hit": {
      "status": "dot",
@@ -6896,7 +6883,6 @@
    "name": "萬藤絞殺",
    "damage": 26,
    "skill": 64,
-   "element": "poison",
    "on_hit": {
     "status": "dot",
     "element": "poison",
@@ -6910,7 +6896,6 @@
     "name": "萬藤絞殺",
     "damage": 26,
     "skill": 64,
-    "element": "poison",
     "weight": 2,
     "on_hit": {
      "status": "dot",
@@ -7003,7 +6988,6 @@
    "name": "糖蜜纏絞",
    "damage": 9,
    "skill": 40,
-   "element": "poison",
    "on_hit": {
     "status": "dot",
     "element": "poison",
@@ -7131,7 +7115,6 @@
    "name": "瘋狂撕咬",
    "damage": 15,
    "skill": 54,
-   "element": "poison",
    "on_hit": {
     "status": "dot",
     "element": "poison",
@@ -7145,7 +7128,6 @@
     "name": "瘋狂撕咬",
     "damage": 15,
     "skill": 54,
-    "element": "poison",
     "weight": 2,
     "on_hit": {
      "status": "dot",
@@ -7208,7 +7190,6 @@
    "name": "撲擊毒爪",
    "damage": 18,
    "skill": 56,
-   "element": "poison",
    "on_hit": {
     "status": "dot",
     "element": "poison",
@@ -7222,7 +7203,6 @@
     "name": "撲擊毒爪",
     "damage": 18,
     "skill": 56,
-    "element": "poison",
     "weight": 2,
     "on_hit": {
      "status": "dot",
@@ -7369,7 +7349,6 @@
    "name": "腐毒巨口",
    "damage": 26,
    "skill": 64,
-   "element": "poison",
    "on_hit": {
     "status": "dot",
     "element": "poison",
@@ -7383,7 +7362,6 @@
     "name": "腐毒巨口",
     "damage": 26,
     "skill": 64,
-    "element": "poison",
     "weight": 2,
     "on_hit": {
      "status": "dot",
@@ -8959,7 +8937,6 @@
    "name": "毒牙突咬",
    "damage": 6,
    "skill": 38,
-   "element": "poison",
    "on_hit": {
     "status": "dot",
     "element": "poison",
@@ -11476,7 +11453,6 @@
    "name": "毒牙噬咬",
    "damage": 15,
    "skill": 50,
-   "element": "poison",
    "on_hit": {
     "status": "dot",
     "element": "poison",
@@ -11490,7 +11466,6 @@
     "name": "毒牙噬咬",
     "damage": 15,
     "skill": 50,
-    "element": "poison",
     "weight": 3,
     "on_hit": {
      "status": "dot",
@@ -11769,7 +11744,6 @@
    "name": "巨口噬咬",
    "damage": 28,
    "skill": 60,
-   "element": "poison",
    "on_hit": {
     "status": "dot",
     "element": "poison",
@@ -11783,7 +11757,6 @@
     "name": "巨口噬咬",
     "damage": 28,
     "skill": 60,
-    "element": "poison",
     "weight": 3,
     "on_hit": {
      "status": "dot",
