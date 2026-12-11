@@ -236,7 +236,7 @@ def test_throat_cut_mode_matrix():
 
 def test_solo_boss_is_never_executed_only_rewounded():
     c = _assassin("shadowblade")
-    for tid in ("vampire_lord", "dremora_lord", "ancient_dragon", "boethiah_champion", "madness_avatar"):
+    for tid in ("werewolf_alpha", "dremora_lord", "ancient_dragon", "boethiah_champion", "madness_avatar"):
         boss = combat.spawn_creature(gd, tid, RNG(1))
         assert combat._is_solo(boss, gd) and not combat._bloodless(boss, gd), tid
         _mark(boss)
@@ -253,33 +253,34 @@ def test_solo_boss_is_never_executed_only_rewounded():
 
 
 def test_bloodless_bodies_have_no_throat_to_cut():
-    """R138b 現實邏輯:白骨 / 幽魂 / 構造體 / 元素 / 蛛類 / 植物(= R139 rubric 的毒免疫之軀)無喉可割 ——
+    """R138b 現實邏輯:白骨 / 幽魂 / 構造體 / 元素 / 植物 / 不死〔含吸血鬼系〕(資料標 `bloodless`;~~= R139 rubric 的毒免疫之軀~~〔2026-12-11 與毒免疫分開:蛛類有血、吸血鬼與植物無血肉〕)無喉可割 ——
     即使帶著踉蹌與流血(本測試直接標記狀態;~~匕首偷襲殘響本身不分身軀~~〔2026-12-09 起殘響對這些身軀本來就不留流血,見 test_bloodless_sneak_bleed.py;這裡仍直接標記是為了驗割喉自己的閘〕)、血量再低、是不是首領,都不開放。"""
     c = _assassin("shadowblade")
-    for tid in ("skeleton", "flame_atronach", "storm_atronach", "lich", "draugr", "dwarven_centurion", "giant_spider",
-                "mehrunes_dagon", "deathless_king", "grief_shade"):
+    for tid in ("skeleton", "flame_atronach", "storm_atronach", "lich", "draugr", "dwarven_centurion", "spriggan",
+                "mehrunes_dagon", "deathless_king", "grief_shade", "vampire_fledgling", "coven_patriarch"):
         foe = _mark(combat.spawn_creature(gd, tid, RNG(1)))
         foe.health = 1
         assert combat._bloodless(foe, gd), tid
         assert combat.throat_cut_mode(c, foe, gd) is None, tid
         f0 = c.fatigue
         assert combat.throat_cut(c, foe, gd, _Bomb()) == {"mode": None, "killed": False} and c.fatigue == f0, tid
-    for tid in ("bandit", "dremora", "frost_troll", "vampire_lord", "bog_troll", "ogre"):    # 有血有喉(含部分毒抗的魔族 / 沼澤巨魔)
+    for tid in ("bandit", "dremora", "frost_troll", "werewolf_alpha", "bog_troll", "ogre"):    # 有血有喉(含部分毒抗的魔族 / 沼澤巨魔 / 狼人首領;吸血鬼系 2026-12-11 起改無血肉,不再當有血首領)
         foe = _mark(combat.spawn_creature(gd, tid, RNG(1)))
         foe.health = 1
         assert not combat._bloodless(foe, gd), tid
         assert combat.throat_cut_mode(c, foe, gd) in ("execute", "wound"), tid
-    # 判準與毒傷害同源:在記憶體內把毒抗改成 100 → 立刻沒有喉嚨(證明讀的是 resist,不是寫死的清單)
+    # ~~判準與毒傷害同源:在記憶體內把毒抗改成 100 → 立刻沒有喉嚨~~〔2026-12-11 更正:無血肉與毒免疫分開 —— 讀的是 bestiary 的 `bloodless` 旗標,
+    # 毒抗改成 100 不影響有沒有喉嚨(毒蛛有血卻毒免疫);反過來標了旗標的才沒有喉嚨,見 test_bloodless_flag.py〕
     foe = _mark(_foe("bandit", hp=100))
     foe.health = 10
     assert combat.throat_cut_mode(c, foe, gd) == "execute"
     foe.resist = {**(foe.resist or {}), "poison": 100}
-    assert combat.throat_cut_mode(c, foe, gd) is None
+    assert combat.throat_cut_mode(c, foe, gd) == "execute"            # 毒免疫 ≠ 無血肉:照樣可割喉
 
 
 def test_wound_reapplies_stagger_and_refreshes_the_same_bleed():
     c = _assassin("shadowblade", alchemy=80)
-    boss = combat.spawn_creature(gd, "vampire_lord", RNG(1))
+    boss = combat.spawn_creature(gd, "werewolf_alpha", RNG(1))
     magic.refresh_bleed(boss, 2, 1)                          # 一道快燒完的舊傷口
     magic.apply_control(boss, "stagger", gd, RNG(1), turns=1)
     # 踉蹌過期(只剩餘韻 → 仍可割),模擬「下一個行動」
@@ -368,7 +369,7 @@ def test_menu_offers_throat_cut_only_when_some_enemy_is_cuttable_and_says_the_nu
     assert "throat_cut" not in _menu_keys(_assassin(), [weak]), "未選 → 不列"
     c.fatigue = 5
     assert "throat_cut" not in _menu_keys(c, [weak]), "體力不足 → 不列"
-    boss = _mark(combat.spawn_creature(gd, "vampire_lord", RNG(1)))
+    boss = _mark(combat.spawn_creature(gd, "werewolf_alpha", RNG(1)))
     assert "throat_cut" in _menu_keys(_assassin("shadowblade"), [boss]), "solo 首領也列(動作 = 再劃一刀)"
 
 
@@ -429,7 +430,7 @@ def test_run_battle_throat_cut_executes_and_wins():
 
 def test_run_battle_throat_cut_on_solo_boss_rewounds_and_keeps_fighting():
     c = _assassin("shadowblade")
-    boss = _mark(combat.spawn_creature(gd, "vampire_lord", RNG(2)))
+    boss = _mark(combat.spawn_creature(gd, "werewolf_alpha", RNG(2)))
     hp0 = boss.health
     seen = {}
 
@@ -454,7 +455,7 @@ def test_lurk_cost_scales_with_overweight():
 def test_cannot_enter_lurk_with_a_solo_boss_alive():
     c = _assassin("shadowstep")
     grunts = [_foe(seed=1), _foe(seed=2)]
-    boss = combat.spawn_creature(gd, "vampire_lord", RNG(1))
+    boss = combat.spawn_creature(gd, "werewolf_alpha", RNG(1))
     assert combat.lurk_can_enter(c, grunts, gd)
     assert not combat.lurk_can_enter(c, grunts + [boss], gd), "首領死咬,躲不了"
     boss.health = 0
@@ -605,7 +606,7 @@ def test_menu_chips_only_while_lurking_and_vanish_label_promises_lurk_only_when_
     inventory.add_item(other, "healing_potion", 1)
     assert all("潛伏" not in label for label in _menu_keys(other, foes).values())
     # 首領在場 → 不承諾潛伏
-    boss = combat.spawn_creature(gd, "vampire_lord", RNG(1))
+    boss = combat.spawn_creature(gd, "werewolf_alpha", RNG(1))
     assert "成功可潛伏" not in _menu_keys(base, foes + [boss])["vanish"]
     # 潛伏中:喝藥 / 塗毒標維持機率與維持費(預覽 = 實擲:機率走 lurk_hold_chance、維持費走 lurk_spec)
     combat.lurk_enter(base)
@@ -630,7 +631,7 @@ def test_archer_skirmish_label_promises_lurk_only_when_it_applies():
         return _menu_keys(c, list(foes) + list(extra))["skirmish"]
     assert label("shadowstep") == "散兵走位（射一箭後遁走·成功可潛伏)"
     assert label("shadowblade") == "散兵走位（射一箭後遁走)" == label(None), "沒選踏影 → 與舊標籤逐字相同"
-    boss = combat.spawn_creature(gd, "vampire_lord", RNG(1))
+    boss = combat.spawn_creature(gd, "werewolf_alpha", RNG(1))
     assert label("shadowstep", [boss]) == "散兵走位（射一箭後遁走)", "首領在場 → 進不了潛伏,不承諾"
 
 
@@ -735,7 +736,7 @@ def test_unaffordable_upkeep_ends_lurk_without_an_ambush_or_a_hold_roll():
 
 
 def test_solo_boss_present_means_no_lurk_after_a_successful_vanish():
-    boss = combat.spawn_creature(gd, "vampire_lord", RNG(2))
+    boss = combat.spawn_creature(gd, "werewolf_alpha", RNG(2))
     state = {}
 
     def script(i, foes, c, log):
@@ -1052,7 +1053,7 @@ def test_only_living_enemies_count_for_the_preview_and_for_the_roll():
 
 def test_throat_cut_trains_sneak_in_battle_for_both_modes():
     """審查變異 N07:割喉(處決與再劃一刀)都要練潛行 —— 做什麼練什麼。"""
-    for foe, who in ((_mark(_foe(hp=100)), "execute"), (_mark(combat.spawn_creature(gd, "vampire_lord", RNG(2))), "wound")):
+    for foe, who in ((_mark(_foe(hp=100)), "execute"), (_mark(combat.spawn_creature(gd, "werewolf_alpha", RNG(2))), "wound")):
         if who == "execute":
             foe.health = 40
         c = _assassin("shadowblade")

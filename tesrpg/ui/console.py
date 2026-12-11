@@ -3186,8 +3186,10 @@ def combat_event(ev: dict, gamedata: GameData) -> None:
             lines.append(f"[magenta]{ev['defender']} 中了{_ELEM_CN.get(sa, '異常')}![/]")
     if ev.get("poison_applied"):
         lines.append(f"[green]武器上的{ev['poison_applied']}滲入了{ev['defender']}的傷口![/]")
-    if ev.get("poison_wasted"):   # 無血肉之軀(毒免疫):沒有傷口可滲,塗層仍耗一次 —— 明說免得以為塗層無故消失
-        lines.append(f"[grey62]武器上的{ev['poison_wasted']}對{ev['defender']}無效(沒有血肉可滲,毒液白費了)。[/]")
+    if ev.get("poison_wasted"):   # 毒免疫的目標(毒免疫 ≠ 無血肉):毒傷對牠沒用,塗層仍耗一次 —— 明說免得以為塗層無故消失
+        lines.append(f"[grey62]武器上的{ev['poison_wasted']}對{ev['defender']}無效(毒傷對牠沒用,毒液白費了)。[/]")
+    if ev.get("lifesteal_wasted"):   # 無血肉之軀沒有血可汲(武器吸血 / 吸取生命附魔)
+        lines.append(f"[grey62]🩸 {ev['defender']} 沒有血肉,兵刃汲不到血。[/]")
     if ev.get("lifesteal"):
         if ev.get("lifesteal_innate"):   # 怪物天生吸血招(吸血鬼宗主的汲血爪擊):汲的是對方的血,不是兵刃
             lines.append(f"[red]🩸 {ev['attacker']} 汲取了 {ev['defender']} 的血,回復了 {ev['lifesteal']} 點生命。[/]")

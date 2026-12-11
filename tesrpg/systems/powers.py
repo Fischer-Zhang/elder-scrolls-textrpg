@@ -82,6 +82,13 @@ def usable_in(char: Character, state, gamedata: GameData, context: str) -> bool:
     return available(char, state, gamedata, context)
 
 
+def drain_targets(enemies, gamedata: GameData) -> list:
+    """汲血擁抱(`vampiric_drain`)的可選目標 = 有血的敵人。無血肉之軀(白骨 / 幽魂 / 構造體 / 元素體 / 植物 / 不死…,資料標 `bloodless`)
+    沒有血可汲 —— 戰鬥選單用這份清單,別讓每日一次的能力白費(2026-12-11「玩家吸血也加閘」)。"""
+    from tesrpg.systems import combat      # 函式內 import:避開循環
+    return [e for e in enemies if combat.has_blood(e, gamedata)]
+
+
 def use(char: Character, state, gamedata: GameData, target=None) -> dict:
     """施展星座能力。回傳 {"messages": [...], "escape": bool}。設置當日冷卻。"""
     pid = power_id(char, gamedata)
@@ -124,10 +131,15 @@ def use(char: Character, state, gamedata: GameData, target=None) -> dict:
                                       "magnitude": p["magnitude"], "turns": p["turns"]})
         messages.append(f"{target.name}中了蛇毒({p['turns']} 回合)。")
     if "drain" in eff and target is not None:
-        amount = min(eff["drain"], int(target.health))
-        target.health = max(0, target.health - eff["drain"])
-        char.health = min(char.max_health, char.health + amount)
-        messages.append(f"{pdef['name']}撕咬{target.name},汲取了 {amount} 點生命。")
+        from tesrpg.systems import combat      # 函式內 import:避開循環
+        if combat._bloodless(target, gamedata):
+            # 🔴 無血肉之軀沒有血可汲(2026-12-11「玩家吸血也加閘」)。戰鬥選單已把這類目標篩掉;這裡是防呆 —— 從別條路徑打到時不扣牠、也不回血
+            messages.append(f"{target.name}沒有血肉可汲 —— {pdef['name']}落空了。")
+        else:
+            amount = min(eff["drain"], int(target.health))
+            target.health = max(0, target.health - eff["drain"])
+            char.health = min(char.max_health, char.health + amount)
+            messages.append(f"{pdef['name']}撕咬{target.name},汲取了 {amount} 點生命。")
     if eff.get("escape"):
         escape = True
         messages.append(f"{pdef['name']} —— 你隱入陰影,悄然脫身。")

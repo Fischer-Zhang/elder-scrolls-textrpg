@@ -1,10 +1,11 @@
 """匕首偷襲殘響的流血 × 無血肉之軀(2026-12-09 邏輯怪異第二輪 F4;修正記錄不編 R 號)。
 
-緣起:R242 割喉對無血肉之軀(`combat._bloodless` = 毒免疫:白骨 / 幽魂 / 構造體 / 元素 / 蛛類 / 植物…,bestiary 30 種)依 R138b 補了閘
+緣起:R242 割喉對無血肉之軀(`combat._bloodless`:白骨 / 幽魂 / 構造體 / 元素 / 植物 / 不死〔含吸血鬼系〕…;2026-12-11 起改讀 bestiary 的 `bloodless` 旗標,
+~~原本 = 毒免疫(30 種)~~〔使用者「無血肉跟毒免疫是分開的」〕)依 R138b 補了閘
 (「沒有喉嚨可割」),但同一把匕首偷襲沒殺死時留下的撕裂傷 DoT(暗殺殘響)沒擋 —— 骷髏、幽魂被偷襲後照樣流血,tick 時戰報寫
 「骷髏戰士受到 4 點撕裂持續傷害」。決定(使用者 2026-12-09「F4 選 a」):沿用 `_bloodless` 同一份名單,偷襲殘響對牠們只留踉蹌、不留流血。
 守衛:
-  1 前提:名單 = 毒免疫(與割喉同一個判準),且有無血肉與有血肉的對照組
+  1 前提:名單 = bestiary 旗標(與割喉同一個判準;~~毒免疫~~ 已分開,見 `test_bloodless_flag.py`),且有無血肉與有血肉的對照組
   2 全部無血肉怪:匕首偷襲(沒殺死)→ 踉蹌照留、流血為 0、身上沒有任何 bleed DoT
   3 全部有血肉怪:流血照舊(迴歸)  4 突變(閘失效 / 過度閘)下 2、3 會紅
 """
@@ -54,12 +55,11 @@ def _bleeds(foe):
 
 
 # --- 1 前提 ---------------------------------------------------------------------------
-def test_the_list_is_poison_immunity_the_same_criterion_throat_cut_uses():
-    poison_immune = sorted(t for t, b in gd.bestiary.items()
-                           if formulas.resist_multiplier(b.get("resist", {}), "poison") <= 0)
-    assert BLOODLESS == poison_immune
-    assert {"skeleton", "ancestral_ghost", "lich", "flame_atronach", "gargoyle"} <= set(BLOODLESS)
-    assert "bandit" in FLESH and len(BLOODLESS) >= 20 and len(FLESH) >= 20       # 兩邊都有樣本(不空轉)
+def test_the_list_is_the_bestiary_flag_the_same_criterion_throat_cut_uses():
+    flagged = sorted(t for t, b in gd.bestiary.items() if b.get("bloodless"))
+    assert BLOODLESS == flagged
+    assert {"skeleton", "ancestral_ghost", "lich", "flame_atronach", "gargoyle", "vampire_lord", "spriggan"} <= set(BLOODLESS)
+    assert "bandit" in FLESH and "giant_spider" in FLESH and len(BLOODLESS) >= 20 and len(FLESH) >= 20       # 兩邊都有樣本(不空轉)
 
 
 # --- 2 無血肉:踉蹌留、流血不留 ----------------------------------------------------------

@@ -84,11 +84,11 @@
 | resist_element | 抗性 | **R66 soul^0.7 非線性**·大魂飾 單元素~18/魔抗~9(護甲 12/6)·**魔抗=單元素÷2**(每點覆蓋火/霜/電);myst75 ×0.83·myst50 ×0.67·+potency ×1.2 | enchj/encha | 附魔聚合相加(equip_resist);**R131 最終元素傷害=元素層×魔抗層〔`(1−元素抗/100)×(1−magic/100)`·相乘不相加→疊過100不再歸零〕**;**單層**100%=完全免疫,負值=弱點放大(最高2×) |
 | resist **physical**(R127) | 抗性 | 護甲之外的乘性物理減傷·**pen 完全無法穿透**(抗性層非護甲層)。走**魔抗低階不 ×2**(物理已有護甲·保守):大魂 甲6/飾9;藥 brew(troll_fat/bear_claw/bone_meal)~16;誓福 sundered_arcanist 10 | enchj/encha·潛時藥·boon | 聚合相加,但**玩家側夾 `PLAYER_PHYSICAL_RESIST_CAP=25`**(守 R71 群戰風險;boss〔真身 60〕不夾);**玩家被物理命中的下限**:乘在護甲之後的各層(物抗 / 壁壘 / 盾牆 / 重盾 / 聖化領域 / 格擋姿態)疊到「大於 0 卻四捨五入成 0」時補成 1 點(2026-12-11;元素 / 怪被打 / 恰為 0 不補) |
 | weapon_element | 傷害 | ×3.0→13→19;fire/frost/shock | enchw | 🔴**無視物理護甲**、吃元素抗;加在偷襲夾限**之前** |
-| weapon vampiric | 續航回復 | ★傷害×0.30 回血(雙持 0.48);**enchant.magnitude(%)可覆寫**(悲傷之刃 50);命中必觸發 | enchws | 主+副(×0.6)累計一次回血;夾本擊 dmg 內 |
+| weapon vampiric | 續航回復 | ★傷害×0.30 回血(雙持 0.48);**enchant.magnitude(%)可覆寫**(悲傷之刃 50);命中必觸發 | enchws | 主+副(×0.6)累計一次回血;夾本擊 dmg 內;**無血肉之軀(bestiary `bloodless`:白骨 / 幽魂 / 構造 / 元素 / 魔神 / 植物 / 不死〔含吸血鬼〕)吸不到**(2026-12-11),戰報「沒有血肉,兵刃汲不到血」 |
 | weapon paralyze | 控場(★充能) | proc 10%、turns=1;**mag=充能容量**=round(soul×5×(0.6+myst/100))→ soul4·myst50≈22 | enchws | 🔴**solo boss 高機率抵抗**(R44·原 R15 免疫);觸發扣一格、歸零不觸發;舊式 mag=0=legacy 無限 |
 | weapon regen | 續航回復 | ×1.5→7、turns=3 HoT(副手×0.6) | enchws | source 去重(主手優先,命中刷新不疊) |
 | weapon DoT(burn/chill/jolt) | 持續傷+異常 | 每回合×1.2→5→8(fire/frost/shock);turns=3、吃元素抗;rider:chill→weaken15%·2t、jolt→扣魔8+stagger20% | enchws | 掛 dot 經 tick_effects;命中刷新取 max(免疊爆);與 enchw 即時並存 |
-| weapon absorb(health/magicka/fatigue) | 吸取續航 | 命中回攻擊者×1.5→7→10;absorb_health 另扣目標(**solo boss ×0.5 夾**) | enchws | 玩家專屬;夾資源上限;health 杜絕無限回血泵 |
+| weapon absorb(health/magicka/fatigue) | 吸取續航 | 命中回攻擊者×1.5→7→10;absorb_health 另扣目標(**solo boss ×0.5 夾**) | enchws | 玩家專屬;夾資源上限;health 杜絕無限回血泵;**absorb_health 打無血肉之軀:不扣牠也不回我**(2026-12-11;吸取法力 / 體力不受影響) |
 | weapon soul_trap | 集魂(★充能) | 命中掛 soul_trap(turns3);**mag=充能容量**(同 paralyze 公式) | enchws | 已擒不重複;歸零不觸發;src=weapon(人形/黑魂專屬法術)；發魂走填充循環 |
 | weapon berserk | 傷害 | ★依攻方**已損生命**比例提傷,封頂 magnitude%(維蘇拉德 30);**滿血=×1**(開場偷襲不放大) | enchw(berserk) | 乘物理 dmg、在 solo 偷襲/衝鋒夾限**之前** → solo 受夾 |
 
@@ -347,7 +347,7 @@ weapon_element 附魔、奧術灌注 weapon_imbue、共鳴一擊 resonance、武
 | 敵方支援施**護盾**(R87) | `ENEMY_SHIELD_TURNS_BONUS=1` | 護盾涵蓋對手 N 個階段;再生(回復次數本來 N 次)與號令(看自己出手數)換時鐘不變,**刻意不補** |
 | 防守側反制:敵人階段對怪物施加(持有者=怪物自己的階段) | stagger 資料用 `turns:2` 撐過 tick(=怪物下一擊);**盾擊破勢 weaken 在施加處 `weaken_turns+1`**(R182;資料 `weaken_turns:N` = 怪物 N 次出手) | 盾擊/荊棘 stagger、閃身反打 counter_stagger(R181 由 1 改 2;原為死機制)=怪物下一擊;盾擊破勢 weaken 0.15 × 2 次出手(R182 由 1 次修為 2 次) |
 
-- **怪物天生吸血 `attack.lifesteal`**(2026-12-11;例:吸血鬼宗主的汲血爪擊 30%):回血 = 造成傷害 × 比例,夾本擊實傷與血上限(與武器吸血附魔同公式,預設 `formulas.WEAPON_VAMPIRIC_FRACTION` 0.30);無血肉之軀(白骨 / 構造 / 元素)沒有血可汲 → 不回,**玩家恆有血**(阿爾貢人毒抗 100 不算無血肉);傷害 0(被吸收 / 免疫)不回;不吃任何抗性;戰報「🩸 X 汲取了 Y 的血」(武器吸血仍是「兵刃汲血」)。
+- **怪物天生吸血 `attack.lifesteal`**(2026-12-11;例:吸血鬼宗主的汲血爪擊 30%):回血 = 造成傷害 × 比例,夾本擊實傷與血上限(與武器吸血附魔同公式,預設 `formulas.WEAPON_VAMPIRIC_FRACTION` 0.30);無血肉之軀(bestiary 標 `bloodless`:白骨 / 幽魂 / 構造 / 元素 / 魔神 / 植物 / 不死〔含吸血鬼〕;與毒免疫分開)沒有血可汲 → 不回,**玩家恆有血**(阿爾貢人毒抗 100 不算無血肉);傷害 0(被吸收 / 免疫)不回;不吃任何抗性;戰報「🩸 X 汲取了 Y 的血」(武器吸血仍是「兵刃汲血」)。
 
 ### 對玩家自身懲罰(身分/星座代價)
 吸血鬼火弱點(−10/階)、陽光灼傷、學徒座 magic−50、領主座 火−25、巨魔像魔力不回、斯庫瑪戒斷(屬性 −18/煉金 −18)、壁壘攻擊耗體×1.20、過載 cost×1.30、武器流派 recoil 自損、瞄準射蓄力/箭雨齊射 雙倍攻擊耗體。

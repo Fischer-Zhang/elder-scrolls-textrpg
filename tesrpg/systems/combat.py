@@ -1176,10 +1176,20 @@ def throat_cut_spec(player, gamedata: GameData) -> dict:
 
 
 def _bloodless(target, gamedata: GameData) -> bool:
-    """無血肉之軀(白骨 / 幽魂 / 構造體 / 元素 / 蛛類 / 植物 …)= 毒免疫:沒有喉嚨可割(R138b 現實邏輯)。
-    判準沿用 R139 rubric「無血肉 / 無代謝之軀不可被下毒」,且與毒傷害走同一個函式(`resist_multiplier(…, "poison")` 為 0 即免疫)→
-    日後新增無血肉怪只要依 R139 配毒免疫,就自動沒有喉嚨可割,不需另外維護一份清單。"""
-    return formulas.resist_multiplier(magic.entity_resist(target, gamedata), "poison") <= 0.0
+    """無血肉之軀:資料標 `bloodless: true` 的怪(白骨 / 幽魂 / 構造體 / 元素體 / 魔神 / 哨衛 / 植物 / 不死〔含吸血鬼系〕…)—— 沒有喉嚨可割(R138b 現實邏輯)、
+    匕首偷襲劃不出流血、**沒有血可汲**(怪物天生吸血 / 武器吸血 / 吸取生命 / 汲血擁抱都吸不到)。
+    🔴 **與毒免疫是兩回事**(使用者 2026-12-11「無血肉跟毒免疫是分開的」):毒蛛有血卻毒免疫、吸血鬼與植物無血肉卻只是毒抗不免疫;毒免疫另走
+    `magic.element_immune(…, "poison")`(R139 毒抗由各怪資料自己配)。舊版把「無血肉」等同「毒抗 100」,對玩家會把阿爾貢人(毒抗 100)誤判成沒血肉。
+    玩家恆有血(含阿爾貢人、吸血鬼 / 狼人玩家);旗標從 bestiary 讀(同 `_is_solo`:以 `template_id` 查表);沒有 template_id(同伴 / 合成生物)→ 有血。"""
+    if _is_player(target):
+        return False
+    tid = getattr(target, "template_id", None)
+    return bool(tid and gamedata.bestiary.get(tid, {}).get("bloodless"))
+
+
+def has_blood(target, gamedata: GameData) -> bool:
+    """`_bloodless` 的公開反面(給戰鬥選單篩「汲血擁抱」的可選目標用)。"""
+    return not _bloodless(target, gamedata)
 
 
 def throat_cut_mode(player, target, gamedata: GameData) -> str | None:
@@ -1521,13 +1531,14 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
     _iron_pending = 0.0         # R193 鐵布衫待扣體力(本擊所有反制/姿態閘讀完「受擊當下」的體力後才扣,見函式出口)
     status_applied = None
     poison_applied = None
-    poison_wasted = None         # 塗毒打在毒免疫(無血肉)的目標身上:毒液白費,塗層仍耗一次
+    poison_wasted = None         # 塗毒打在毒免疫的目標身上(毒免疫 ≠ 無血肉,見 `_bloodless`):毒液白費,塗層仍耗一次
     self_restored = None
     infected = False
     infect_kind = None     # 傳染的詛咒種類("vampire"/"lycanthropy"/"disease"),供 run_battle 分派
     disease_id = None      # R53:普通病感染的病種 id(僅 infect_kind=="disease" 時有值)
     lifesteal = 0          # 武器吸血附魔本擊回血量(供敘事);怪物天生吸血招(`attack["lifesteal"]`)同欄
     lifesteal_innate = False   # 這次回血來自招式本身的 `lifesteal`(怪的天生吸血)而非武器附魔 —— 只影響戰報用字
+    lifesteal_wasted = False   # 武器吸血 / 吸取生命打在無血肉之軀身上:吸不到血(對戰報說明,免得以為附魔失靈)
     aftermath = None
     counter = None         # R206:閃身反打(輕甲迴身反打 / 風暴之舞 / 雜技凌空奇襲)這一擊閃過後的反擊結果 {damage, stagger},供戰鬥日誌
     sneak_mult = (formulas.sneak_attack_multiplier(attacker.skill("sneak"))
@@ -1853,7 +1864,7 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
                 and attacker.weapon_poison and attacker.weapon_poison["charges"] > 0):
             wp = attacker.weapon_poison
             pk = wp["status"].get("status")
-            if magic.element_immune(defender, "poison", gamedata):   # R139「無血肉之軀不可被下毒」:麻痺 / 衰 / 遲緩 / DoT 一律不掛(與 `_bloodless` 同一個判準)
+            if magic.element_immune(defender, "poison", gamedata):   # R139 毒免疫(各怪資料自配;與無血肉 `_bloodless` 是兩回事):麻痺 / 衰 / 遲緩 / DoT 一律不掛
                 poison_wasted = wp["name"]
             elif pk in magic._CONTROL_KINDS:   # 控場毒走集中 helper(R44:fear/paralyze 受 solo 機率減免 + 去重)
                 if magic.apply_control(defender, pk, gamedata, rng,
@@ -1882,7 +1893,11 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
                 st = hench["status"]
                 if st == "vampiric" and dmg_done > 0:
                     # 吸血比例:武器 enchant.magnitude(%)優先,缺省回 WEAPON_VAMPIRIC_FRACTION(向後相容 30%)
-                    heal_frac += formulas.vampiric_fraction(hench) * w
+                    # 🔴 無血肉之軀(`_bloodless`)沒有血可汲 → 不吸(使用者 2026-12-11「玩家吸血也加閘」);亂數已在上面擲過 → 擲骰順序不變
+                    if _bloodless(defender, gamedata):
+                        lifesteal_wasted = True
+                    else:
+                        heal_frac += formulas.vampiric_fraction(hench) * w
                 elif st == "regen":   # self-HoT;以 source 去重(命中刷新不疊加;副手以 ×w 折幅)
                     if not any(e.get("source") == "ench_regen" and e.get("turns", 0) > 0
                                for e in attacker.active_effects):
@@ -1917,6 +1932,9 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
                     # 命中吸取:回攻擊者資源;吸取生命另扣目標(solo boss 受夾,杜絕無限回血泵)
                     stat = st.split("_", 1)[1]
                     amt = max(1, int(round(hench.get("magnitude", 0) * w)))
+                    if stat == "health" and _bloodless(defender, gamedata):
+                        lifesteal_wasted = True       # 🔴 無血肉之軀沒有血可汲:不扣牠也不回我(吸取法力 / 體力不在此限)
+                        continue
                     if stat == "health":
                         if _is_solo(defender, gamedata):
                             amt = max(1, int(round(amt * formulas.WEAPON_ABSORB_SOLO_FACTOR)))
@@ -2008,9 +2026,9 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
 
         # 怪物「天生吸血」招(`attack["lifesteal"]` = 回血佔造成傷害的比例;使用者 2026-12-11「汲血爪擊 改成吸血好了」):與武器吸血附魔同一條回血公式
         # (回血夾在本擊實傷內、夾血上限;`result["lifesteal"]` 沿用),差別只在來源 —— 怪沒有裝備武器,所以資料驅動寫在招式上。
-        # 🔴 ① 無血肉之軀(`_bloodless`:白骨 / 構造 / 元素…)沒有血可汲 → 不回;但**玩家恆有血**(阿爾貢人毒抗 100 是種族體質、不是沒血肉,
-        # `_bloodless` 對玩家會誤判)→ 玩家除外;② 被吸收 / 完全免疫 → dmg_done 為 0 → 不回;③ 沒有 `lifesteal` 欄的招逐位元組不變(sim 不受影響)。
-        if atk and atk.get("lifesteal") and dmg_done > 0 and (_is_player(defender) or not _bloodless(defender, gamedata)):
+        # 🔴 ① 無血肉之軀(`_bloodless`:資料標 bloodless 的白骨 / 構造 / 元素 / 植物 / 不死…)沒有血可汲 → 不回(玩家恆有血,`_bloodless` 已處理);
+        # ② 被吸收 / 完全免疫 → dmg_done 為 0 → 不回;③ 沒有 `lifesteal` 欄的招逐位元組不變(sim 不受影響)。
+        if atk and atk.get("lifesteal") and dmg_done > 0 and not _bloodless(defender, gamedata):
             _heal = min(int(round(dmg_done * atk["lifesteal"])), dmg_done)
             _before = _get_hp(attacker)
             _set_hp(attacker, min(attacker.max_health, _before + _heal))
@@ -2100,7 +2118,7 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
             bleed_mag = 0
             if staggered:
                 magic.apply_control(defender, "stagger", gamedata, rng, turns=1)   # R44:集中 helper(R190:餘韻由它統一留)
-            # 無血肉之軀(`_bloodless` = 毒免疫:白骨 / 幽魂 / 構造體 / 元素 / 蛛類 / 植物,與割喉同一份名單)不流血 ——
+            # 無血肉之軀(`_bloodless`:資料標 bloodless 的白骨 / 幽魂 / 構造體 / 元素 / 植物 / 不死〔含吸血鬼系〕,與割喉同一份名單;與毒免疫分開)不流血 ——
             # 割喉早已「沒有喉嚨可割」(R138b),這條殘響原本漏了:骷髏、幽魂被匕首偷襲後照樣掛撕裂傷 DoT(2026-12-09 補閘;踉蹌照留)
             if am.get("bleed") and not _bloodless(defender, gamedata):
                 bleed_mag = formulas.sneak_bleed_magnitude(
@@ -2182,7 +2200,7 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
         "absorbed": absorbed, "iron_absorbed": iron_absorbed,
         "status_applied": status_applied, "poison_applied": poison_applied, "poison_wasted": poison_wasted,
         "sneak": sneak_mult, "self_restored": self_restored, "infected": infected,
-        "infect_kind": infect_kind, "disease_id": disease_id, "lifesteal": lifesteal, "lifesteal_innate": lifesteal_innate,
+        "infect_kind": infect_kind, "disease_id": disease_id, "lifesteal": lifesteal, "lifesteal_innate": lifesteal_innate, "lifesteal_wasted": lifesteal_wasted,
         "aftermath": aftermath, "counter": counter,
     }
 

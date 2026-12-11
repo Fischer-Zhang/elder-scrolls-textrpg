@@ -155,7 +155,8 @@
    "frost": 50,
    "poison": 100
   },
-  "mindless": true
+  "mindless": true,
+  "bloodless": true
  },
  "bandit": {
   "sentient": true,
@@ -358,7 +359,8 @@
   "resist": {
    "physical": 45,
    "poison": 100
-  }
+  },
+  "bloodless": true
  },
  "reanimated_thrall": {
   "undead": true,
@@ -386,7 +388,8 @@
    "frost": 50,
    "poison": 100
   },
-  "mindless": true
+  "mindless": true,
+  "bloodless": true
  },
  "summoned_atronach": {
   "name": "火焰元素",
@@ -447,7 +450,8 @@
    "frost": -25,
    "poison": 100
   },
-  "mindless": true
+  "mindless": true,
+  "bloodless": true
  },
  "summoned_frost_atronach": {
   "name": "冰霜元素",
@@ -507,7 +511,8 @@
   ],
   "loot": [],
   "flavor": "一尊由寒冰凝成的元素巨人,踏步生霜,聽命於召喚者。",
-  "mindless": true
+  "mindless": true,
+  "bloodless": true
  },
  "summoned_flame_atronach": {
   "name": "烈焰元素",
@@ -568,7 +573,8 @@
   ],
   "loot": [],
   "flavor": "一尊由熔焰凝成的元素舞者,足尖生火,聽命於召喚者。",
-  "mindless": true
+  "mindless": true,
+  "bloodless": true
  },
  "summoned_storm_atronach": {
   "name": "雷暴元素",
@@ -627,7 +633,8 @@
   ],
   "loot": [],
   "flavor": "盤旋的岩塊間迸射雷弧,一尊雷暴元素聽召而成形,為你而戰。",
-  "mindless": true
+  "mindless": true,
+  "bloodless": true
  },
  "summoned_dremora": {
   "name": "召喚魔人",
@@ -786,7 +793,8 @@
   "flavor": "一縷自恐懼之境召喚而來的幽魂,飄忽的觸手散播驚懼與虛弱(控場型:命中懾心/削弱敵勢)。",
   "resist": {
    "physical": 45
-  }
+  },
+  "bloodless": true
  },
  "city_guard": {
   "sentient": true,
@@ -1175,7 +1183,8 @@
    "frost": 50,
    "poison": 100,
    "fire": -25
-  }
+  },
+  "bloodless": true
  },
  "dremora": {
   "biomes": [
@@ -1309,7 +1318,8 @@
    }
   ],
   "flavor": "一道盤旋的冰魂呼嘯而至,所過之處凝結成霜。",
-  "habitat_bound": true
+  "habitat_bound": true,
+  "bloodless": true
  },
  "frost_troll": {
   "biomes": [
@@ -1453,7 +1463,8 @@
   ],
   "flavor": "盤旋的岩塊間迸射雷弧,一尊雷暴元素轟然成形。",
   "mindless": true,
-  "habitat_bound": true
+  "habitat_bound": true,
+  "bloodless": true
  },
  "daedroth": {
   "biomes": [
@@ -1616,7 +1627,8 @@
     "chance": 0.2
    }
   ],
-  "flavor": "枯骨法師巫妖浮空而至,空氣在它周身凝成霜霧。"
+  "flavor": "枯骨法師巫妖浮空而至,空氣在它周身凝成霜霧。",
+  "bloodless": true
  },
  "malyn_varen": {
   "summon": {
@@ -1714,7 +1726,8 @@
     "chance": 0.3
    }
   ],
-  "flavor": "靈術師馬林·瓦倫把自己的靈魂藏進阿祖拉之星 —— 如今那縷不肯消散的魂火,自玷污的星核中向你伸出枯指。"
+  "flavor": "靈術師馬林·瓦倫把自己的靈魂藏進阿祖拉之星 —— 如今那縷不肯消散的魂火,自玷污的星核中向你伸出枯指。",
+  "bloodless": true
  },
  "molag_bloodlord": {
   "summon": {
@@ -1821,7 +1834,8 @@
     "chance": 0.5
    }
   ],
-  "flavor": "奴役之主自他血裔的軀殼中俯視眾生 —— 鎖鏈、雷光與亡魂的哀嚎,皆是他支配萬物的工具。"
+  "flavor": "奴役之主自他血裔的軀殼中俯視眾生 —— 鎖鏈、雷光與亡魂的哀嚎,皆是他支配萬物的工具。",
+  "bloodless": true
  },
  "blood_moon_beast": {
   "summon": {
@@ -3101,7 +3115,8 @@
     "chance": 0.4
    }
   ],
-  "flavor": "暮光在祭壇邊凝成人形 —— 一名守了千年「萬能之鑰」的夜鶯哨衛,身形在陰影間忽隱忽現,出手如夜風般無聲,專取闖入者的咽喉與膝彎,要讓每一個覬覦鑰匙的賊永遠留在這片暮光裡。"
+  "flavor": "暮光在祭壇邊凝成人形 —— 一名守了千年「萬能之鑰」的夜鶯哨衛,身形在陰影間忽隱忽現,出手如夜風般無聲,專取闖入者的咽喉與膝彎,要讓每一個覬覦鑰匙的賊永遠留在這片暮光裡。",
+  "bloodless": true
  },
  "knight_of_order": {
   "name": "秩序騎士",
@@ -3204,7 +3219,8 @@
    }
   ],
   "flavor": "水晶鎧甲一塊塊接合成人形 —— 賈格拉格的秩序騎士,動作精準得毫無一絲多餘,每一斬都落在同一個無可閃避的軌跡上。牠不憤怒、不恐懼、也不退讓,只如灰色潮汐般,把一切混亂與生機碾成整齊劃一的塵埃。",
-  "mindless": true
+  "mindless": true,
+  "bloodless": true
  },
  "dremora_lord": {
   "biomes": [
@@ -3530,7 +3546,8 @@
     "chance": 0.45
    }
   ],
-  "flavor": "一個面色慘白的身影自暗處欺近,獠牙在月光下泛著寒光:「你的血,聞起來真甜。」"
+  "flavor": "一個面色慘白的身影自暗處欺近,獠牙在月光下泛著寒光:「你的血,聞起來真甜。」",
+  "bloodless": true
  },
  "vampire_lord": {
   "undead": true,
@@ -3606,7 +3623,8 @@
     "chance": 0.3
    }
   ],
-  "flavor": "一名身披華服的吸血鬼貴族緩步而出,數百年的飢渴在猩紅雙眼中燃燒。"
+  "flavor": "一名身披華服的吸血鬼貴族緩步而出,數百年的飢渴在猩紅雙眼中燃燒。",
+  "bloodless": true
  },
  "swamp_lizard": {
   "biomes": [
@@ -3726,7 +3744,8 @@
    }
   ],
   "flavor": "沼泥中爬起一具腐爛的屍體,瘟疫的惡臭隨它每一步翻湧而出。",
-  "mindless": true
+  "mindless": true,
+  "bloodless": true
  },
  "will_o_wisp": {
   "biomes": [
@@ -3810,7 +3829,8 @@
    }
   ],
   "flavor": "一團幽幽飄盪的沼澤鬼火逼近,光芒下藏著噬人的電弧。",
-  "mindless": true
+  "mindless": true,
+  "bloodless": true
  },
  "bog_troll": {
   "biomes": [
@@ -5553,7 +5573,8 @@
     "chance": 0.5
    }
   ],
-  "flavor": "盤踞古堡、操弄死亡的吸血鬼宗主,夜夜獵取活人的血。聖光之下,他終須償還那些被奪走的性命。"
+  "flavor": "盤踞古堡、操弄死亡的吸血鬼宗主,夜夜獵取活人的血。聖光之下,他終須償還那些被奪走的性命。",
+  "bloodless": true
  },
  "fallen_knight": {
   "sentient": true,
@@ -5794,7 +5815,8 @@
     "chance": 0.1
    }
   ],
-  "flavor": "賽羅迪爾古道旁的埃雷德陵墓裡,一縷帝國亡魂自殘碑後飄出,冰冷的手探向你的胸口。"
+  "flavor": "賽羅迪爾古道旁的埃雷德陵墓裡,一縷帝國亡魂自殘碑後飄出,冰冷的手探向你的胸口。",
+  "bloodless": true
  },
  "minotaur": {
   "biomes": [
@@ -6100,7 +6122,8 @@
    }
   ],
   "flavor": "沙下的黃銅機關甦醒,一具八足蒸汽蜘蛛奔竄而出,關節迸射著上古的電弧。",
-  "mindless": true
+  "mindless": true,
+  "bloodless": true
  },
  "dwarven_centurion": {
   "biomes": [
@@ -6200,7 +6223,8 @@
    }
   ],
   "flavor": "沃倫菲爾廟心的蒸汽驟然轟鳴 —— 一尊三人高的矮人百夫長嘎然立起,黃銅巨錘掃過,千年的烈焰自胸甲縫隙噴湧而出。",
-  "mindless": true
+  "mindless": true,
+  "bloodless": true
  },
  "moor_witch": {
   "sentient": true,
@@ -6326,7 +6350,8 @@
    }
   ],
   "flavor": "斷垣上一尊風化的石像驟然睜眼,石翼鏗然張開 —— 灰岩的軀殼撲下,爪上還凝著沼澤的寒霜。",
-  "mindless": true
+  "mindless": true,
+  "bloodless": true
  },
  "harpy": {
   "biomes": [
@@ -6476,7 +6501,8 @@
    }
   ],
   "flavor": "巨石巫圈的古墓中,一具披著鏽蝕板甲的鐵衛拖劍而起,空洞的盔縫裡滲著幽藍的寒光。",
-  "mindless": true
+  "mindless": true,
+  "bloodless": true
  },
  "hag_matriarch": {
   "sentient": true,
@@ -6625,7 +6651,8 @@
     "chance": 0.25
    }
   ],
-  "flavor": "林道旁的藤蔓驟然活了過來 —— 一條沁著毒液的絞殺藤如鞭甩出,纏向你的咽喉。"
+  "flavor": "林道旁的藤蔓驟然活了過來 —— 一條沁著毒液的絞殺藤如鞭甩出,纏向你的咽喉。",
+  "bloodless": true
  },
  "spriggan": {
   "biomes": [
@@ -6703,7 +6730,8 @@
     "chance": 0.4
    }
   ],
-  "flavor": "苔綠的樹皮剝落,一具藤蔓與樹瘤交織的樹靈自巨木中走出,荊棘的指尖滴著綠約的毒。"
+  "flavor": "苔綠的樹皮剝落,一具藤蔓與樹瘤交織的樹靈自巨木中走出,荊棘的指尖滴著綠約的毒。",
+  "bloodless": true
  },
  "jungle_imga": {
   "sentient": true,
@@ -6954,7 +6982,8 @@
     "chance": 0.5
    }
   ],
-  "flavor": "腐林的中心,一株千年遠古樹靈轟然挺起 —— 盤根錯節的軀體高過三人,萬千毒藤自它身上奔湧而出,絞向闖入聖林的活物。"
+  "flavor": "腐林的中心,一株千年遠古樹靈轟然挺起 —— 盤根錯節的軀體高過三人,萬千毒藤自它身上奔湧而出,絞向闖入聖林的活物。",
+  "bloodless": true
  },
  "sugar_vine": {
   "biomes": [
@@ -7000,7 +7029,8 @@
     "chance": 0.25
    }
   ],
-  "flavor": "壇邊的藤蔓沁著黏稠的糖蜜驟然活了過來,一條結著糖晶的毒藤如鞭甩向你的咽喉。"
+  "flavor": "壇邊的藤蔓沁著黏稠的糖蜜驟然活了過來,一條結著糖晶的毒藤如鞭甩向你的咽喉。",
+  "bloodless": true
  },
  "alfiq_sorcerer": {
   "sentient": true,
@@ -7315,7 +7345,8 @@
     "chance": 0.25
    }
   ],
-  "flavor": "暗月的陰影裡浮起一縷墮入『暗潮』的虎人幽魂,虛無的音律自牠殘缺的軀體滲出,腐蝕著一切活物。"
+  "flavor": "暗月的陰影裡浮起一縷墮入『暗潮』的虎人幽魂,虛無的音律自牠殘缺的軀體滲出,腐蝕著一切活物。",
+  "bloodless": true
  },
  "dark_moon_senche": {
   "biomes": [
@@ -7831,7 +7862,8 @@
     "chance": 0.5
    }
   ],
-  "flavor": "這不是踏碎祭壇的化身 —— 是梅魯尼斯·達貢在自己領域深處的真身。祂的軀體由湮滅位面本身構成,凡鐵與元素在祂身上如隔重紗;唯有解構位面之理的神秘,方能真正撕開這具位面之軀。"
+  "flavor": "這不是踏碎祭壇的化身 —— 是梅魯尼斯·達貢在自己領域深處的真身。祂的軀體由湮滅位面本身構成,凡鐵與元素在祂身上如隔重紗;唯有解構位面之理的神秘,方能真正撕開這具位面之軀。",
+  "bloodless": true
  },
  "mehrunes_dagon": {
   "summon": {
@@ -7937,7 +7969,8 @@
     "chance": 0.6
    }
   ],
-  "flavor": "天色化為赤紅 —— 梅魯尼斯·達貢踏碎自己的祭壇而來,四臂各執一柄燃燒的黑檀刃,湮滅之君的怒火足以將位面燒成灰燼;而那具由湮滅位面構成的軀體,令凡鐵利刃在祂身上如隔重紗。"
+  "flavor": "天色化為赤紅 —— 梅魯尼斯·達貢踏碎自己的祭壇而來,四臂各執一柄燃燒的黑檀刃,湮滅之君的怒火足以將位面燒成灰燼;而那具由湮滅位面構成的軀體,令凡鐵利刃在祂身上如隔重紗。",
+  "bloodless": true
  },
  "mehrunes_dagon_diminished": {
   "name": "削弱的達貢",
@@ -8022,7 +8055,8 @@
     "chance": 0.5
    }
   ],
-  "flavor": "逆轉的法陣抽走了他大半神力 —— 達貢的化身搖晃著,四臂的烈焰黯淡如將熄的炭火,但仍足以致命;神力大半流失也削薄了那具位面之軀,凡鐵之刃雖不再如隔重紗,仍難全然穿透。"
+  "flavor": "逆轉的法陣抽走了他大半神力 —— 達貢的化身搖晃著,四臂的烈焰黯淡如將熄的炭火,但仍足以致命;神力大半流失也削薄了那具位面之軀,凡鐵之刃雖不再如隔重紗,仍難全然穿透。",
+  "bloodless": true
  },
  "apocrypha_seeker": {
   "name": "亞波克里法求知者",
@@ -8221,7 +8255,8 @@
     "chance": 0.5
    }
   ],
-  "flavor": "幾世紀的血飼養出這具不死之軀 —— 血主蒼白如月、舉止如王,獠牙之間是足以支配整支血族的古老意志。牠不疾不徐,因為牠有的是時間;而你,沒有。"
+  "flavor": "幾世紀的血飼養出這具不死之軀 —— 血主蒼白如月、舉止如王,獠牙之間是足以支配整支血族的古老意志。牠不疾不徐,因為牠有的是時間;而你,沒有。",
+  "bloodless": true
  },
  "dire_alpha": {
   "summon": {
@@ -9284,7 +9319,8 @@
     "chance": 0.4
    }
   ],
-  "flavor": "不朽陵墓的最深處,一名將自身封入永夜的巫妖王自蝕光王座升起 —— 牠曾是這片聖林的守望祭司,卻在死亡叩門時以禁術截停自身的死亡,親手掐熄了本應照亮亡者歸途的破曉之光。層層寒霜與亡者的低語護持著牠不朽的軀殼;唯有真正的聖光能穿透這永夜,將牠燒回它早該安息的塵土。"
+  "flavor": "不朽陵墓的最深處,一名將自身封入永夜的巫妖王自蝕光王座升起 —— 牠曾是這片聖林的守望祭司,卻在死亡叩門時以禁術截停自身的死亡,親手掐熄了本應照亮亡者歸途的破曉之光。層層寒霜與亡者的低語護持著牠不朽的軀殼;唯有真正的聖光能穿透這永夜,將牠燒回它早該安息的塵土。",
+  "bloodless": true
  },
  "fire_archmage": {
   "summon": {
@@ -9816,7 +9852,8 @@
    }
   ],
   "mindless": true,
-  "habitat_bound": true
+  "habitat_bound": true,
+  "bloodless": true
  },
  "slaughterfish": {
   "name": "屠魚",
@@ -10069,7 +10106,8 @@
     "item": "silver_ring",
     "chance": 0.15
    }
-  ]
+  ],
+  "bloodless": true
  },
  "coven_avenger": {
   "name": "血族夜爵",
@@ -10138,7 +10176,8 @@
     "item": "filled_lesser_soul_gem",
     "chance": 0.15
    }
-  ]
+  ],
+  "bloodless": true
  },
  "pack_enforcer": {
   "name": "獵群狼衛",
@@ -10577,7 +10616,8 @@
     "chance": 0.35
    }
   ],
-  "flavor": "牠曾是阿卡托什的祭司,卻在死亡叩門時背棄了時龍的律令 —— 以禁術截停自身的最後一刻,自此不生不死、不老不朽,盤踞在聖殿地窟裡蔑視著那位掌管始終的神。牠的軀殼在流逝的歲月中枯而不朽,每一次揮擊都拖著逆行的寒霜。"
+  "flavor": "牠曾是阿卡托什的祭司,卻在死亡叩門時背棄了時龍的律令 —— 以禁術截停自身的最後一刻,自此不生不死、不老不朽,盤踞在聖殿地窟裡蔑視著那位掌管始終的神。牠的軀殼在流逝的歲月中枯而不朽,每一次揮擊都拖著逆行的寒霜。",
+  "bloodless": true
  },
  "oathbreaker_warlord": {
   "summon": {
@@ -11163,7 +11203,8 @@
     "chance": 0.35
    }
   ],
-  "flavor": "她曾是這片聖林的守護林靈,枝葉間流著凱娜瑞絲的生機;直到一道無名的枯萎自根系深處蔓上心木,將她的守護扭曲成了絞殺。如今她以蝕根與孢子回敬每一個踏入林子的活物 —— 連風都不再願意穿過這片枯死的樹冠。"
+  "flavor": "她曾是這片聖林的守護林靈,枝葉間流著凱娜瑞絲的生機;直到一道無名的枯萎自根系深處蔓上心木,將她的守護扭曲成了絞殺。如今她以蝕根與孢子回敬每一個踏入林子的活物 —— 連風都不再願意穿過這片枯死的樹冠。",
+  "bloodless": true
  },
  "grief_shade": {
   "undead": true,
@@ -11259,7 +11300,8 @@
     "chance": 0.35
    }
   ],
-  "flavor": "牠是布拉維爾一城窮苦人家的悲慟凝成的影 —— 溺死的孩子、餓斃的母親、被債逼上絕路的父親,無數無人聞問的哀傷在沉水的地窟裡沉澱、發酵,終於長出了自己的意志。牠不恨任何人,只是把牠嘗過的絕望,原封不動地還給每一個還懂得愛的活人。"
+  "flavor": "牠是布拉維爾一城窮苦人家的悲慟凝成的影 —— 溺死的孩子、餓斃的母親、被債逼上絕路的父親,無數無人聞問的哀傷在沉水的地窟裡沉澱、發酵,終於長出了自己的意志。牠不恨任何人,只是把牠嘗過的絕望,原封不動地還給每一個還懂得愛的活人。",
+  "bloodless": true
  },
  "beguiling_siren": {
   "name": "蠱惑海妖",

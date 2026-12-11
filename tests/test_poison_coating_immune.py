@@ -46,8 +46,8 @@ def _foe(tid):
     return f
 
 
-BLOODLESS = sorted(t for t in gd.bestiary if combat._bloodless(_foe(t), gd))
-FLESH = sorted(t for t in gd.bestiary if not combat._bloodless(_foe(t), gd))
+BLOODLESS = sorted(t for t in gd.bestiary if magic.element_immune(_foe(t), "poison", gd))        # 名稱沿用:實際是「毒免疫」(2026-12-11 起與無血肉分開)
+FLESH = sorted(t for t in gd.bestiary if not magic.element_immune(_foe(t), "poison", gd))
 
 
 def _poisoner(kind, charges=3):
@@ -75,7 +75,7 @@ def _kinds(foe):
 # --- 1 前提 ---------------------------------------------------------------------------
 def test_the_premise_has_bloodless_and_fleshy_monsters():
     assert len(BLOODLESS) >= 20 and len(FLESH) >= 20, (len(BLOODLESS), len(FLESH))
-    assert all(magic.element_immune(_foe(t), "poison", gd) for t in BLOODLESS)      # 與 _bloodless 同一個判準
+    assert all(magic.element_immune(_foe(t), "poison", gd) for t in BLOODLESS)      # 毒免疫(~~與 _bloodless 同一個判準~~ 已分開:毒蛛有血卻毒免疫)
     assert not any(magic.element_immune(_foe(t), "poison", gd) for t in FLESH)
 
 

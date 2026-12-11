@@ -1271,7 +1271,13 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
         eff = powers.power_def(powers.power_id(player, gamedata))["effect"]
         needs_target = any(k in eff for k in ("paralyze", "poison", "drain"))
         if needs_target:
-            target = _choose_enemy_target(state, gamedata, enemies, allies, last=_last_tgt)
+            pool = enemies
+            if "drain" in eff:        # 汲血擁抱只能汲有血的:無血肉者(白骨 / 幽魂 / 構造體 / 元素體 / 植物 / 不死…)汲不到,別讓每日一次的能力白費
+                pool = powers.drain_targets(enemies, gamedata)
+                if not pool:
+                    ui.message("場上沒有可汲血的敵人(白骨 / 幽魂 / 構造體 / 元素體 / 植物 / 不死…都沒有血肉)。", style="grey70")
+                    return _back()
+            target = _choose_enemy_target(state, gamedata, pool, allies, last=_last_tgt)
             if target is None:
                 return _back()
         else:
