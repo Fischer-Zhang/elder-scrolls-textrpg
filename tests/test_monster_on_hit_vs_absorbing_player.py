@@ -348,6 +348,28 @@ def test_poison_element_attacks_are_never_absorbed():
     assert diseased >= 1, diseased                                  # 前提:毒蛙打一般玩家確實染病(沒被這個測試空轉掉;響尾蛇已改物理,見 test_poison_body_attacks_physical.py)
 
 
+def test_poison_attacks_do_not_roll_the_absorption():
+    """亂數順序(對抗審查 F3):`_spell_like` 排在每個吸收條件最前面 → 毒招短路、**不擲**吸收的亂數(巨魔像座 50% / 布萊頓龍皮)。
+    只比結果看不出多擲(把 `_spell_like` 放最後,毒招仍多擲一次、結果相同,原本七個模組全綠)—— 用 `_Spy` 數 `chance` 呼叫次數:
+    毒招打吸收者 = 打一般玩家(同次數);對照:法術類招式打吸收者多一擲(吸收那一擲),證明哨兵看得到它。"""
+    plain = _player()
+    for tid, where, _a in POISON_ATTACKS:
+        foe, atk = _foe(tid, where)
+        _r, spy_plain = _swing(foe, atk, plain, _Spy)
+        for label, mk in ABSORBERS:
+            foe, atk = _foe(tid, where)
+            r, spy = _swing(foe, atk, mk(), _Spy)
+            assert not r["absorbed"], (label, tid, atk["name"])
+            assert len(spy.rolls) == len(spy_plain.rolls), (label, tid, atk["name"], spy.rolls, spy_plain.rolls)
+    for el in SPELL_LIKE:
+        foe, atk = _bandit_with(el, None)
+        _r, spy_plain = _swing(foe, atk, plain, _Spy)
+        for label, mk in ABSORBERS:
+            foe, atk = _bandit_with(el, None)
+            r, spy = _swing(foe, atk, mk(), _Spy)
+            assert r["absorbed"] and len(spy.rolls) == len(spy_plain.rolls) + 1, (label, el, spy.rolls, spy_plain.rolls)
+
+
 def test_the_ward_soaks_spell_like_damage_but_not_poison():
     """神秘結界(`magic.consume_ward`)只先吃法術類傷害:同一道大池子,火 / 冰 / 電 / 魔法招把池子吃掉一段、傷害 0;毒招照常結算(池子原封不動、
     傷害照扣)。用一般玩家(不吸收)隔開被動吸收的影響。"""

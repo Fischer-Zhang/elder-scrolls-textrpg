@@ -2,8 +2,11 @@
 
 緣起:毒牙類改成「物理傷害 + 毒 DoT」後,使用者問「物理傷害的部分可能降到 0 嗎」。實測:`formulas.damage_after_armor` 有「至少造成 1 點」,
 護甲 + 重盾 + 護盾術 + 物抗上限疊滿最小仍 1;但**乘在護甲之後**的格擋姿態 / 聖化領域 / 盾牆 / 壁壘會把 1 點再乘小,最後 `int(round)` 成 0
-(6 點的毒牙突咬:+聖化領域起 24% 的命中為 0、疊滿 100%;0 傷害那一擊毒 DoT / 疾病照掛)。元素分支沒有這個洞(`_scaled_damage` 有 max(1) 且後面的乘數
-最多把 1 乘到 0.53 → 仍四捨五入成 1)。
+(6 點的毒牙突咬,依序累加〔護甲 + 重盾 + 鐵膚 → 物抗 25 → 格擋姿態 → 聖化領域 → 盾牆 → 壁壘〕:+聖化領域起 24% 的命中為 0、疊滿 100%;順序不同比例不同
+〔壁壘一開始就有的話 +姿態 6%、+聖化 81%〕;0 傷害那一擊毒 DoT / 疾病照掛)。元素分支一般情況沒有這個洞(`_scaled_damage` 有 max(1),後面的乘數
+〔聖化 0.8 × 重盾姿態元素 0.664〕最多把 1 乘到 0.53 → 仍四捨五入成 1)。~~最多把 1 乘到 0.53~~〔對抗審查 F1 更正:有「聖化壁壘」(聖化領域 0.3)+ 斯丹達爾之佑
+(姿態 +0.10)+ 重盾姿態 + 近乎免疫的元素抗(讓 `_scaled_damage` 剛好是 1)時乘積是 0.465 → 非免疫者的元素命中也會是 0。這是「近乎免疫」的角落,
+刻意不補(元素分支另有結界零頭 / 完全免疫的 0,不屬這次範圍)。〕
 修:`combat.resolve_attack` 結算傷害處,「大於 0 卻四捨五入成 0」的物理命中補成 1。範圍(測試釘住):
   ① 只管**玩家被物理命中** —— 元素分支不補(結界吃掉一段後的零頭、元素完全免疫的 0 都是設計);
   ② 怪被打不補:怪的物抗是設計出來的減傷(`test_monsters_hit_by_the_player_keep_their_designed_resist`;若要對稱是新決定,不是修這個測試);
@@ -59,8 +62,11 @@ def _damages(tid, where, c, n=60, effects=None):
         c.active_effects[:] = list(_effects() if effects is None else effects)
         c.health = c.max_health
         c.fatigue = c.max_fatigue
+        hp0 = c.health
         r = combat.resolve_attack(foe, c, gd, RNG(i), attack=live(foe, where))
         if r["hit"]:
+            # 回報的傷害真的扣到血量上(對抗審查 F2:把補 1 放在扣血之後,會「回報 1 但沒扣」,只看 r["damage"] 的測試全綠)
+            assert hp0 - c.health == r["damage"], (tid, where, i, hp0 - c.health, r["damage"])
             out.append(r["damage"])
     return out
 
@@ -96,7 +102,7 @@ def test_a_fully_stacked_defender_takes_at_least_one_point_from_every_physical_h
 
 
 def test_without_the_stack_nothing_changes():
-    """一般的玩家:傷害照舊(補 1 只救「大於 0 卻四捨五入成 0」的那一小撮)—— 毒牙突咬 無甲 4~6、黑檀甲整套約 3(不是全被壓成 1)。"""
+    """一般的玩家:傷害照舊(補 1 只救「大於 0 卻四捨五入成 0」的那一小撮)—— 毒牙突咬 無甲 4~6、黑檀甲整套約 3~3.5(護甲技能會隨被打次數成長,同一個角色被打越多次越低;不是全被壓成 1)。"""
     plain = build_character(gd, name="素", sex="male", race="imperial", birthsign="warrior", class_id="warrior")
     stats.recompute_max_resources(plain, gd, restore_full=True)
     plain.health = plain.max_health = 10 ** 6
@@ -158,6 +164,26 @@ def test_monsters_hit_by_the_player_keep_their_designed_resist():
                 dm.append(r["damage"])
         got.append(dm)
     assert got[0] and min(got[0]) >= 1, got[0][:5]                                      # 前提:沒物抗時這一拳有傷害
+    assert got[1] and set(got[1]) == {0}, sorted(set(got[1]))                           # 物抗 99:一次都是 0,不被補成 1
+
+
+# --- 2 範圍:防守者不是玩家(同伴 / 召喚物被怪打)不補 ----------------------------------------
+def test_creatures_hit_by_monsters_are_outside_the_floor():
+    """對抗審查 F2:閘改成「攻擊者非玩家」(同伴 / 召喚物被怪物理命中也補)的突變原本存活 —— 怪打怪(防守者是物抗 99 的生物)可以是 0,不補成 1。"""
+    got = []
+    for resist in (0, 99):
+        dm = []
+        for i in range(40):
+            att = combat.spawn_creature(gd, "bandit", RNG(1))
+            dfd = combat.spawn_creature(gd, "giant_rat", RNG(1))
+            dfd.resist = dict(dfd.resist, physical=resist)
+            dfd.armor_rating = 0
+            dfd.health = dfd.max_health = 10 ** 6
+            r = combat.resolve_attack(att, dfd, gd, _Always(i), attack=att.attacks[0])
+            if r["hit"]:
+                dm.append(r["damage"])
+        got.append(dm)
+    assert got[0] and min(got[0]) >= 1, got[0][:5]                                      # 前提:沒物抗時這一擊有傷害
     assert got[1] and set(got[1]) == {0}, sorted(set(got[1]))                           # 物抗 99:一次都是 0,不被補成 1
 
 
