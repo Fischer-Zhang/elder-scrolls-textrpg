@@ -1322,14 +1322,14 @@
   "max_health": 135,
   "armor_rating": 8,
   "attack": {
-   "name": "雙爪猛擊",
+   "name": "霜爪猛擊",
    "damage": 22,
    "skill": 55,
    "element": "frost"
   },
   "attacks": [
    {
-    "name": "雙爪猛擊",
+    "name": "霜爪猛擊",
     "damage": 22,
     "skill": 55,
     "element": "frost",
@@ -5498,10 +5498,9 @@
    "name": "汲血爪擊",
    "damage": 25,
    "skill": 62,
-   "element": "frost",
    "on_hit": {
     "status": "dot",
-    "element": "frost",
+    "element": "bleed",
     "magnitude": 4,
     "turns": 3,
     "chance": 0.5
@@ -5512,11 +5511,10 @@
     "name": "汲血爪擊",
     "damage": 25,
     "skill": 62,
-    "element": "frost",
     "weight": 2,
     "on_hit": {
      "status": "dot",
-     "element": "frost",
+     "element": "bleed",
      "magnitude": 4,
      "turns": 3,
      "chance": 0.5
@@ -5987,11 +5985,9 @@
    "name": "魅惑爪擊",
    "damage": 16,
    "skill": 56,
-   "element": "shock",
    "on_hit": {
-    "status": "dot",
-    "element": "shock",
-    "magnitude": 3,
+    "status": "weaken",
+    "magnitude": 0.25,
     "turns": 2,
     "chance": 0.4
    }
@@ -6001,12 +5997,10 @@
     "name": "魅惑爪擊",
     "damage": 16,
     "skill": 56,
-    "element": "shock",
     "weight": 2,
     "on_hit": {
-     "status": "dot",
-     "element": "shock",
-     "magnitude": 3,
+     "status": "weaken",
+     "magnitude": 0.25,
      "turns": 2,
      "chance": 0.4
     }
