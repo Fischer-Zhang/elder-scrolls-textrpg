@@ -8,7 +8,8 @@ S4 = 差 ≤25 點(KNEE 0.10)照線性、之後 C1 平滑漸近 ±0.15(CEIL);攻
   1. 拍板的常數值(改任一個 = 動戰鬥常數,須先問使用者 + 重跑 sim_assassin / sim_builds / sim_dungeon / sim_monk / sim_reckless)。
   2. 膝點內逐位元組同舊線性(敏捷差 ≤25 點的構築 / 怪 / 同伴,結局完全不變)。
   3. 對稱:反號逐位元相等;命中公式層面「攻守互換」= 兩倍的增減(遠離 0.03 / 0.95 夾限時)。
-  4. 膝點之外:壓縮(< 線性)、嚴格遞增、永不抵達 CEIL、C1 平滑(膝點兩側斜率相接)。
+  4. 膝點之外:壓縮(< 線性)、嚴格遞增、永不抵達 CEIL(浮點下 |差| 超過約 475 點會恰等於 CEIL;遊戲內最大敏捷差約 220)、
+     C1 平滑(膝點兩側斜率相接;右導數鎖到 1e-6)、黃金值鎖整條曲線形狀(含斜率)。
   5. 「不白費」下限:敏捷 100 以上仍有正的邊際(R63「每個屬性過 200 仍有意義」;S4 的邊際很小,但不得為 0 或反向)。
   6. hit_chance 確實走 agility_diff_adjust(單一出處;繞過它的重構會紅)。
   7. R71 兩段守衛:最壞夾具 4 bandit 死亡率在敏捷 55 與 100 皆 ≥ 15%(sim_assassin.r243_agility_rates;守衛本身有突變檢查:
@@ -97,6 +98,18 @@ def test_curve_is_c1_smooth_at_the_knee():
     after = F.agility_diff_adjust(KNEE_POINTS + 1, 0) - F.agility_diff_adjust(KNEE_POINTS, 0)
     assert abs(before - COEF) < 1e-12                                 # 膝點前斜率 = 舊係數
     assert 0.9 * COEF < after <= COEF                                 # 膝點後第一步斜率只略低(無折角)
+    h = 1e-3                                                          # 右導數:膝點處斜率必為「斜率 1.0 × COEF」(審查員變異:斜率 0.95 在上面兩條下存活)
+    right = (F.agility_diff_adjust(KNEE_POINTS + h, 0) - F.agility_diff_adjust(KNEE_POINTS, 0)) / h
+    assert abs(right - COEF) < 1e-6, right                            # 斜率 0.95 → 0.0038,差 2e-4 ≫ 1e-6
+
+
+def test_curve_golden_values_pin_the_exact_shape():
+    """曲線的黃金值(連斜率一起鎖):任何對 knee / ceiling / 斜率 / 指數式的改動都會讓這幾個點動。
+    值由 S4(KNEE .10 · CEIL .15 · 斜率 1.0)的實作算出;改常數 = 動戰鬥常數,須先問使用者 + 重跑 sim,再重算這裡。"""
+    golden = {26: 0.10384418268066822, 30: 0.11648399769821803, 50: 0.14323323583816935,
+              80: 0.14938613300484657, 100: 0.1498760623911667}
+    for d, g in golden.items():
+        assert abs(F.agility_diff_adjust(d, 0) - g) < 1e-12, (d, F.agility_diff_adjust(d, 0), g)
 
 
 # --- 5. 「不白費」下限 --------------------------------------------------------

@@ -151,6 +151,10 @@ _BUILDS = {
     # 「飽和」(命中鏈頂著 0.95 上限、體力懲罰被吸收)要靠有效技能 > 100(飾品強化技能 +25)。
     "劍士 100 + 敏捷 + 精準里程碑(飽和)": lambda: _build("steel_sword", {"blade": 100}, agility=95, milestones={"blade_100": "precision"},
                                                    skill_ring=("blade", 25)),
+    # R243 審查補:上一條補了飾品後,在所有體力比例都「過度飽和」(0.95 夾限會把精準里程碑的 +0.05 命中整個吞掉),
+    # 使「預覽必須含里程碑命中」(plain_attack_hit_chance 的 wmod)不再被任何預覽 = 實擲對帳守住(審查員變異:預覽忽略 wmod → 全套仍綠)。
+    # 這一條是同一把劍、不補飾品:S4 下低體力時命中未被 0.95 完全吸收,精準的 +0.05 仍會影響實擲 → 對帳逐格含里程碑命中。
+    "劍士 100 + 敏捷 + 精準里程碑(未過度飽和)": lambda: _build("steel_sword", {"blade": 100}, agility=95, milestones={"blade_100": "precision"}),
     "刺客匕首(快武器)": lambda: _build("iron_dagger", {"blade": 80}, agility=70),
     "弓手": lambda: _build("hunting_bow", {"marksman": 100}, agility=90),
     "重鈍器(慢武器)": lambda: _build("iron_warhammer", {"blunt": 60}),

@@ -615,7 +615,8 @@ def agility_diff_adjust(atk_agility: int, def_agility: int) -> float:
     """敏捷差對命中的增減(R243):攻守對稱的軟上限。攻方較敏捷 → 正、守方較敏捷 → 負、同值 → 0。
 
     |差| ≤ AGILITY_DIFF_KNEE / AGILITY_DIFF_COEF(25)點時回傳值與舊線性 `(差) × 0.004` 逐位元組相同
-    (`_soft_cap` 在 knee 內原值回傳;IEEE 乘法對正負對稱);超過後 C1 平滑漸近 ±AGILITY_DIFF_CEIL。
+    (`_soft_cap` 在 knee 內原值回傳;IEEE 乘法對正負對稱);超過後 C1 平滑漸近 ±AGILITY_DIFF_CEIL
+    (浮點下 |差| 超過約 475 點時回傳恰為 CEIL;遊戲內最大敏捷差約 220,不影響)。
     單一出處:hit_chance 與測試共用;戰鬥卡片預覽走同一條命中鏈,不另算一份。"""
     d = atk_agility - def_agility
     adj = _soft_cap(abs(d) * AGILITY_DIFF_COEF, AGILITY_DIFF_KNEE, 1.0, AGILITY_DIFF_CEIL)

@@ -154,7 +154,7 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 | R60 | 遊戲內指南/圖鑑(codex):深沙盒 how-to 入口；🔴 加/改分類純改 data/codex.json(R02·section h/p/kv/li·id 穩定);清單用動態鉤子 entry.dynamic 非硬寫;codex 唯讀 |  |
 | R61 | 種族深化:戰系主動威能(第二威能槽)+ 其餘被動天賦(混合身份)；🔴 戰系威能絕不進匕首/blade、不餵偷襲;控場必走 apply_control;spell_absorb 短路於 >0 前,非布萊頓不擲 rng | re-sim |
 | R62 | 職業深化:偏好屬性功能化(創角 +5)+ 專精跑時加速(同系技能 +20% XP)；🔴 非 byte-identical 必跑 sim:刺客偏好 speed/agility +5 → solo 秒殺仍 0%、群戰死亡率 ↓3-5pp | re-sim |
-| R63 | 屬性深化:每個屬性過 200 仍有意義(漸進曲線 + 第二段效果 _soft_cap)；🔴 ~~hit_chance 完全不動~~〔R243 取代:敏捷差項改軟上限〕(刺客 agi55 撞 0.95 舊夾),敏捷改走第二段 | re-sim, recompute, save |
+| R63 | 屬性深化:每個屬性過 200 仍有意義(漸進曲線+第二段效果 _soft_cap)；🔴 ~~hit_chance 完全不動(刺客 agi55 撞 0.95 舊夾,改它即破 byte-identical)~~〔R243 取代〕,敏捷改走第二段 | re-sim, recompute, save |
 | R64 | 升級資源精簡:移除三選一資源 + 屬性點 4→5(資源全屬性驅動)；🔴 存檔相容:char.resource_levels 欄位保留、stats.recompute_max_resources 續讀舊加成,零遷移零刪欄位(R03) | save |
 | R65 | 魔抗再分配:意志 + 大法師套裝給魔抗、布萊頓魔抗下修；🔴 sim_assassin byte-identical(刺客非布萊頓);法師 vs 元素 boss 顯著改善為設計目的;~~魔抗免疫需極限堆疊~~〔12-10 更正:兩件神器即達〕 | re-sim, recompute |
 | R66 | resist 附魔再平衡:soul^0.7 非線性 + 魔抗/單元素分流；🔴 單元素 = 魔抗×2 為構造式;調 RESIST_SOUL_EXP/RESIST_MAGIC_ANCHOR 改 _resist_magnitude | save |

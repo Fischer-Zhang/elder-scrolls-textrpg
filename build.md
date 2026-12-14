@@ -16,7 +16,7 @@
 傷害 = 武器基礎傷 × (0.5 + 武器技能/100) × (0.75 + strength/160) × roll(0.85~1.15) × 格擋減傷
 ```
 - 武器技能 100 → ×1.5;strength 100 → ×1.375、+18(達貢)→ ×1.49。
-- 命中(`formulas.hit_chance`):`0.50 + (武器技能−25)×0.006 + (agility−敵agi)×0.004 − 體力罰`,再 + 武速(快武器)/ 里程碑 hit / 瞄準射。
+- 命中(`formulas.hit_chance`):`0.50 + (武器技能−25)×0.006 + (agility−敵agi)×0.004 − 體力罰`,再 + 武速(快武器)/ 里程碑 hit / 瞄準射。〔R243:敏捷差項已改攻守對稱軟上限(差 ≤25 點照線性、之後漸近 ±0.15),見 handoff R243〕
 - 護甲減傷(`damage_after_armor`):遞減、最多擋 85%、`armor_pen` 先無視一比例護甲。
 
 ### 0b · 偷襲倍率鏈(潛行流核心;`combat.py` resolve_attack,**相乘**)
@@ -264,7 +264,7 @@ effective_cost = base × (1 − min(0.4, 學派技能/250)) × Π spell_cost_fac
 傷害 = 武器基礎傷 × (0.5 + 武器技能/100) × (0.75 + strength/160) × roll(0.85~1.15) × 格擋減傷
 ```
 - strength 100 → ×1.375、+18(達貢)→ ×1.49;武器技能 100 → ×1.5(base;fortify_skill 可推過,見 §C 非對稱夾限)。
-- 命中(`hit_chance:301-314`):`0.50 + (武器技能−25)×0.006 + (agility−敵agi)×0.004 − 體力罰 − 格擋罰`,再 + 武速修正(快武器 +、鈍器 speed 0.75 → −0.025)。
+- 命中(`hit_chance:301-314`):`0.50 + (武器技能−25)×0.006 + (agility−敵agi)×0.004 − 體力罰 − 格擋罰`,再 + 武速修正(快武器 +、鈍器 speed 0.75 → −0.025)。〔R243:敏捷差項已改攻守對稱軟上限(差 ≤25 點照線性、之後漸近 ±0.15),見 handoff R243〕
 - **體力上限** = str+willpower+agility+endurance(`formulas.py:63-64`);戰士 str/end 雙高 → 體力池天然厚,撐連續攻擊/格擋/盾牆。
 
 **五圍序:strength ≈ 武器技能 > endurance > heavy_armor ≈ block > agility/willpower**。
