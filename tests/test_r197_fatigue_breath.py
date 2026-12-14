@@ -22,6 +22,7 @@ from tesrpg import formulas
 from tesrpg.creation import build_character
 from tesrpg.gamedata import get_gamedata
 from tesrpg.rng import RNG
+from tesrpg.synth import enchant_jewelry_id
 from tesrpg.systems import combat, inventory, mastery, stats
 import tesrpg.ui.console as ui
 
@@ -66,7 +67,9 @@ class _RecRNG(RNG):
 # --- ① 公式逐位元組同舊 ---------------------------------------------------
 def _old_hit_chance(atk_skill, atk_agility, def_agility, fr, blocking=False, evasion=0.0,
                     block_penalty=formulas.BLOCK_HIT_PENALTY):
-    """R197 前的 formulas.hit_chance(體力懲罰寫死 0.25)—— 原樣重寫,供逐位元組比對。"""
+    """R197 前的 formulas.hit_chance(體力懲罰寫死 0.25)—— 原樣重寫,供逐位元組比對。
+    R243:敏捷差項在此仍是舊的線性 ×0.004;新式(對稱軟上限)只在 |差| ≤ 25 點內與它逐位元組相同,
+    故呼叫端的敏捷差須限在膝點內(軟夾區的行為見 test_agility_diff_r243.py)。"""
     chance = 0.50 + (atk_skill - 25) * 0.006
     chance += (atk_agility - def_agility) * 0.004
     chance -= (1.0 - max(0.0, min(1.0, fr))) * 0.25
@@ -81,7 +84,7 @@ def test_hit_chance_matches_the_pre_r197_formula_at_the_endpoints_and_follows_th
     中間(0 < r < 0.5)= 同一條鏈、體力懲罰換成 0.25 · fatigue_curve(r)(不再是線性)。"""
     n = 0
     for skill in (0, 25, 50, 75, 100):
-        for d_agi in (-40, 0, 40):
+        for d_agi in (-20, 0, 20):                                          # R243:限在敏捷差膝點(25 點)內;±40 已進軟夾區,不再等於舊線性
             for fr in (-0.5, 0.0, 0.2, 0.37, 0.5, 0.8, 1.0, 1.5):
                 for blocking in (False, True):
                     for evasion in (0.0, 0.1, 0.5):
@@ -109,7 +112,7 @@ def test_penalty_functions_describe_the_real_formulas():
 
 
 # --- ② 預覽 = 實擲(端到端:對真實 resolve_attack 的擲骰引數)-------------------
-def _build(weapon="iron_sword", skills=None, agility=None, milestones=None, great_shield=None, spells=False):
+def _build(weapon="iron_sword", skills=None, agility=None, milestones=None, great_shield=None, spells=False, skill_ring=None):
     c = build_character(gd, name="運", sex="m", race="nord", birthsign="warrior", class_id="warrior")
     c.skills.update(skills or {})
     if agility:
@@ -122,6 +125,11 @@ def _build(weapon="iron_sword", skills=None, agility=None, milestones=None, grea
         assert inventory.equip_weapon(c, gd, weapon)
     for node, opt in (milestones or {}).items():
         assert mastery.choose(c, gd, node, opt) is not False
+    if skill_ring:                                                         # R243:飾品「強化技能」(有效技能可 > 100,見下方飽和構築)
+        _skill, _mag = skill_ring
+        _rid = enchant_jewelry_id("silver_ring", "skill", _skill, _mag)
+        inventory.add_item(c, _rid, 1)
+        assert inventory.equip_jewelry(c, gd, _rid) is not False
     stats.recompute_max_resources(c, gd, restore_full=True)
     c.health = c.max_health = 5000
     c.spells = ["flames"] if spells else []
@@ -139,7 +147,10 @@ def _real_chance(c, enemy):
 
 _BUILDS = {
     "劍士(未飽和)": lambda: _build("iron_sword", {"blade": 40}),
-    "劍士 100 + 敏捷 + 精準里程碑(飽和)": lambda: _build("steel_sword", {"blade": 100}, agility=95, milestones={"blade_100": "precision"}),
+    # R243:敏捷差改軟上限後,技能 100 + 敏捷對一般怪最多只剩 +0.1455 餘裕,吃不下 17.9pp 的體力名目折減 →
+    # 「飽和」(命中鏈頂著 0.95 上限、體力懲罰被吸收)要靠有效技能 > 100(飾品強化技能 +25)。
+    "劍士 100 + 敏捷 + 精準里程碑(飽和)": lambda: _build("steel_sword", {"blade": 100}, agility=95, milestones={"blade_100": "precision"},
+                                                   skill_ring=("blade", 25)),
     "刺客匕首(快武器)": lambda: _build("iron_dagger", {"blade": 80}, agility=70),
     "弓手": lambda: _build("hunting_bow", {"marksman": 100}, agility=90),
     "重鈍器(慢武器)": lambda: _build("iron_warhammer", {"blunt": 60}),

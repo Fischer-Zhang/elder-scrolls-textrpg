@@ -45,9 +45,18 @@ def _defender(extra_evasion=0.0):
     return c
 
 
+def _weak_foe(skill, agility):
+    """R243:合成弱敵(命中率本來就貼著下限)。取 mudcrab 模板,只把攻擊技能 / 敏捷改成指定值。"""
+    f = R._foe("mudcrab")
+    f.agility = agility
+    f.attack = dict(f.attack, skill=skill)
+    return f
+
+
 def _enemy_hit_chance(player, fatigue, enemy="bandit"):
-    """真實 resolve_attack(怪打玩家)擲命中時的機率:取第一個 rng.chance 的引數(= 實際命中率)。"""
-    p, foe = copy.deepcopy(player), R._foe(enemy)
+    """真實 resolve_attack(怪打玩家)擲命中時的機率:取第一個 rng.chance 的引數(= 實際命中率)。
+    enemy 可為怪物 id,或已建好的 Creature(合成弱敵用)。"""
+    p, foe = copy.deepcopy(player), (R._foe(enemy) if isinstance(enemy, str) else copy.deepcopy(enemy))
     p.fatigue = fatigue
     rng = R._RecRNG(result=False)
     combat.resolve_attack(foe, p, gd, rng)
@@ -207,17 +216,21 @@ def test_view_evasion_is_an_upper_bound_of_the_real_gap_and_exact_for_strong_ene
     """R235 審查 F1:預覽「閃避−N%」不逐敵走命中鏈 → 對「命中率本來就貼著下限」的弱敵會高估(夾限只縮小差值),但永不低估;
     對強敵逐位元相等。顯示文字因此寫「最多 +N」。"""
     names = ("arena_champion", "mehrunes_dagon_true", "wild_boar", "giant_rat", "mudcrab")
+    # R243:敏捷差改軟上限後,敏捷 100 的高閃避玩家對「真實怪」的敏捷減免最多 −0.15 → 沒有任何真實怪的命中率會貼到下限,
+    # 原「弱敵被命中下限吸收」的空轉守衛因此改用合成弱敵(技能 0 / 8 的 mudcrab 變體)證明吸收真的會發生。
+    weak = {"合成弱敵 技能0": _weak_foe(0, 0), "合成弱敵 技能8": _weak_foe(8, 25)}
     p = _defender()
     R._set_swing_ratio(p, 0.1)
-    foes = [R._foe(n) for n in names]
+    foes = [R._foe(n) for n in names] + list(weak.values())
     v = combat.fatigue_penalty_view(p, gd, foes)
     after = copy.deepcopy(p)
     combat.player_attack_cost(after, gd)                                   # 真實流程:先扣體,敵人才打
     gaps = {n: _enemy_hit_chance(after, after.fatigue, n) - _enemy_hit_chance(p, p.max_fatigue, n) for n in names}
+    gaps.update({k: _enemy_hit_chance(after, after.fatigue, f) - _enemy_hit_chance(p, p.max_fatigue, f) for k, f in weak.items()})
     for n, g in gaps.items():
         assert g <= v["evasion"] + 1e-12, (n, g, v["evasion"])             # 永不低估
     assert abs(gaps["arena_champion"] - v["evasion"]) < 1e-12 and abs(gaps["mehrunes_dagon_true"] - v["evasion"]) < 1e-12
-    assert gaps["mudcrab"] < v["evasion"] - 0.05 and gaps["giant_rat"] < v["evasion"] - 0.01, gaps   # 空轉守衛:弱敵確實被命中下限吸收
+    assert gaps["合成弱敵 技能0"] < v["evasion"] - 0.05 and gaps["合成弱敵 技能8"] < v["evasion"] - 0.01, gaps   # 空轉守衛:弱敵確實被命中下限吸收
     [t] = R._fatigue_tags(R._view(p, enemies=foes)["me"]["tags"])
     assert "最多 +" in t["tip"]                                            # 文字承認這是上界
 

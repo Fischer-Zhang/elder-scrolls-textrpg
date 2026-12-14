@@ -565,11 +565,24 @@ EMPOWER_STACK_RATIO = 0.7       # 盟友增傷(empower)多源遞減疊加比率:
 # 總 evasion(雜技 + 敏捷 + 里程碑 + 騎射)相加,再硬夾此上限才從命中扣除。
 # 取代 R69 全域 soft-diminish:遞減已移到「每個來源自身」→ 此處只需一道總量安全夾。
 # 夾 0.42 給里程碑閃避「有感」空間(線性相加不再被全域遞減吞;閃避 build acro+agi≈0.27 → 里程碑 0.15 幾近全額生效)。
-# 🔴 這是刻意放寬 R71 群戰紅線(使用者拍板「通用反射+接受更耐打」):apex 4-bandit 死亡 60.6%→~49%。
+# 🔴 這是刻意放寬 R71 群戰紅線(使用者拍板「通用反射+接受更耐打」):apex 4-bandit 死亡 60.6%→~49%。〔R243:敏捷差項改對稱軟上限,部分收回此放寬〕
 #    調此值 → 必跑 sim_assassin(群戰死亡)+ sim_builds(硬 boss 生存),且 solo 一擊秒殺紅線與閃避正交(恆 0%)。
 EVASION_TOTAL_CAP = 0.42
 HIT_CHANCE_FLOOR = 0.03   # 命中下限(R71:0.05→0.03·提高閃避上限·配「隱遁不再無敵」純靠 evasion)
 HIT_CHANCE_CEIL = 0.95    # 命中上限
+
+# R243:敏捷差(攻方 − 守方)對命中的增減,由「無上限線性 ×0.004」改成「攻守對稱的軟上限」(使用者 2026-12-14 選 S4)。
+#   病因:敏捷差項自初始提交無上限,敏捷 ≥100(誓福 / 飾品 / 藥水…實測可疊到 ~220)把怪的命中推到下限 0.03:
+#   配點就能到的敏捷 100 已拆掉終局牆(劍士 65→100 對達貢 7%→58%)、R71 群戰紅線約在敏捷 83 就破、其他閃避加成被地板吞掉。
+#   新式:|差|×COEF 在 KNEE 內照舊(= 差 ≤25 點,逐位元組同舊式),之後以 C1 平滑漸近 ±CEIL;攻守同一條曲線(兩個方向對稱,
+#   故怪比玩家敏捷高、玩家比怪敏捷高、怪打怪 / 同伴同規則)。元素招與物理招同規則(使用者「元素招跟物理招應該一樣」;依招式屬性分流的備案已否決)。
+#   取捨(使用者知情接受):敏捷 100→160 損血只縮小 ×1.14(原 ×7.3)、預設刺客 / 射手多吃約 28% / 33% 傷害、敏捷 100 的山賊紅線 18%。
+#   CEIL=0.15 刻意比「一般怪平均額度 0.25(= 怪命中 70% − 閃避上限 42% − 地板 3%)」更緊;KNEE<CEIL 是軟上限的前提。
+#   🔴 調任一常數 → 必跑 sim_assassin(R71 兩段守衛:敏捷 55 / 100)+ sim_builds + sim_dungeon / sim_monk / sim_reckless(群戰 / 整趟地城);
+#      數據見 handoff R243。〔R132 曾刻意放寬 R71,本案部分收回。〕
+AGILITY_DIFF_COEF = 0.004   # 敏捷差每點的命中增減(= 原內嵌係數,值不變)
+AGILITY_DIFF_KNEE = 0.10    # 差 ≤ KNEE/COEF = 25 點照線性
+AGILITY_DIFF_CEIL = 0.15    # 之後漸近 ±0.15、永不抵達
 
 # R197:低體力懲罰的單一出處。`hit_chance`(命中判定)與戰鬥卡片「體力不足 / 力竭」標籤共用 → 預覽 = 實擲。
 # (原 hit_chance 內寫死的 0.25;值不變。與 CAST_FATIGUE_POWER_PENALTY 鏡像:空體終點 −0.25;R235:過半體力 0,中間走 fatigue_curve。)
@@ -598,15 +611,26 @@ def fatigue_power_penalty(fatigue_ratio: float) -> float:
     return 1.0 - cast_fatigue_power_factor(fatigue_ratio)
 
 
+def agility_diff_adjust(atk_agility: int, def_agility: int) -> float:
+    """敏捷差對命中的增減(R243):攻守對稱的軟上限。攻方較敏捷 → 正、守方較敏捷 → 負、同值 → 0。
+
+    |差| ≤ AGILITY_DIFF_KNEE / AGILITY_DIFF_COEF(25)點時回傳值與舊線性 `(差) × 0.004` 逐位元組相同
+    (`_soft_cap` 在 knee 內原值回傳;IEEE 乘法對正負對稱);超過後 C1 平滑漸近 ±AGILITY_DIFF_CEIL。
+    單一出處:hit_chance 與測試共用;戰鬥卡片預覽走同一條命中鏈,不另算一份。"""
+    d = atk_agility - def_agility
+    adj = _soft_cap(abs(d) * AGILITY_DIFF_COEF, AGILITY_DIFF_KNEE, 1.0, AGILITY_DIFF_CEIL)
+    return adj if d >= 0 else -adj
+
+
 def hit_chance(atk_skill: int, atk_agility: int, def_agility: int,
                attacker_fatigue_ratio: float, defender_blocking: bool = False,
                defender_evasion: float = 0.0, block_penalty: float = BLOCK_HIT_PENALTY) -> float:
-    """命中率。武器技能為主、敏捷差為輔、低體力受罰、對方格擋/閃避更難打中。
+    """命中率。武器技能為主、敏捷差為輔(R243:對稱軟上限)、低體力受罰、對方格擋/閃避更難打中。
 
     block_penalty 由呼叫端帶入(預設 BLOCK_HIT_PENALTY;里程碑「盾陣」會傳更深的值)。
     """
     chance = 0.50 + (atk_skill - 25) * 0.006        # 技能 25→0.5、75→0.8、100→0.95
-    chance += (atk_agility - def_agility) * 0.004
+    chance += agility_diff_adjust(atk_agility, def_agility)
     chance -= fatigue_hit_penalty(attacker_fatigue_ratio)
     if defender_blocking:
         chance -= block_penalty

@@ -282,6 +282,11 @@ R242_ELITES = ["land_dreugh", "daedric_champion", "dark_speaker", "daedroth", "f
 R242_LURK_GAIN_CAP = 3.0         # 潛伏帶藥水的死亡率改善上限(pp;使用者 2026-12-07 接受的帶:≥ −3pp)
 R242_CUT_GAIN_CAP = 10.0         # 割喉對單隻精英(弱夾具)的死亡率改善上限(pp;計畫帶:≤ ~10pp,τ=0.6 實測 −6.3pp)
 R71_APEX_DEATH_FLOOR = 0.15      # R71 紅線:4 bandit apex 死亡率下限(tests/test_physical_resist.py 同線)
+# R243:R71 紅線拆成兩段 —— 夾具敏捷 55(原守衛位置:守衛夾具的敏捷差 ≤25 點、不受敏捷差軟上限影響,故看不到敏捷拉高的退化)
+# 與敏捷 100(配點上限:使用者 2026-12-14 選 S4 的目的就是讓這一點守住,實測 18.0%);兩段都須 ≥ R71_APEX_DEATH_FLOOR。
+# 100 以上不再保證(敏捷 115 / 130 實測 13.6% / 12.0%,屬 S4 知情接受的代價)。
+R71_AGILITY_GUARD_POINTS = (55, 100)           # 判定點(⚠ 旗標只看這兩點)
+R71_AGILITY_INFO_POINTS = (85, 115, 130)       # 資訊點(只印、不判定)
 
 
 def r242_guard_section(n_group=1000, n_elite=600, workers=None):
@@ -344,6 +349,53 @@ def r242_guard_section(n_group=1000, n_elite=600, workers=None):
         print("  " + f)
     if not flags:
         print("  ✓ R242 守衛全過(無 R71 破線 / 強度在帶內 / 大群反制成立)")
+    return flags
+
+
+def _r243_cell(args):
+    """R71 最壞夾具(guard_assassin,基準政策)在指定敏捷下對 ids 的死亡率;種子 0..n-1 固定 → 可重現。"""
+    target, ids, n = args
+    dead = 0
+    for s in range(n):
+        c = guard_assassin("")
+        c.attributes["agility"] = c.attributes.get("agility", 40) + (target - c.attr("agility"))
+        stats.recompute_max_resources(c, gd, restore_full=True)           # 敏捷流進體力 / 閃避衍生值
+        res, _hp, _st = fight_real(c, ids, s, "", 0)
+        dead += res == "dead"
+    return dead / n
+
+
+def r243_agility_rates(points, ids=("bandit",) * 4, n=500, workers=None):
+    """{敏捷: 死亡率}。workers=1 → 循序(單元測試用);每格種子固定 → 並行與循序逐位元組同。"""
+    cells = [(t, list(ids), n) for t in points]
+    workers = workers or max(1, min(8, os.cpu_count() or 1))
+    if workers == 1:
+        out = [_r243_cell(c) for c in cells]
+    else:
+        with Pool(workers) as pool:
+            out = pool.map(_r243_cell, cells, chunksize=1)
+    return dict(zip(points, out))
+
+
+def r243_agility_guard_section(n=500, workers=None):
+    """R243 守衛段:R71 兩段(敏捷 55 / 100)。回傳 ⚠ 旗標清單(測試與人眼覆核共用)。"""
+    flags = []
+    pts = sorted(set(R71_AGILITY_GUARD_POINTS) | set(R71_AGILITY_INFO_POINTS))
+    rates = r243_agility_rates(pts, n=n, workers=workers)
+    print("\n== R243 敏捷差軟上限守衛:R71 兩段(4 bandit 最壞夾具;敏捷 55 = 原守衛位置、100 = 配點上限)==")
+    print(f"   夾具:同 R242 守衛夾具(HP 70、無甲、鋼匕雙持 sneak100/blade100)+ 敏捷改成指定值;基準政策;n={n}/格;種子固定 → 可重現")
+    for t in pts:
+        judged = t in R71_AGILITY_GUARD_POINTS
+        tag = ("  ← 判定點" if judged else "  (資訊·不判定)")
+        mark = ""
+        if judged and rates[t] < R71_APEX_DEATH_FLOOR:
+            flags.append(f"⚠破 R71 紅線:敏捷 {t} 的 4 bandit 最壞夾具死亡率 {rates[t]:.1%} < {R71_APEX_DEATH_FLOOR:.0%}(群戰須仍有真實風險)")
+            mark = " ⚠"
+        print(f"   敏捷 {t:>3}:死亡率 {rates[t]:6.1%}{mark}{tag}")
+    for f in flags:
+        print("  " + f)
+    if not flags:
+        print("  ✓ R243 守衛全過(敏捷 55 / 100 的 R71 群戰紅線皆成立)")
     return flags
 
 
@@ -539,3 +591,4 @@ if __name__ == "__main__":
         print(f"  {gname:28} 未選 {r0:5.1%}   凌空奇襲 {ra:5.1%}   借風騰挪 {rm:5.1%}{flag}")
 
     r242_guard_section()
+    r243_agility_guard_section()

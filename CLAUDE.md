@@ -15,7 +15,7 @@ python3 tests/run_all.py                  # 全綠;模組數見結尾「全部�
 python3 tests/browser_ui.py               # Playwright/Chromium 桌面 UI 真瀏覽器回歸
 bash check.sh                             # ★ 一鍵驗證:編譯 → 單元/流程 → 真瀏覽器 → 條件式 sim
 shopt -s globstar; python3 -m py_compile tesrpg/**/*.py tesrpg/*.py tests/*.py .claude/hooks/*.py   # 純編譯檢查(完整形;少了 tesrpg/*.py 會漏掉 main/state/formulas 等頂層模組)
-PYTHONPATH=. python3 sim_assassin.py      # 平衡回歸模擬(改戰鬥常數後必跑;R242 起末段含潛行 100 割喉 / 潛伏的真實規則守衛〔並行 ≤8 進程,約 1 分鐘〕)
+PYTHONPATH=. python3 sim_assassin.py      # 平衡回歸模擬(改戰鬥常數後必跑;R242 起末段含潛行 100 割喉 / 潛伏的真實規則守衛、R243 起再加 R71 敏捷 55 / 100 兩段守衛〔並行 ≤8 進程,約 1 分鐘〕)
 PYTHONPATH=. python3 sim_reckless.py      # 搏命連斬群戰/終王牆守衛(R191;改戰鬥常數或搏命參數後跑,約 3 分鐘,⚠ 即警示;R238 起只有強度過頭 / 破牆線 / 節點被支配才 ⚠,「輸給皆不選」「相當性」只標 ℹ)
 PYTHONPATH=. python3 sim_monk.py          # 徒手 100 崩勁釋放/鐵布衫群戰/終王牆守衛(R193;改徒手/失衡/崩勁參數後跑,約 1 分鐘,⚠ 即警示;R238 起只有強度過頭 / 破牆線才 ⚠,「輸給皆不選」只標 ℹ)
 PYTHONPATH=. python3 sim_dungeon.py       # 整趟地城全清+boss 與終王牆守衛(R194;改一氣呵成/殺勢回體/體力公式後跑,約 30 秒,⚠ 即警示;單場 sim 看不到體力壓力;`python3 sim_dungeon.py dist [n]` = 體力分布量測〔R235;只印不改邏輯,約 20 秒·4 進程,體力曲線改版前後各量一次對照〕)
@@ -154,7 +154,7 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 | R60 | 遊戲內指南/圖鑑(codex):深沙盒 how-to 入口；🔴 加/改分類純改 data/codex.json(R02·section h/p/kv/li·id 穩定);清單用動態鉤子 entry.dynamic 非硬寫;codex 唯讀 |  |
 | R61 | 種族深化:戰系主動威能(第二威能槽)+ 其餘被動天賦(混合身份)；🔴 戰系威能絕不進匕首/blade、不餵偷襲;控場必走 apply_control;spell_absorb 短路於 >0 前,非布萊頓不擲 rng | re-sim |
 | R62 | 職業深化:偏好屬性功能化(創角 +5)+ 專精跑時加速(同系技能 +20% XP)；🔴 非 byte-identical 必跑 sim:刺客偏好 speed/agility +5 → solo 秒殺仍 0%、群戰死亡率 ↓3-5pp | re-sim |
-| R63 | 屬性深化:每個屬性過 200 仍有意義(漸進曲線 + 第二段效果 _soft_cap)；🔴 hit_chance 完全不動(刺客 agi55 撞 0.95 舊夾,改它即破 byte-identical),敏捷改走第二段 | re-sim, recompute, save |
+| R63 | 屬性深化:每個屬性過 200 仍有意義(漸進曲線 + 第二段效果 _soft_cap)；🔴 ~~hit_chance 完全不動~~〔R243 取代:敏捷差項改軟上限〕(刺客 agi55 撞 0.95 舊夾),敏捷改走第二段 | re-sim, recompute, save |
 | R64 | 升級資源精簡:移除三選一資源 + 屬性點 4→5(資源全屬性驅動)；🔴 存檔相容:char.resource_levels 欄位保留、stats.recompute_max_resources 續讀舊加成,零遷移零刪欄位(R03) | save |
 | R65 | 魔抗再分配:意志 + 大法師套裝給魔抗、布萊頓魔抗下修；🔴 sim_assassin byte-identical(刺客非布萊頓);法師 vs 元素 boss 顯著改善為設計目的;~~魔抗免疫需極限堆疊~~〔12-10 更正:兩件神器即達〕 | re-sim, recompute |
 | R66 | resist 附魔再平衡:soul^0.7 非線性 + 魔抗/單元素分流；🔴 單元素 = 魔抗×2 為構造式;調 RESIST_SOUL_EXP/RESIST_MAGIC_ANCHOR 改 _resist_magnitude | save |
@@ -225,7 +225,7 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 | R129 | 同伴深化:同伴變「類玩家角色」(屬性+技能+裝備驅動戰力)+裝備槽戰利品 sink+戰術傾向；🔴 鐵律:同伴戰力走共用玩家公式、生成時烘焙;武器技能夾 ≤80;單同伴孤立牆 0%(sim_party) | re-sim, save |
 | R130 | 同伴收尾:血僕/同窩戰士專屬支線+忠誠頂點+fortify_skill 護甲平價；🔴 byte-identical 對新玩家層是空證據(fight_solo_companion 未套頂點);ally_regen 頂點單刷達貢,使用者拍板接受 | re-sim, content |
 | R131 | 元素抗性算法改分兩段(元素層×魔抗層):修「元素+魔抗疊過100歸零」硬牆；🔴 終王牆守:solo 元素法師 vs 達貢/dagon_true=0%;fused(R78)可元素法師 solo=刻意軟化 | re-sim |
-| R132 | 閃避來源重構:雜技+敏捷雙主軸「單一投入遞減」+ 敏捷通用反射(接受更耐打·放寬 R71)；🔴 硬紅線守:solo 一擊秒殺全 0%·R63 追擊 0%(閃避與偷襲傷正交) | re-sim |
+| R132 | 閃避來源重構:雜技+敏捷雙主軸「單一投入遞減」+ 敏捷通用反射(接受更耐打·放寬 R71)；🔴 硬紅線守:solo 一擊秒殺全 0%·R63 追擊 0%(閃避與偷襲傷正交)〔R243:敏捷差項改軟上限,部分收回放寬〕 | re-sim |
 | R133 | 達貢三形物理抗性階梯 70/50/30(「物理不獨大」終王)；🔴 紅線:偷襲秒殺全 0%(cap 主導·物抗只讓偷襲傷更小) | re-sim, content |
 | R134 | BOSS 召喚爪牙:18 王名冊 + 殺王潰散 + 爪牙三重排除(戰利品/擒魂/擊殺計數)；🔴 平衡:名冊王勝率維持 | re-sim, save-safe, content |
 | R135 | 召喚爪牙擴充:增援變體 5 王 + 瘋神隨機爪牙表 + BESTIARY【召喚】tag(+重大裁決:配爪牙王=帶隊向)；🔴 重大發現+裁決:名冊王多為試煉/進度王·質量閘原只驗完全體 | re-sim, content |
@@ -337,6 +337,7 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 | R240 | 失衡疊層固定制:每擊 1 層、擒拿手 +1(不隨技能,取代 R102 的 skill//50 階梯);🔴 poise_rate 改 poise_stacks、公式 keyword-only;25 階解鎖閘不動 | re-sim, save-safe |
 | R241 | 安全技能高危鎖加難 S1:dungeons.json danger 5 鎖上下界 +15、danger 6 +20(純資料、同寬平移不動亂數流);其餘方案全不做,見 security_redesign.md | content |
 | R242 | 潛行 100 功能化:影刃→「割喉」戰技(≤60% 血處決·首領只重施踉蹌+流血·無血肉不可)/ 踏影→「潛伏」(安靜動作+維持檢定);🔴 首領零傷害數字·新耗體登記 R233 | re-sim, save-safe |
+| R243 | 敏捷差軟上限:命中的敏捷差改攻守對稱軟上限(25 點內線性、之後漸近 ±0.15;元素 / 物理同規則);🔴 R71 紅線拆兩段(敏捷 55 / 100);調常數跑 sim_assassin + sim_builds | re-sim |
 
 ## 自動提交閘門 / 換 session 前檢查表
 
