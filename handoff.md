@@ -13,6 +13,7 @@
 - **工作目錄**:`/home/fischer/SLG`
 - **GitHub**:`git@github.com:Fischer-Zhang/elder-scrolls-textrpg.git`(分支 `main`,SSH 已認證為 Fischer-Zhang)
 - **Python 3.12**;遊戲 runtime 只有 `rich`;dev 測試另需 Playwright + Chromium(`python3 -m playwright install --with-deps chromium`)。
+- **虛擬環境(2026-12-14)**:repo 根的 `.venv/`(已在 `.gitignore`,不入 git),須是 Python ≥ 3.12 建的:`uv venv --python 3.12 .venv`(或 `python3.12 -m venv .venv`)+ `uv pip install --python .venv/bin/python "rich>=13.0" "playwright>=1.60" "pytest>=7.0"`(playwright 版本要與已下載的 Chromium 對應,否則需重跑 `playwright install`)。**驗證一律用它**:`PATH="$PWD/.venv/bin:$PATH" bash check.sh`(`check.sh` 內部呼叫 `python3`,所以要前置 PATH;單跑用 `.venv/bin/python tests/run_all.py`;每次呼叫都要帶前綴,不依賴 `activate`)。**低於 3.12 的 Python 編不過 `sim_duel.py:137`**(f-string 內含反斜線,3.12 才合法)→ `run_all.py` 載入 `test_sim_duel_policy` 時整個中止、`check.sh` 第 2 步紅。
 - **執行遊戲**:`python3 -m tesrpg.web`(本機 Web 版,瀏覽器開 `http://127.0.0.1:8080`;**唯一進入點 —— 已 Web-only,終端版已移除**)
 - **跑測試**:`python3 tests/run_all.py`(純 Python 單元/流程)+`python3 tests/browser_ui.py`(真 Chromium 桌面 UI)/ 一鍵 `bash check.sh`(編譯 → 兩套測試 → 條件式 sim)
 - **編譯檢查**:`shopt -s globstar; python3 -m py_compile tesrpg/**/*.py tesrpg/*.py tests/*.py .claude/hooks/*.py`(完整形;`bash check.sh` 已含)
