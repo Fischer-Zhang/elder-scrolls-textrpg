@@ -25,6 +25,9 @@ PYTHONPATH=. python3 sim_camp.py          # 紮營風險基線(R231 階段 1;手
 PYTHONPATH=. python3 sim_overload.py      # 超載懲罰量測(R232;手動工具·print-only·不接 check.sh·約 30 秒):整趟地城 × 超載比例,走真實管道(背包塞貨箱 → encumbrance 七個掛點〔R232 原五個 + 2026-12-03 入場潛行 / 偷襲傷害;地城只吃得到偷襲傷害〕);改 `encumbrance` 曲線 / 各管道最大值 / 掛法後跑
 PYTHONPATH=. python3 sim_approach.py      # 入場潛行 × 超重量測(2026-12-03 修正,不編 R 號;手動工具·print-only·不接 check.sh·約 40 秒):野外遭遇路徑開戰先擲 `try_stealth_approach`(`sim_assassin.fight(approach=...)`),五變體(無新管道 / 只入場潛行 / 只偷襲傷害 / 現行 .60 / .30)× 超重 × 情境;改 `encumbrance.APPROACH_MAX` / `SNEAK_DAMAGE_MAX` 後跑;⚠ 地城怪格在真實遊戲不擲入場潛行(`run_battle` 預設 opening = True),地城請看 sim_overload
 PYTHONPATH=. python3 sim_builds.py        # 各 build 完全體 × 48 個 solo 首領勝率矩陣(手動工具·print-only·不接 check.sh;並行約 3.5 分鐘〔原循序約 35~40 分鐘〕,輸出與循序版逐位元組同,`tests/test_sim_builds_parallel.py` 守衛;改構築 / 戰鬥參數後想看全矩陣時跑)
+PYTHONPATH=. python3 sim_duel.py          # 各 build 互鬥勝率矩陣(手動工具·print-only·不接 check.sh·約 8 分鐘·需 Python ≥ 3.12):非正典(遊戲無 PvP),只是相對戰力探針、不是平衡訊號;輸出裡的 ⚠ 是保真度聲明、不是警示;構築與政策沿用 sim_builds,守衛見 `tests/test_sim_duel_policy.py`
+PYTHONPATH=. python3 sim_maxhit.py        # 各 build 非潛行單擊最高傷害(burst 天花板)探針(手動工具·print-only·不接 check.sh·約 30 秒):對無防禦假人與重甲假人各量一次;沿用 sim_builds 的完全體 build
+PYTHONPATH=. python3 sim_endgame.py       # 終局強度(手動工具·print-only·不接 check.sh·約 7 分鐘):各 build 完全體 + 自鍛增益(頂階吸血附魔 / 抗火附魔 + 治療藥水;無戴德拉誓福、無神器)對 solo 首領的勝率;⚠ 吸血強度寫死 24、不讀 `enchanting.py`,改附魔常數它量不到
 PYTHONPATH=. python3 sim_economy.py       # 經濟量測(R222;約 10 秒,⚠ 即警示;第 11 段為資訊):議價倍率 / 套利掃描 / 地城與任務收入 / 訓練等去處 / 配方轉賣;改價格、折扣、銷贓、配方、物品底價後跑(check.sh 偵測到相關檔會自動跑)
 PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 前置;手動工具·print-only·不接 check.sh·約 3~6 分鐘):抓捕情境每點擊收入(A1)· 行竊 vs 地城每點擊(A2)· 訓練收入減支出(A3)· 金幣換實力 vs 親自玩(A3′,含訓練每級限次敏感度);改行竊 / 抓捕 / 封店 / 殺官 / 訓練價參數後跑;須在倉庫根目錄跑
 ```
