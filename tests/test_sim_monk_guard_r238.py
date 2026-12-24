@@ -100,8 +100,14 @@ def test_wall_break_looks_at_the_absolute_win_rate():
     assert len(flags) == 1 and flags[0].startswith("⚠破牆線 rel5@真身"), flags
 
 
-def test_a_wall_loss_is_not_reported_the_wall_guard_only_looks_at_gains():
-    _l, flags, info = _judge(_flat(win_none=20.0, win_v=0.0, cell="達貢"))     # 牆上輸給沒選:舊版也不報(只有群戰有「輸給」)
+def test_the_wall_limit_applies_to_the_baseline_too():
+    """審查抓到(R248):改看絕對勝率後,「皆不選」這一欄仍被跳過 —— 基準本身太強也要響。"""
+    _l, flags, _i = _judge(_flat(win_none=60.0, win_v=0.0, cell="真身"))
+    assert len(flags) == 1 and flags[0].startswith("⚠破牆線 none@真身"), flags
+
+
+def test_losing_to_the_baseline_on_a_wall_is_not_reported():
+    _l, flags, info = _judge(_flat(win_none=4.0, win_v=0.0, cell="達貢"))      # 牆上輸給沒選:只有群戰有「輸給」,終王只看有沒有超過上限
     assert flags == [] and info == [], (flags, info)
 
 

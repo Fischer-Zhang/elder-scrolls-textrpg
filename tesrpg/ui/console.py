@@ -2631,6 +2631,10 @@ def weapon_line(char: Character, gamedata: GameData) -> str:
         return (f"{sd['name']}（盾擊 傷害 {sd.get('bash_damage', 0)} · "
                 f"{gamedata.skill_name('block')} {char.skill('block')} · 卸力 {pct(sd.get('mitigation', 0))}% · "
                 f"掩體姿態:物理-{_gp}%·元素-{_gpct}%·回氣+{_f.GREAT_SHIELD_BUNKER_FATIGUE}/回·雙手重盾)")
+    if getattr(char, "beast_form", False):         # 獸形以獸爪作戰,手上的武器與淬鍊、附魔都用不到 → 顯示實際的傷害(與戰鬥同一出處)
+        from tesrpg.systems import combat
+        claws, skill, _ = combat._weapon_profile(char, gamedata)
+        return f"獸爪（傷害 {claws:.0f} · {gamedata.skill_name('hand_to_hand')} {skill} · 獸形中不用武器)"
     wp = gamedata.item_or_none(char.weapon)
     if wp is None:                       # 毀損/未知武器 id → 顯示原 id,不崩潰(防毀損存檔)
         return f"{char.weapon}(未知武器)"
@@ -2880,9 +2884,19 @@ def _weapon_damage_display(char: Character, gamedata: GameData, weapon_id: str) 
     """武器「含淬鍊」傷害 = 物品傷害 + 該武器在手時的淬鍊加傷(`smithing.weapon_temper_bonus`,與戰鬥讀取鉤同一個)。"""
     import copy
     from tesrpg.systems import smithing
+    if weapon_id == "fists":
+        return _held_damage(char, gamedata)
     ghost = copy.copy(char)
     ghost.weapon = weapon_id
     return gamedata.item(weapon_id)["damage"] + smithing.weapon_temper_bonus(ghost, gamedata)
+
+
+def _held_damage(char: Character, gamedata: GameData) -> int:
+    """現在手上的傷害:武器的名目值;空手 = 拳頭實際的傷害(隨技能成長、虎人利爪〔R248〕,與角色卡、戰鬥同一出處)。"""
+    if char.weapon != "fists":
+        return gamedata.item(char.weapon)["damage"]
+    from tesrpg.systems import combat
+    return int(f"{combat.fist_damage(char, gamedata):.0f}")
 
 
 def item_compare_panel(char: Character, gamedata: GameData, item_id: str) -> None:
@@ -2898,14 +2912,14 @@ def item_compare_panel(char: Character, gamedata: GameData, item_id: str) -> Non
 
     rows = [{"t": "head", "s": f"{d['name']} · {_TIER_CN.get(_item_tier(d), '')}"}]
     if d["kind"] == "weapon":
-        cur = gamedata.item(char.weapon)
-        rows.append({"t": "kv", "k": "傷害", "v": f"{d['damage']}　·　手持 {cur['damage']} {_delta(d['damage'], cur['damage'])}"})
+        held = _held_damage(char, gamedata)
+        rows.append({"t": "kv", "k": "傷害", "v": f"{d['damage']}　·　手持 {held} {_delta(d['damage'], held)}"})
         from tesrpg.systems import inventory as _inv
         block = _inv.weapon_equip_block(char, gamedata, item_id)    # 與 equip_weapon 同一個阻擋判定
         cur_eff, new_eff = _weapon_damage_display(char, gamedata, char.weapon), _weapon_damage_display(char, gamedata, item_id)
         if block:
             rows.append({"t": "kv", "k": "含淬鍊傷害", "v": f"目前無法裝備({block})"})
-        elif cur_eff != cur["damage"] or new_eff != d["damage"]:   # 有淬鍊差異才列(否則與上列重複)
+        elif cur_eff != held or new_eff != d["damage"]:   # 有淬鍊差異才列(否則與上列重複)
             rows.append({"t": "kv", "k": "含淬鍊傷害", "v": f"手持 {cur_eff} → 換上 {new_eff} {_delta(new_eff, cur_eff)}"})
         if not block:   # R219 握法「最後裝的贏」:換上這把會一併收起什麼(與 equip_weapon 同一個單一出處 → 預覽 = 實擲)
             _gone = _inv.grip_displaced(char, gamedata, item_id, "weapon")

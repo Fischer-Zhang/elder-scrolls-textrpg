@@ -406,7 +406,7 @@ if __name__ == "__main__":
     # 使用者拍板:**可破終王牆,但推疊到極致需陡增費用(~1500 token/數百擊殺)**。
     # 🔴 紅線改為分層:base 死靈師(軍團上限 3)守 mehrunes_dagon 0% 牆;極致(軍團 5+滿護甲)方可磨穿(by-design)。
     print("\n== R106C 死靈師 base(軍團上限 3·無永久升級)vs solo boss(win / 逾時·n=200)==")
-    print("🔴 目標:base 死靈師 ≈ 頂級法師 · **mehrunes_dagon 720HP 0% 牆守住**(未投入陡增升級)· 無 stalemate\n")
+    print("🔴 目標:base 死靈師 ≈ 頂級法師 · **mehrunes_dagon 800HP 0% 牆守住**(未投入陡增升級)· 無 stalemate\n")
     for bid in dict.fromkeys(sample):
         b = gd.bestiary[bid]
         w, t = necromancer_rates(bid)

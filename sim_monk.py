@@ -166,6 +166,11 @@ def judge(out, variants):
     對照 / 校準變體(REFERENCE_ONLY)只印數字、不入任何清單。"""
     lines, flags, info = [], [], []
     for v in variants:
+        if v not in REFERENCE_ONLY:                      # 終王看絕對勝率 → 基準「皆不選」自己太強也要響
+            for g, _ in WALLS:
+                rate = out[(g, v)][2] * 100
+                if rate > WALL_LIMIT[g]:
+                    flags.append(f"⚠破牆線 {v}@{g} {rate:.1f}%(上限 {WALL_LIMIT[g]:.0f}%)")
         if v == "none":
             continue
         gains_g = [(out[(g, v)][2] - out[(g, "none")][2]) * 100 for g, _ in GROUPS]
@@ -181,10 +186,6 @@ def judge(out, variants):
                 info.append(f"{v}@{g} {x:+.1f}pp(輸給皆不選)")
             if x > FLAG_TOO_STRONG:
                 flags.append(f"⚠強度過頭 {v}@{g} {x:+.1f}pp")
-        for g, _ in WALLS:
-            rate = out[(g, v)][2] * 100
-            if rate > WALL_LIMIT[g]:
-                flags.append(f"⚠破牆線 {v}@{g} {rate:.1f}%(上限 {WALL_LIMIT[g]:.0f}%)")
     return lines, flags, info
 
 
