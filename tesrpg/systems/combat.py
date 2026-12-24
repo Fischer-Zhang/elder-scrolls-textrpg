@@ -1464,6 +1464,14 @@ def is_winding(player, gamedata: GameData) -> bool:
     return any(e.get("kind") == WINDUP_KIND for e in player.active_effects) and bool(windup_spec(player, gamedata))
 
 
+def windup_lapse(player, gamedata: GameData) -> bool:
+    """舉著的重兵已經不在手上(凝出束縛兵刃、變成獸形)→ 架勢散掉。回傳這次有沒有散(呼叫端印一句話)。"""
+    if is_winding(player, gamedata) or not any(e.get("kind") == WINDUP_KIND for e in player.active_effects):
+        return False
+    player.active_effects[:] = [e for e in player.active_effects if e.get("kind") != WINDUP_KIND]
+    return True
+
+
 def windup_ready(player, gamedata: GameData) -> bool:
     """可以舉起(選單與 sim 共用同一個閘):已選 + 手持鈍器 + 還沒舉起 + 體力付得起「舉起 + 之後那一揮」(R237 同款)。"""
     spec = windup_spec(player, gamedata)

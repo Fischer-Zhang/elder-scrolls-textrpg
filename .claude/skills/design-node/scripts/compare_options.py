@@ -216,8 +216,10 @@ def _worth(c) -> tuple:
 
 
 def _has_minions(foes: str) -> bool:
-    """首領會不會帶爪牙上場 —— 只有這時「專打首領」和「先打血少的」才不同。"""
-    return bool(gd.bestiary.get(foes, {}).get("summon"))
+    """場上有首領、又不只牠一個(會召喚,或本來就混編)—— 只有這時「專打首領」和「先打血少的」才不同。"""
+    ids = parse_foes(foes)
+    boss = next((gd.bestiary[i] for i in ids if gd.bestiary[i].get("solo")), None)
+    return boss is not None and (len(ids) > 1 or bool(boss.get("summon")))
 
 
 def _pad(text: str, width: int) -> str:

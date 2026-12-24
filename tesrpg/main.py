@@ -819,6 +819,13 @@ def _repeat_cast_hint(player, gamedata: GameData, spell_id: str) -> str:
     return "·".join(parts)
 
 
+def _repeat_swing(player, gamedata: GameData, enemies: list, last: dict) -> str:
+    """上次是攻擊 / 橫掃時,「↻ 再次」這回合實際會做什麼:sweep / heavy / attack(標籤、先機警示、出手三處共用;R245)。"""
+    if last["type"] == "sweep" and combat.sweep_ready(player, enemies, gamedata):   # 只剩一敵時掃不成 → 退回再攻
+        return "sweep"
+    return "heavy" if combat.is_winding(player, gamedata) else "attack"
+
+
 def _repeat_option(player, gamedata: GameData, enemies: list, allies: list, mem) -> str | None:
     """R113「↻ 再次」選項標籤:上次動作(attack/cast)當下仍可行才提供;否則 None。
     目標死亡不擋(選了會重開目標選單;僅剩一敵時自動選之,標籤如實顯示其名);
@@ -839,10 +846,9 @@ def _repeat_option(player, gamedata: GameData, enemies: list, allies: list, mem)
             return f"（重選目標{'·' + extra if extra else ''})"
         return f"{prefix}{who}" + (f"（{extra})" if extra else "")
 
-    if last["type"] == "sweep" and combat.sweep_ready(player, enemies, gamedata):   # R245;只剩一敵時掃不成 → 下面退回再攻
-        return f"↻ 再掃{_enemy_where(':')}"
     if last["type"] in ("attack", "sweep"):
-        return f"↻ {'揮下重擊' if combat.is_winding(player, gamedata) else '再攻'}{_enemy_where(':')}"
+        verb = {"sweep": "再掃", "heavy": "揮下重擊", "attack": "再攻"}[_repeat_swing(player, gamedata, enemies, last)]
+        return f"↻ {verb}{_enemy_where(':')}"
     if last["type"] == "cast":
         sid = last["spell_id"]
         if sid not in player.spells or not magic.can_cast(player, gamedata, sid) or combat.casting_locked(player, gamedata):
@@ -901,10 +907,12 @@ def _combat_option(key: str, label: str, visible_detail: str | None = None):
 
 def _flag_lost_opening(option: tuple, opening: bool) -> tuple:
     """不吃偷襲倍率的戰技:握有偷襲先機時加一枚紅色警示 —— 選了它,先機照樣被這個動作用掉。沒有先機 → 原樣返回。"""
-    if opening:
-        meta = option[2]
-        meta["chips"] = list(meta.get("chips", [])) + [{"text": "⚠放掉偷襲先機", "tone": "red"}]
-    return option
+    if not opening:
+        return option
+    key, label, *rest = option
+    meta = dict(rest[0]) if rest else {}
+    meta["chips"] = list(meta.get("chips", [])) + [{"text": "⚠放掉偷襲先機", "tone": "red"}]
+    return (key, label, meta)
 
 
 def _grouped_combat_menu(opts: list) -> str:
@@ -980,7 +988,10 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
         opts = [_combat_option("attack", f"攻擊（{_weapon_name}{' · 盾擊' if _gs else ''})", _attack_detail)]
     _rep = _repeat_option(player, gamedata, enemies, allies, mem)   # R113:一鍵重複上次動作(置頂)
     if _rep is not None:
-        opts.insert(0, ("repeat", _rep))
+        again = ("repeat", _rep)
+        if _opening and mem["last"]["type"] in ("attack", "sweep") and _repeat_swing(player, gamedata, enemies, mem["last"]) != "attack":
+            again = _flag_lost_opening(_combat_option("repeat", f"{_rep}（{_lost.strip('〔〕')})", ""), True)   # 置頂的一鍵重複也要警示(R245 審查)
+        opts.insert(0, again)
     # R242 踏影·潛伏:潛伏中,喝藥 / 塗毒 / 自身或友方目標的法術是「安靜動作」(維持潛伏、不丟偷襲先機),選單把維持機率與維持費標在選項上
     # (預覽 = 實擲:機率走 combat.lurk_hold_chance、維持費走 combat.lurk_spec,與 run_battle 的維持檢定 / 扣體同一個出處)。
     _lurk_on = combat.has_lurk(player) and bool(combat.lurk_spec(player, gamedata))
@@ -1097,7 +1108,7 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
         _sw_pct = ui.pct(_sw["factor"])
         _sw_n = min(_sw["side"], sum(1 for e in enemies if combat.is_alive(e)) - 1)
         opts.append(_flag_lost_opening(
-            _combat_option("sweep", f"橫掃（主目標完整一擊 · 旁邊生命最低的 {_sw_n} 名各受 {_sw_pct}% 傷害 · 不吃偷襲{_lost})",
+            _combat_option("sweep", f"橫掃（主目標完整一擊 · 旁邊生命最低的 {_sw_n} 名{'各' if _sw_n > 1 else ''}受 {_sw_pct}% 傷害 · 不吃偷襲{_lost})",
                            f"主目標全傷·旁及{_sw_n}名各{_sw_pct}%"), _opening))
     if combat.windup_ready(player, gamedata):
         _wu = combat.windup_spec(player, gamedata)
@@ -1189,8 +1200,8 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
                 else _choose_enemy_target(state, gamedata, enemies, allies, last=_last_tgt)
             if tgt is None:
                 return _back()
-            again = last["type"] == "sweep" and combat.sweep_ready(state.player, enemies, gamedata)   # 同 _repeat_option 的標籤
-            return {"type": "sweep" if again else "attack", "target": tgt}
+            swing = _repeat_swing(state.player, gamedata, enemies, last)
+            return {"type": "sweep" if swing == "sweep" else "attack", "target": tgt}
         sid = last["spell_id"]
         # R123 聖騎士:上次是「治療灼燒不死」(smite)→ 重放須保留不死目標(否則靜態 target=self 退化成自療,審查修)
         if gamedata.spells[sid].get("smite_undead"):
@@ -1912,6 +1923,9 @@ def run_battle(state: GameState, gamedata: GameData, enemies, companions=None,
                     _cmsg("你屏住氣息融入陰影 —— 接下來可以趁機做些準備(喝藥、補增益、塗毒),也可以直接出手。", style="bold magenta")
             else:
                 _cmsg("隱遁失敗!你的身形仍暴露在敵人眼前。", style="red")
+
+        if combat.windup_lapse(player, gamedata):   # R245 審查:凝出束縛兵刃 / 變成獸形 → 舉著的重兵不在手上了
+            _cmsg("你手上已不是那柄重兵,高舉的架勢散了。", style="grey70")
 
         # R242 踏影·潛伏:進入本回合時在潛伏 → 安靜動作(喝藥 / 塗毒 / 自身或友方目標的非敵對法術)維持,其餘一律現身
         # (出手 = 偷襲,吃先機;敵對法術 / 逃跑 / 戰技…也現身)。維持要付維持體力;付不起 → 潛伏結束(不算被搜出、沒有突襲)。

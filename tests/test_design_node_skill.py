@@ -274,6 +274,14 @@ def test_every_cell_takes_the_best_of_the_available_plays():
     assert not any(name.endswith("|打王") for name, foes in ran if foes == "wolf"), "沒有爪牙的場面兩種打法相同,不必重跑"
 
 
+def test_boss_first_is_tried_whenever_the_boss_is_not_alone():
+    """混編場面也要試「專打首領」:漏了它,「不選」那欄會被低估,新點子看起來比實際好。"""
+    co = _load("compare_options")
+    boss = next(i for i, x in co.gd.bestiary.items() if x.get("solo") and not x.get("summon"))
+    caller = next(i for i, x in co.gd.bestiary.items() if x.get("solo") and x.get("summon"))
+    assert [co._has_minions(f) for f in (boss, caller, f"{boss}+bandit*2", f"bandit*2+{boss}", "bandit*3")] == [False, True, True, True, False]
+
+
 def test_boss_first_really_changes_the_target():
     with _lab_module() as co:
         boss = next(i for i, x in co.gd.bestiary.items() if x.get("solo"))

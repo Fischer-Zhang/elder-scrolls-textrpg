@@ -4,7 +4,7 @@
 🔴 守什麼:永不吃偷襲倍率;未選 / 不是鈍器 → 不開放且零 rng;選單、「↻ 再次」與實際分派用同一個判定;
 蓄力不帶出這場戰鬥;舊存檔的 opt_id 不變。
 """
-from tesrpg import main
+from tesrpg import formulas, main
 from tesrpg.creation import build_character
 from tesrpg.gamedata import get_gamedata
 from tesrpg.rng import RNG
@@ -203,6 +203,19 @@ def _menu(c, foes, mem=None):
     return dict(cap["opts"])
 
 
+def _red_chips(c, foes, mem):
+    """網頁版置頂那一項(「↻ 再次」)帶的紅色警示。"""
+    seen, original = [], main._grouped_combat_menu
+    main._grouped_combat_menu = lambda opts: seen.append(opts) or "flee"
+    try:
+        main._choose_combat_action(GameState(player=c, rng=RNG(1), time=GameTime()), gd, foes, [], mem=mem)
+    finally:
+        main._grouped_combat_menu = original
+    key, _label, *meta = seen[0][0]
+    assert key == "repeat", "「↻ 再次」必須置頂"
+    return [chip["text"] for chip in (meta[0].get("chips", []) if meta else []) if chip.get("tone") == "red"]
+
+
 def _pick(c, foes, choice, mem=None):
     original, target = ui.menu, main._choose_enemy_target
     ui.menu = lambda *a, **k: choice
@@ -270,6 +283,23 @@ def test_losing_the_sneak_opening_is_flagged_only_when_there_is_one():
     assert main._flag_lost_opening(option, True)[2]["chips"][-1]["tone"] == "red"
 
 
+def test_repeat_warns_about_the_opening_exactly_when_it_would_waste_it():
+    """審查抓到:「橫掃」有警示,置頂的「↻ 再掃」卻沒有;「↻ 揮下重擊」同樣漏了。「↻ 再攻」吃得到先機,不該警示。"""
+    foes = [_foe(name="甲"), _foe(name="乙")]
+    raised = _hero(WINDUP)
+    combat.windup_raise(raised, gd)
+    for c, last, verb, wastes in ((_hero(SWEEP), "sweep", "再掃", True), (raised, "attack", "揮下重擊", True),
+                                  (_hero(SWEEP), "attack", "再攻", False), (_hero(WINDUP), "attack", "再攻", False)):
+        for opening in (True, False):
+            mem = {"last": {"type": last}, "target": foes[0], "opening": opening}
+            label = _menu(c, foes, mem)["repeat"]
+            assert verb in label and "甲" in label and ("放掉" in label) == (wastes and opening), (label, opening)
+            assert _red_chips(c, foes, mem) == (["⚠放掉偷襲先機"] if wastes and opening else []), (label, opening)
+    raised.spells, raised.magicka = [*raised.spells, "bound_axe"], 500
+    mem = {"last": {"type": "cast", "spell_id": "bound_axe"}, "target": foes[0], "opening": True}
+    assert "再施" in _menu(raised, foes, mem)["repeat"] and _red_chips(raised, foes, mem) == [], "重複施法不是重擊"
+
+
 def _battle(c, foes, script):
     """用腳本驅動真正的 run_battle;腳本用完就逃跑(必成功)。順帶確認玩家的每一擊都印進戰報。"""
     st, step = GameState(player=c, rng=RNG(5), time=GameTime()), iter(script)
@@ -308,10 +338,38 @@ def test_run_battle_windup_costs_a_turn_then_the_next_attack_is_the_heavy_one():
     assert not any(e["kind"] == combat.WINDUP_KIND for e in c.active_effects), "離戰後不殘留"
 
 
+def test_run_battle_charges_the_guard_stance_tax_on_both_techniques():
+    tax = formulas.GUARD_STANCE_DAMAGE_TAX
+    for opt, moves, want in ((SWEEP, ["sweep"], [1.0, 0.5]), (WINDUP, ["windup", "attack"], [2.5])):
+        c, foes = _hero(opt), [_foe(), _foe()]
+        mine, _ = _battle(c, foes, [{"type": t, "target": foes[0]} for t in ("guard", *moves)])
+        assert [round(k["factor"], 6) for k in mine[:len(want)]] == [round(f * tax, 6) for f in want], opt
+
+
 def test_resting_lowers_the_raised_weapon():
     c = _hero(WINDUP)
     _, log = _battle(c, [_foe()], [{"type": "windup"}, {"type": "rest"}])
     assert [k["winding"] for k in log] == [False, True, False]
+
+
+def test_losing_the_blunt_weapon_drops_the_raised_one():
+    """審查抓到:舉著時凝出束縛兵刃,「蓄力」標籤還在,攻擊卻不是重擊,而且束縛到期後又自己變回重擊。"""
+    c = _hero(WINDUP)
+    c.skills["conjuration"], c.max_magicka, c.magicka = 100, 500, 500
+    c.spells = [*c.spells, "bound_axe"]
+    foe = _foe()
+    mine, log = _battle(c, [foe], [{"type": "windup"}, {"type": "cast", "spell_id": "bound_axe", "target": c},
+                                   {"type": "attack", "target": foe}])
+    assert c.magicka < 500, "空測:束縛兵刃沒有施放成功"
+    assert [k["winding"] for k in log[:3]] == [False, True, False] and [k["factor"] for k in mine] == [1.0]
+    for lose in (lambda h: h.active_effects.append({"kind": "bound_weapon", "turns": 2, "magnitude": 20}),
+                 lambda h: setattr(h, "beast_form", True), lambda h: setattr(h, "weapon", "steel_sword")):
+        h = _hero(WINDUP)
+        combat.windup_raise(h, gd)
+        assert not combat.windup_lapse(h, gd) and combat.is_winding(h, gd), "還握著鈍器 → 不散"
+        lose(h)
+        assert combat.windup_lapse(h, gd) and not combat.windup_lapse(h, gd), "散一次就好,不重複報"
+        assert not any(e["kind"] == combat.WINDUP_KIND for e in h.active_effects)
 
 
 def test_status_card_names_the_raised_weapon_without_a_countdown():
