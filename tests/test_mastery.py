@@ -968,8 +968,8 @@ def test_batch1_same_source_aggregation_no_shadow():
     inventory.add_item(c, "steel_cuirass", 1); inventory.equip_armor(c, gd, "steel_cuirass")
     inventory.add_item(c, "steel_shield", 1); inventory.equip_armor(c, gd, "steel_shield")   # R141:重甲/盾系被動護甲需真的穿甲持盾
     assert mastery.passive_armor_bonus(c, gd) == 18 + 10 + 12          # 跨技能相加(heavy+block 三節點;R35 後輕甲弱邊已改閃避)
-    mastery.choose(c, gd, "restoration_100", "divine_grace")
-    assert mastery.spell_power_bonus(c, gd, "restoration") == 0.20     # 治療登峰流入 _power
+    mastery.choose(c, gd, "restoration_50", "holy_zeal")
+    assert mastery.spell_power_bonus(c, gd, "restoration") == 0.10     # 聖光專注流入 _power(R249:100 階已不是加成)
 
 
 def test_batch1_evasion_bonus_capped():
@@ -1115,8 +1115,8 @@ def test_capstone_apex_fix():
     assert abs(mastery.fatigue_ward(c, gd) - 0.20) < 1e-9
     mastery.choose(c, gd, "alchemy_75", "concentrated"); mastery.choose(c, gd, "alchemy_100", "panacea")
     assert abs(mastery.potion_potency(c, gd) - 0.35) < 1e-9            # 0.20+0.15 聚合(原單源)
-    mastery.choose(c, gd, "restoration_100", "everflow")
-    assert mastery.combat_regen(c, gd) == 8
+    mastery.choose(c, gd, "restoration_100", "wound_mend")              # R249:每回合白送 8 血 → 生機在身受擊當場癒合
+    assert mastery.regen_mend(c, gd) == 0.5 and mastery.heal_rally(c, gd) == 0.0
     # 重壓:被近戰物理擊中 → 震開攻擊者;turns:2 須撐過回合末 tick,才在敵「下次出手」生效(非死時序)
     from tesrpg.systems import magic
     mastery.choose(c, gd, "heavy_armor_100", "crushing_bulk")

@@ -63,7 +63,8 @@ _IMPLEMENTED_KINDS = {
     # (warrior 盾牆 / knight 戰旗 為戰鬥動作,非里程碑 kind;弓手散兵戰技 bow_technique 同屬戰鬥動作但走里程碑解鎖。)
     "cascade", "resonant_strike", "mana_on_hit", "triage_heal", "recon_reveal_floor", "bow_technique", "deathmark",
     # 廣度 pass:運動逃跑加成、重甲反傷、安全解陷保底。
-    "armor_reflect", "armor_stagger", "combat_regen", "trap_floor",   # R147 曾移除舊 flee_bonus(75 escape_artist 軟 no-brainer);R195 以 escape_bonus 重接於 50 級(見下)
+    "armor_reflect", "armor_stagger", "trap_floor",   # R147 曾移除舊 flee_bonus(75 escape_artist 軟 no-brainer);R195 以 escape_bonus 重接於 50 級(見下)
+    "heal_rally", "regen_mend",   # R249 恢復 100:單體治療補回夠多 → 被補的人立刻反擊 / 生機在身受擊當場癒合(替換舊 +20% 治療與 combat_regen)
     "fatigue_ward",   # R193 徒手 100 鐵布衫:物理傷害一部分由體力代扣(替換舊 passive_armor +12)
     "second_breath", "fatigue_on_kill",   # R194 運動 100:一氣呵成(歸零免費回一次調息量·一場一次)/ 殺勢回體(親手擊殺回 pct 最大體力)
     "rest_bonus",   # R147 運動「調息」開源:主動調息(耗一回合換回體·自動解除姿態)回復量加成(SUM)
@@ -456,9 +457,14 @@ def shield_recoil(char, gamedata: GameData) -> float:
     return _param(char, gamedata, "shield_recoil", "chance", 0.0)
 
 
-def combat_regen(char, gamedata: GameData) -> int:
-    """生生不息:戰鬥中每回合自癒的生命(0 = 無)。"""
-    return int(_param(char, gamedata, "combat_regen", "heal", 0))
+def heal_rally(char, gamedata: GameData) -> float:
+    """R249 恢復 100「聖療·振作」:一次單體治療要補回受術者生命上限的多少比例,才會立刻反擊(0.0 = 沒選)。多來源取最寬鬆。"""
+    return min((o.get("min_heal", 1.0) for o in _chosen_options_by_kind(char, gamedata, "heal_rally")), default=0.0)
+
+
+def regen_mend(char, gamedata: GameData) -> float:
+    """R249 恢復 100「生生不息」:玩家施放的持續回復在受術者被打中時當場癒合 = 每回合回復量 × 此比例(0.0 = 沒選)。多來源取最大。"""
+    return max((o.get("share", 0.0) for o in _chosen_options_by_kind(char, gamedata, "regen_mend")), default=0.0)
 
 
 def poison_charge_bonus(char, gamedata: GameData) -> int:

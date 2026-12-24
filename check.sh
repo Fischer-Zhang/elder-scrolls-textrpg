@@ -2,7 +2,7 @@
 # 一鍵驗證鏈 — 流亡者 (tesrpg)。對應 CLAUDE.md「自動提交閘門」。
 # 用法:
 #   bash check.sh            # 編譯 → 全測試 → 真瀏覽器;依 git diff 動到的檔自動跑對應平衡模擬
-#   bash check.sh --sim      # 強制跑 sim_assassin / reckless / monk / blunt / dungeon / flee / conj / worldwar / economy(平衡回歸)
+#   bash check.sh --sim      # 強制跑 sim_assassin / reckless / monk / blunt / burst / dungeon / flee / conj / resto / worldwar / economy(平衡回歸)
 #   bash check.sh --smoke    # 額外跑無頭煙霧(save/load 往返,只寫暫存目錄,不碰玩家存檔)
 #   bash check.sh --sim --smoke
 # 非零退出 = 有步驟未過。需要 python3 + git;真瀏覽器回歸另需 Playwright dev 依賴。
@@ -145,6 +145,24 @@ if [ "$RUN_CONJ_SIM" = 1 ]; then
     echo "$CJ_OUT" | grep '⚠ 守衛警示'
   else
     echo "✓ 召喚守衛全過"
+  fi
+fi
+
+# 3a-2) 恢復守衛(R249):--sim,或 git diff 動到治療 / 里程碑 / 怪物資料就自動跑(唯一直接跑真實 main.run_battle、含同伴階段的守衛)
+RUN_RESTO_SIM=$RUN_SIM
+if [ "$RUN_RESTO_SIM" = 0 ] && changed_matches 'tesrpg/systems/(magic|mastery)\.py|tesrpg/data/(mastery|spells|bestiary)\.json|sim_resto\.py'; then
+  RUN_RESTO_SIM=1
+  echo "ℹ 偵測到治療 / 里程碑 / 怪物資料變更 → 自動跑恢復守衛 sim_resto.py"
+fi
+if [ "$RUN_RESTO_SIM" = 1 ]; then
+  step "sim_resto.py(R249 恢復 100 振作/生生不息:終王不比使用者接受時更好打、兩側各有主場;約 1 分鐘)"
+  RS_OUT="$(PYTHONPATH=. python3 sim_resto.py)" || fail "sim_resto 執行失敗"
+  echo "$RS_OUT"
+  if grep -q '⚠ 守衛警示' <<<"$RS_OUT"; then
+    echo; echo "🔴 恢復守衛出現 ⚠(破牆線/節點失衡),務必人眼覆核(print-only、不自動擋):"
+    echo "$RS_OUT" | grep '⚠'
+  else
+    echo "✓ 恢復守衛全過"
   fi
 fi
 

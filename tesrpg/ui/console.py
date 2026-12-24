@@ -3202,6 +3202,8 @@ def combat_event(ev: dict, gamedata: GameData) -> None:
         lines.append(f"{sneak_miss}[grey62]{ev['attacker']} {mv}的攻擊被 {ev['defender']} 閃過了。[/]")
     if ev.get("trauma"):          # R247 蓄力重擊:其餘傷害化成震傷,之後分回合發作
         lines.append(f"[yellow]力道透入 {ev['defender']} 體內 —— 震傷將在接下來幾回合再造成約 {ev['trauma']} 點傷害。[/]")
+    if ev.get("mended"):          # R249 生生不息:生機在身,傷口當場癒合
+        lines.append(f"[green]傷口當場癒合 —— {ev['defender']} 回復了 {ev['mended']} 點生命。[/]")
     if ev.get("iron_absorbed"):   # R193 鐵布衫:物理傷害由體力代扣
         lines.append(f"[cyan]鐵布衫化去 {ev['iron_absorbed']} 點傷害(體力 −{ev['iron_absorbed']})[/]")
     if ev.get("status_applied"):

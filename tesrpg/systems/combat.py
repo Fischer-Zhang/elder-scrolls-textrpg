@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import copy
+import math
 
 from tesrpg import formulas
 from tesrpg.gamedata import GameData
@@ -1545,6 +1546,39 @@ def tick_foe(player, foe, gamedata: GameData) -> list[str]:
     return msgs
 
 
+# ---- R249 恢復 100「聖療·振作」:一口氣把人救回來 → 被補的人立刻反擊一次 ----
+def heal_rally_need(player, who, gamedata: GameData) -> int:
+    """`who` 要一次補回多少血才會振作(0 = 玩家沒選這個里程碑)。以受術者的生命上限為準 → 換哪一道治療術都是同一把尺。"""
+    return math.ceil(who.max_health * mastery.heal_rally(player, gamedata))
+
+
+def heal_rally_ready(player, who, healed: float, gamedata: GameData) -> bool:
+    """這一次單體治療(實際補回 `healed`)會不會讓 `who` 立刻反擊。結算、選單預覽、sim 共用同一個判定。
+    自己在潛伏中(R242 補血是安靜動作)或已舉起重兵(R245 下一擊留給蓄力)→ 不出手,那兩個狀態各自保留;
+    被恐懼 / 麻痺的同伴動不了。"""
+    need = heal_rally_need(player, who, gamedata)
+    if not need or healed < need or magic.is_incapacitated(who):
+        return False
+    return who is not player or not (has_lurk(player) or is_winding(player, gamedata))
+
+
+def heal_rally_strike(player, who, enemies: list, gamedata: GameData, rng: RNG, last_target=None, damage_mult=1.0):
+    """振作的那一下:一次基本攻擊,回傳 (目標, 事件);場上沒有活著的敵人 → None。資格由呼叫端先過 `heal_rally_ready`。
+    自己:打上一次的目標(已倒下 → 血最少的),照常付一次揮擊的體力,🔴 不吃偷襲倍率;damage_mult 傳 callable = 耗體之後才求姿態稅(同普攻)。
+    同伴 / 召喚物:照牠平常的挑目標方式(`party.ally_target`);不傳 attack = 固定用基本招(招式表裡有「嘲諷」這種不造成傷害的招)。"""
+    foes = alive_list(enemies)
+    if not foes:
+        return None
+    if who is player:
+        target = next((e for e in foes if e is last_target), None) or min(foes, key=lambda e: e.health)
+        player_attack_cost(player, gamedata)
+        return target, resolve_attack(player, target, gamedata, rng, sneak_attack=False,
+                                      damage_factor=damage_mult() if callable(damage_mult) else damage_mult)
+    from tesrpg.systems import party
+    target = party.ally_target(player, who, foes, gamedata, rng, party.companion_tactic(player, gamedata, who.template_id))
+    return target, resolve_attack(who, target, gamedata, rng)
+
+
 def _gear_weapon_id(attacker):
     """攻擊者當前武器 id:玩家=裝備武器;同伴=生成時掛的 `_gear_weapon`;一般怪=None。"""
     return attacker.weapon if _is_player(attacker) else getattr(attacker, "_gear_weapon", None)
@@ -1692,6 +1726,7 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
     lifesteal_innate = False   # 這次回血來自招式本身的 `lifesteal`(怪的天生吸血)而非武器附魔 —— 只影響戰報用字
     lifesteal_wasted = False   # 武器吸血 / 吸取生命打在無血肉之軀身上:吸不到血(對戰報說明,免得以為附魔失靈)
     aftermath = None
+    mended = 0             # R249 生生不息:這一擊之後當場癒合的血
     counter = None         # R206:閃身反打(輕甲迴身反打 / 風暴之舞 / 雜技凌空奇襲)這一擊閃過後的反擊結果 {damage, stagger},供戰鬥日誌
     sneak_mult = (formulas.sneak_attack_multiplier(attacker.skill("sneak"))
                   * formulas.archetype_sneak_bonus(archetype)
@@ -2262,6 +2297,10 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
                 defender.active_effects.append({"kind": "regen", "magnitude": rg.get("regen", 4),
                                                 "turns": rg.get("turns", 3), "source": "steadfast"})
 
+        # R249 恢復 100「生生不息」:玩家施放的生機 / 生機共鳴還在身上 → 還站著就當場癒合一部分(放在「跌破低血線」判定之後:
+        # 那些觸發看的是這一擊打完的血量)。沒有帶 `mend` 的效果 → 0,不動任何狀態、零 rng。
+        mended = magic.mend_wound(defender, dmg_done)
+
         # 暗殺殘響:偷襲命中但沒秒殺 → 依武器流派留下踉蹌(命中減成)/撕裂傷(DoT),
         # 強度吃潛行+煉金。讓「失手的暗殺」不再是斷崖,而是 combo 的第一段。
         if sneaking and is_alive(defender):
@@ -2353,7 +2392,7 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
         "status_applied": status_applied, "poison_applied": poison_applied, "poison_wasted": poison_wasted,
         "sneak": sneak_mult, "self_restored": self_restored, "infected": infected,
         "infect_kind": infect_kind, "disease_id": disease_id, "lifesteal": lifesteal, "lifesteal_innate": lifesteal_innate, "lifesteal_wasted": lifesteal_wasted,
-        "aftermath": aftermath, "counter": counter,
+        "aftermath": aftermath, "counter": counter, "mended": mended,
     }
 
 
@@ -2568,9 +2607,6 @@ def auto_resolve(player: Character, creature: Creature, gamedata: GameData,
                     continue
                 resolve_attack(creature, player, gamedata, rng, attack=choose_attack(creature, rng, player))
         # 回合結束結算持續傷害/再生/狀態(與 run_battle 一致,讓毒/法術 DoT 生效)
-        hregen = mastery.combat_regen(player, gamedata)   # 里程碑「生生不息」:每回合自癒
-        if hregen and is_alive(player) and player.health < player.max_health:
-            player.health = min(player.max_health, player.health + hregen)
         magic.tick_effects(player, gamedata)
         magic.tick_effects(creature, gamedata)
     winner = "player" if is_alive(player) and not is_alive(creature) else (

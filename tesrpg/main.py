@@ -710,8 +710,9 @@ def _choose_enemy_target(state: GameState, gamedata: GameData, enemies: list, al
     return None if pick is None else alive[int(pick)]
 
 
-def _choose_ally_target(state: GameState, gamedata: GameData, allies: list):
+def _choose_ally_target(state: GameState, gamedata: GameData, allies: list, spell_id: str | None = None, mounted: bool = False):
     """從存活同伴中選一個施放(無同伴回 None;僅一個時自動選)。供治療師援護法術。
+    spell_id(R249):給了就在每個同伴後面標「補多少、會不會反擊」(聖療·振作;沒選 → 不標)。
     ⚠ 回 None 有兩義(無同伴/返回)—— 呼叫端把 None 當「不施放」處理即可,語意相容。"""
     living = [a for a in allies if combat.is_alive(a)]
     if not living:
@@ -720,7 +721,9 @@ def _choose_ally_target(state: GameState, gamedata: GameData, allies: list):
         return living[0]
     if ui._web is not None:
         ui.combat_status_group(state.player, allies, [], gamedata)
-    opts = [(str(i), f"{a.name}（{int(a.health)}/{a.max_health})") for i, a in enumerate(living)]
+    opts = [(str(i), f"{a.name}（{int(a.health)}/{a.max_health})"
+                     + (_heal_rally_suffix(state.player, a, gamedata, spell_id, mounted) if spell_id else ""))
+            for i, a in enumerate(living)]
     pick = ui.menu("援護哪個同伴?", opts, allow_back=True)
     return None if pick is None else living[int(pick)]
 
@@ -788,6 +791,35 @@ def _spell_effect_text(char, gamedata: GameData, spell_id: str, allies) -> str:
     return ui.spell_effect_summary(gamedata, spell_id, anchor=_summon_will_anchor(char, gamedata, spell_id, allies))
 
 
+def _heal_rally_note(player, who, gamedata: GameData, spell_id: str, mounted: bool = False) -> str:
+    """R249 恢復 100「聖療·振作」:現在用這道單體治療補 `who`,實際補多少、會不會換到反擊。沒選里程碑 / 不是單體治療 → ""。
+    補量走 `magic.heal_preview`、資格走 `combat.heal_rally_ready`,與結算同一個出處(預覽 = 實擲)。"""
+    if who is None or magic.single_heal_target(player, gamedata, spell_id, who if who is not player else None) is not who:
+        return ""
+    need = combat.heal_rally_need(player, who, gamedata)
+    if not need:
+        return ""
+    healed = magic.heal_preview(player, gamedata, spell_id, who, mounted)
+    if combat.heal_rally_ready(player, who, healed, gamedata):
+        tail = "會反擊"
+    elif healed < need:
+        tail = f"不會反擊(需補 {need})"
+    else:                       # 補得夠多,但潛伏中 / 已蓄力 / 動彈不得
+        tail = "此刻不會反擊"
+    return f"補 {int(healed)} 血·{tail}"
+
+
+def _heal_rally_suffix(player, who, gamedata: GameData, spell_id: str, mounted: bool = False) -> str:
+    note = _heal_rally_note(player, who, gamedata, spell_id, mounted)
+    return f" · {note}" if note else ""
+
+
+def _regen_mend_suffix(char, gamedata: GameData, spell_id: str) -> str:
+    """R249 恢復 100「生生不息」:生機 / 生機共鳴的選單標「受擊當場癒合至多 N」(沒選 / 不是持續回復 → "")。"""
+    amount = magic.mend_preview(char, gamedata, spell_id)
+    return f" · 受擊當場癒合至多 {amount}" if amount else ""
+
+
 def _bound_grip_suffix(char, gamedata: GameData, spell_id: str) -> str:
     """R204 施法選單:束縛兵刃握法衝突時標「需先卸下盾牌」(與實際施放共用 `magic.bound_conflict`;預覽 = 實擲)。"""
     return " · ⚠需先卸下盾牌" if magic.bound_conflict(char, gamedata, spell_id) else ""
@@ -801,11 +833,12 @@ def _quick_seal_suffix(char, gamedata: GameData, spell_id: str) -> str:
                                   or combat.quick_ward_ready(char, gamedata, spell_id)) else "")
 
 
-def _repeat_cast_hint(player, gamedata: GameData, spell_id: str) -> str:
+def _repeat_cast_hint(player, gamedata: GameData, spell_id: str, heal_who=None, mounted: bool = False) -> str:
     """R218「↻ 再施」附註(預覽 = 實擲;零 rng、純讀):讓一鍵重複不再悄悄耗回合 / 悄悄換掉現有效果(R216 B4)。
     · 瞬發資格仍在手(契印 / 護體未用)→「瞬發·不耗回合」(與施法選單 `_quick_seal_suffix` 同一個閘);
     · 此法術本屬瞬發類、但本場那道免費額度已用掉(剛瞬發完再按 ↻ 的情形)→「耗回合」;
     · 施放會取代身上單槽舊效果(R211 護盾 / 灌注、R212 回復、結界、束縛兵刃;`magic.replaced_slot`,與戰報同源)→「取代原有 X」。
+    · R249 聖療·振作:這一下補多少、會不會反擊(heal_who = 這次會補到的人)。
     都不適用 → 空字串(標籤逐字同舊)。"""
     parts = []
     if combat.quick_seal_ready(player, gamedata, spell_id) or combat.quick_ward_ready(player, gamedata, spell_id):
@@ -816,6 +849,8 @@ def _repeat_cast_hint(player, gamedata: GameData, spell_id: str) -> str:
     old = magic.replaced_slot(player, gamedata, spell_id)
     if old:
         parts.append(f"取代原有{old}")
+    if note := _heal_rally_note(player, heal_who, gamedata, spell_id, mounted):
+        parts.append(note)
     return "·".join(parts)
 
 
@@ -836,7 +871,7 @@ def _repeat_swing(player, gamedata: GameData, enemies: list, last: dict) -> str:
     return "heavy" if combat.is_winding(player, gamedata) else "attack"
 
 
-def _repeat_option(player, gamedata: GameData, enemies: list, allies: list, mem) -> str | None:
+def _repeat_option(player, gamedata: GameData, enemies: list, allies: list, mem, mounted: bool = False) -> str | None:
     """R113「↻ 再次」選項標籤:上次動作(attack/cast)當下仍可行才提供;否則 None。
     目標死亡不擋(選了會重開目標選單;僅剩一敵時自動選之,標籤如實顯示其名);
     cast 需仍 can_cast;援護型法術需仍有存活同伴(否則 repeat 置頂=一鍵保證浪費回合)。
@@ -865,7 +900,12 @@ def _repeat_option(player, gamedata: GameData, enemies: list, allies: list, mem)
             return None   # R220:雙手重盾姿態中結不了印 → 不給「↻ 再施」(否則置頂一鍵 = 保證失敗)
         name = gamedata.spells[sid]["name"]
         tk = gamedata.spells[sid]["target"]
-        hint = _repeat_cast_hint(player, gamedata, sid)
+        if tk == "ally":                     # R249 標籤:重施會補到誰 —— 援護 → 上次那位(還在場);對自己的治療 → 自己
+            la = mem.get("ally")
+            heal_who = la if any(a is la for a in allies) and combat.is_alive(la) else None
+        else:
+            heal_who = player if last.get("target") is None else None   # 上次是用治療灼燒不死 → 這次也不是補自己
+        hint = _repeat_cast_hint(player, gamedata, sid, heal_who, mounted)
         if tk == "enemy":
             return f"↻ 再施:{name}{_enemy_where('→', hint)}"
         if tk == "ally" and not any(combat.is_alive(a) for a in allies):
@@ -996,7 +1036,7 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
                                                   f"{_weapon_name}·{_windup_chip(_wspec)}"), _opening)]
     else:
         opts = [_combat_option("attack", f"攻擊（{_weapon_name}{' · 盾擊' if _gs else ''})", _attack_detail)]
-    _rep = _repeat_option(player, gamedata, enemies, allies, mem)   # R113:一鍵重複上次動作(置頂)
+    _rep = _repeat_option(player, gamedata, enemies, allies, mem, mounted)   # R113:一鍵重複上次動作(置頂)
     if _rep is not None:
         again = ("repeat", _rep)
         if _opening and mem["last"]["type"] in ("attack", "sweep") and _repeat_swing(player, gamedata, enemies, mem["last"]) != "attack":
@@ -1236,7 +1276,7 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
             # 🔴 `la in allies`:過期召喚物已被移出戰場但 health>0 —— 只驗 is_alive 會對「已離場者」
             # 施放(耗魔耗回合零效果);back 接 _back()(鏡像手動路徑,取消不燒回合;審查 MAJOR)
             tgt = la if (la is not None and la in allies and combat.is_alive(la)) \
-                else _choose_ally_target(state, gamedata, allies)
+                else _choose_ally_target(state, gamedata, allies, sid, mounted)
             if tgt is None and any(combat.is_alive(a) for a in allies):
                 return _back()
         else:
@@ -1256,7 +1296,8 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
             ui.combat_status_group(player, allies, enemies, gamedata)
         spell_opts = [(s, f"{gamedata.spells[s]['name']}"
                        f"（{magic.effective_cost(player, gamedata, s)} 法力{_spell_token_suffix(player, gamedata, s)}{_summon_slot_suffix(player, gamedata, s, allies)}{_quick_seal_suffix(player, gamedata, s)}) · "
-                       f"{_spell_effect_text(player, gamedata, s, allies)}")
+                       f"{_spell_effect_text(player, gamedata, s, allies)}"
+                       f"{_heal_rally_suffix(player, player, gamedata, s, mounted)}{_regen_mend_suffix(player, gamedata, s)}")
                       for s in castable]
         _qs = combat.quick_seal_status(player, gamedata)   # R203c 標題帶契印狀態(可用 / 已用;未選不顯示)
         _qw = combat.quick_ward_status(player, gamedata)   # R215 瞬發護體同理(兩者可同時持有,各自標示)
@@ -1285,7 +1326,7 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
             if target is None:
                 return _back()
         elif tk == "ally":                       # 治療師援護:選一個同伴施放
-            target = _choose_ally_target(state, gamedata, allies)
+            target = _choose_ally_target(state, gamedata, allies, sid, mounted)
             if target is None and any(combat.is_alive(a) for a in allies):
                 return _back()   # 有同伴卻按「返回」= 取消(無同伴 None 照舊=不指定,保舊語意)
         else:
@@ -1559,12 +1600,20 @@ def run_battle(state: GameState, gamedata: GameData, enemies, companions=None,
 
     def _cast_action(act):
         """戰鬥中施放一道法術(玩家階段的一般施法與 R203c 瞬發契印的免費施法共用同一份施放與戰報)。
-        亡者復生需見「完整」敵群(含已死屍體)→ corpses=enemies;存活清單仍走 enemies=alive_e()。"""
+        亡者復生需見「完整」敵群(含已死屍體)→ corpses=enemies;存活清單仍走 enemies=alive_e()。
+        R249 恢復 100「聖療·振作」:單體治療實際補回夠多 → 被補的人立刻反擊(備戰 / 戰鬥外的施法不經過這裡 → 不觸發)。"""
+        who = magic.single_heal_target(player, gamedata, act["spell_id"], act.get("target"))
+        hp_before = who.health if who is not None else 0
         r = magic.cast(player, gamedata, act["spell_id"], state.rng,
                        target=act.get("target"), battle=battle, enemies=alive_e(),
                        corpses=enemies, mounted=mounted, state=state)
         _cmsg(r["message"], style="cyan")
         ui.show_events(r["skill_events"], gamedata, combat=True)   # R167 #6:戰鬥中施法技能升只進本回合
+        if who is not None and combat.heal_rally_ready(player, who, who.health - hp_before, gamedata):   # 施法失敗 → 沒補到血 → 不會過
+            struck = combat.heal_rally_strike(player, who, enemies, gamedata, state.rng, last_target=cmem["target"], damage_mult=_df)
+            if struck is not None:
+                _cmsg("傷勢一穩,你精神大振,順勢反擊!" if who is player else f"{who.name}傷勢一穩,精神大振,立刻反擊!", style="bold green")
+                ui.combat_event(struck[1], gamedata)
         return r
 
     def _infect_player(ev):
@@ -1647,7 +1696,8 @@ def run_battle(state: GameState, gamedata: GameData, enemies, companions=None,
                 if action["type"] in ("attack", "sweep"):
                     cmem["last"] = {"type": action["type"]}
                 elif action["type"] == "cast":
-                    cmem["last"] = {"type": "cast", "spell_id": action["spell_id"]}
+                    # 目標要一起記:「↻ 再施」靠它分辨上次是補自己還是灼燒不死(R123;原本漏記 → 灼燒後按 ↻ 變成補自己)
+                    cmem["last"] = {"type": "cast", "spell_id": action["spell_id"], "target": action.get("target")}
                 _t = action.get("target")
                 if _t is not None:
                     if _t in enemies:
@@ -2082,9 +2132,6 @@ def run_battle(state: GameState, gamedata: GameData, enemies, companions=None,
             mregen *= _rf
         if mregen and player.birthsign != "atronach" and player.magicka < player.max_magicka:
             player.magicka = min(player.max_magicka, player.magicka + mregen)
-        hregen = mastery.combat_regen(player, gamedata)   # 里程碑「生生不息」:戰鬥中每回合自癒
-        if hregen and combat.is_alive(player) and player.health < player.max_health:   # is_alive:不得回血復活本回合被擊殺的玩家(對齊 auto_resolve)
-            player.health = min(player.max_health, player.health + hregen)
         bregen = combat.bunker_fatigue_regen(player, gamedata)   # R138 重盾「掩體回氣」(單一決策點;力竭也回=脫困非永動)
         if bregen and combat.is_alive(player) and player.fatigue < player.max_fatigue:
             player.fatigue = min(player.max_fatigue, player.fatigue + bregen)
@@ -5712,7 +5759,7 @@ def action_cast_self(state: GameState, gamedata: GameData, battle: dict | None =
         ui.message("你沒有可施放的法術。", style="grey70")
         return
     opts = [(s, f"{gamedata.spells[s]['name']}（{magic.effective_cost(char, gamedata, s)} 法力{_spell_token_suffix(char, gamedata, s)}{_summon_slot_suffix(char, gamedata, s, battle['allies'] if battle else [])}{_bound_grip_suffix(char, gamedata, s)})"
-             f" · {_spell_effect_text(char, gamedata, s, battle['allies'] if battle else [])}") for s in usable]
+             f" · {_spell_effect_text(char, gamedata, s, battle['allies'] if battle else [])}{_regen_mend_suffix(char, gamedata, s)}") for s in usable]
     sid = ui.menu(f"施放哪道法術?(法力 {int(char.magicka)}/{char.max_magicka})", opts, allow_back=True)
     if sid is None:
         return

@@ -148,7 +148,7 @@ def act_paladin(c, tgt, rng, st):
     if c.health < c.max_health * 0.35:
         for h in ("close_wounds", "heal"):
             if magic.can_cast(c, gd, h):
-                magic.cast(c, gd, h, rng)
+                SB.cast_self_heal(c, h, rng, st["enemies"])      # R249:聖騎士夾具選了「聖療·振作」
                 return
     if magic._is_undead(tgt, gd):
         el = st["enemies"]

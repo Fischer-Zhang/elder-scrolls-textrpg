@@ -44,6 +44,34 @@ def drop_spell_shields(entity) -> None:
 SPELL_REGEN_SOURCE = "spell_regen"
 
 
+def _mark_mend(entry: dict, share: float) -> None:
+    """R249 恢復 100「生生不息」:玩家施放的持續回復帶上「受擊當場癒合」的量(= 每回合回復量 × share)。寫在效果本身 →
+    受術者是誰(自己 / 同伴 / 召喚物)都由 `mend_wound` 同一條結算,也不必回頭問是誰施的;同伴與敵方的支援施法不帶。"""
+    if share > 0:
+        entry["mend"] = round(entry["magnitude"] * share)
+
+
+def mend_preview(char: Character, gamedata: GameData, spell_id: str) -> int:
+    """現在施放這道持續回復,受術者每次被打中最多當場癒合多少(0 = 沒選里程碑 / 不是持續回復)。與 `cast` 同一條算式。"""
+    sp = gamedata.spells[spell_id]
+    status = sp["effect"].get("status") or {}
+    if status.get("status") != "regen":
+        return 0
+    entry = make_status_effect(_scaled_status(status, cast_power(char, gamedata, sp["school"], fatigue_ratio(char))))
+    _mark_mend(entry, mastery.regen_mend(char, gamedata))
+    return entry.get("mend", 0)
+
+
+def mend_wound(entity, damage: int) -> int:
+    """R249:被打中而且還站著 → 傷口當場癒合一部分,回傳補回的血(0 = 沒有這個效果)。不超過這一下的傷害 → 也就不會補過血量上限。
+    🔴 不超過這一下的傷害(現實邏輯 R138b:不會越挨打越多血);死者不癒合(與 `tick_effects` 的再生同一原則)。"""
+    if entity.health <= 0:
+        return 0
+    amount = min(damage, max((e.get("mend", 0) for e in entity.active_effects if e.get("turns", 0) > 0), default=0))
+    entity.health += amount
+    return amount
+
+
 def drop_spell_regen(entity) -> None:
     """移除該單位身上「法術施放的持續回復」(R212 單槽:新的取代舊的);其他來源的 regen 不動。"""
     entity.active_effects[:] = [e for e in entity.active_effects
@@ -160,6 +188,50 @@ def _power(char: Character, gamedata: GameData, school: str) -> float:
                    + getattr(char, "boon_spell_power", 0.0)))                 # R78b 大法師通悟誓福:法術威力(與套裝/法杖相加)
 
 
+def fatigue_ratio(char: Character) -> float:
+    return char.fatigue / char.max_fatigue if char.max_fatigue > 0 else 0.0
+
+
+def cast_power(char: Character, gamedata: GameData, school: str, ratio: float, mounted: bool = False) -> float:
+    """這一次施法的總威力:學派威力 × 體力不足折減 × 法駒(騎乘)。`cast` 與選單的治療量預覽共用(預覽 = 實擲)。
+    ratio = 扣體力「之前」的體力比例(本次施法不自我削弱)。"""
+    power = _power(char, gamedata, school) * formulas.cast_fatigue_power_factor(ratio)
+    # 法駒:騎乘作戰時法術增益(只在野外騎乘戰生效;mounted=False 處處中性,sim/地城不受影響)。
+    if mounted:
+        from tesrpg.systems import mounts
+        power *= 1.0 + mounts.spell_bonus_dmg(char, gamedata, mounted)
+    return power
+
+
+def heal_amount(char: Character, gamedata: GameData, spell_id: str, power: float) -> int:
+    """直接治療法術的治療量(還沒夾到血量上限)。治療自己另吃九神騎士團眷顧與瑪拉之佑(R107),援護同伴不吃。
+    單一出處:`cast` 的自療分支與 `heal_preview` 共用。"""
+    from tesrpg.systems import divines
+    sp = gamedata.spells[spell_id]
+    amount = sp["effect"]["magnitude"] * power
+    if sp["target"] == "self":
+        amount *= 1 + factions.restoration_boon(char, gamedata) + divines.heal_power_bonus(char)
+    return round(amount)
+
+
+def heal_preview(char: Character, gamedata: GameData, spell_id: str, who, mounted: bool = False) -> int:
+    """現在施放這道直接治療,`who` 實際會補回多少血(已夾血量上限)。純讀、零 rng。"""
+    power = cast_power(char, gamedata, gamedata.spells[spell_id]["school"], fatigue_ratio(char), mounted)
+    return min(heal_amount(char, gamedata, spell_id, power), who.max_health - who.health)
+
+
+def single_heal_target(char: Character, gamedata: GameData, spell_id: str, target=None):
+    """這次施法是不是「單體直接治療」、補的是誰:對自己 → char;援護 → 該同伴;其餘(群體 / 持續回復 / 破曉之光 / 用治療灼燒不死 / 非治療)→ None。"""
+    sp = gamedata.spells[spell_id]
+    if sp["effect"]["kind"] != "heal":
+        return None
+    if sp["target"] == "ally":
+        return target
+    if sp["target"] != "self" or (sp.get("smite_undead") and _is_undead(target, gamedata)):
+        return None
+    return char
+
+
 def spell_fatigue_cost(char: Character, gamedata: GameData, spell_id: str) -> int:
     """施法的體力消耗(法師三系資源對稱):固定底耗 + 隨有效魔耗成長,再由運動降低
     (與近戰共用 fatigue_cost_factor),最後乘法袍套裝折扣。effective_cost 已含學派折扣與
@@ -183,7 +255,8 @@ def known_spells(char: Character) -> list[str]:
 
 
 # 中庸·盟友指向(治療師援護 / 騎士號令):heal/shield/apply_status/empower 套用到同伴 Creature。
-def _apply_to_allies(kind: str, eff: dict, power: float, dests: list, shield_turns_bonus: int = 0) -> list[str]:
+def _apply_to_allies(kind: str, eff: dict, power: float, dests: list, shield_turns_bonus: int = 0,
+                     mend_share: float = 0.0) -> list[str]:
     names = []
     for d in dests:
         if kind == "heal":
@@ -198,6 +271,7 @@ def _apply_to_allies(kind: str, eff: dict, power: float, dests: list, shield_tur
             if entry["kind"] == "regen":                  # R212 單槽:同伴身上新的法術回復取代舊的(不疊)
                 drop_spell_regen(d)
                 entry["source"] = SPELL_REGEN_SOURCE
+                _mark_mend(entry, mend_share)             # R249 生生不息(只有玩家施放時 > 0)
             d.active_effects.append(entry)
         elif kind == "empower":
             # 號令增傷比照 heal/shield 吃施法 power(學派技能 + 力竭)→ 投資越深、鼓舞越強;
@@ -441,19 +515,15 @@ def cast(char: Character, gamedata: GameData, spell_id: str, rng: RNG,
     # 先擷取「扣體力前」的體力比例 → 本次施法不自我削弱(鏡像近戰:出招前的體力決定本擊)。
     # fatigue_before 為退費快照:任何「失敗退魔」分支都連體力一併還原(退魔卻不退體 = 不對稱資源損失)。
     fatigue_before = char.fatigue
-    fatigue_ratio = fatigue_before / char.max_fatigue if char.max_fatigue > 0 else 0.0
+    ratio = fatigue_ratio(char)
     fat = spell_fatigue_cost(char, gamedata, spell_id)
     if triaged:           # 戰地搶救:急救亦折體力
         fat = max(1, round(fat * triage_opt.get("fatigue_factor", 0.25)))
     char.fatigue = max(0, fatigue_before - fat)
     eff = sp["effect"]
     kind = eff["kind"]
-    power = _power(char, gamedata, sp["school"]) * formulas.cast_fatigue_power_factor(fatigue_ratio)
+    power = cast_power(char, gamedata, sp["school"], ratio, mounted)
     from tesrpg.systems import inventory   # R77 持杖施法焦點(元素直擊加傷);區域匯入避循環
-    # 法駒:騎乘作戰時法術增益(只在野外騎乘戰生效;mounted=False 處處中性,sim/地城不受影響)。
-    if mounted:
-        from tesrpg.systems import mounts
-        power *= 1.0 + mounts.spell_bonus_dmg(char, gamedata, mounted)
     msg = ""
     damage = 0
     killed = False
@@ -470,7 +540,7 @@ def cast(char: Character, gamedata: GameData, spell_id: str, rng: RNG,
             char.magicka += cost
             char.fatigue = fatigue_before
             return _fail("沒有可施放的同伴。")
-        names = _apply_to_allies(kind, eff, power, dests)
+        names = _apply_to_allies(kind, eff, power, dests, mend_share=mastery.regen_mend(char, gamedata))
         if triaged:       # 援護確實施放 → 此時才消耗戰地搶救旗標
             char.active_effects[:] = [e for e in char.active_effects if e.get("kind") != "triage_ready"]
         stats.clamp_resources(char)
@@ -551,9 +621,7 @@ def cast(char: Character, gamedata: GameData, spell_id: str, rng: RNG,
     elif kind == "heal":
         # 九神騎士團:聖光眷顧 —— 治療回復量隨階級放大(只對會員;乘在溢盾計算之前)
         # R107 瑪拉之佑:治療法術加成(同槽相加;無祝福 → +0 逐位元組同;僅 heal kind,不碰 HoT/同伴 AI)
-        from tesrpg.systems import divines
-        amt = round(eff["magnitude"] * power
-                    * (1 + factions.restoration_boon(char, gamedata) + divines.heal_power_bonus(char)))
+        amt = heal_amount(char, gamedata, spell_id, power)
         before = char.health
         char.health = min(char.max_health, char.health + amt)
         msg = f"{sp['name']}回復了 {int(char.health - before)} 點生命。"
@@ -739,6 +807,7 @@ def cast(char: Character, gamedata: GameData, spell_id: str, rng: RNG,
                     old = occupied_slot(dest, "regen")     # R218 取代前先看槽
                     drop_spell_regen(dest)
                     entry["source"] = SPELL_REGEN_SOURCE
+                    _mark_mend(entry, mastery.regen_mend(char, gamedata))   # R249 生生不息:受擊當場癒合
                 dest.active_effects.append(entry)
                 who = "你" if dest is char else dest.name
                 msg = f"{sp['name']} —— {who}{_status_verb(st)}。" + _replaced_note(old)
@@ -900,7 +969,7 @@ def cast(char: Character, gamedata: GameData, spell_id: str, rng: RNG,
             char.magicka += cost
             char.fatigue = fatigue_before
             return _fail("你的亡者軍團已達上限,無法再奴役更多亡者。")
-        ally = raise_corpse(char, gamedata, rng, battle, corpse, eff, fatigue_ratio)   # R203d:與「就地起屍」共用同一份起屍公式
+        ally = raise_corpse(char, gamedata, rng, battle, corpse, eff, ratio)   # R203d:與「就地起屍」共用同一份起屍公式
         if tc > 0:
             char.soul_tokens = getattr(char, "soul_tokens", 0) - tc
         token_msg = f"(靈魂 token −{tc},餘 {char.soul_tokens})" if tc > 0 else ""

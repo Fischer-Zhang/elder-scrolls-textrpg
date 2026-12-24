@@ -192,7 +192,7 @@ def make_paladin():
     c.spells = ["dawn_judgment", "close_wounds", "heal", "minor_heal", "turn_undead", "consecration", "stoneflesh"]
     _equip_set(c, "daedric")
     inventory.add_item(c, "daedric_shield", 1); inventory.equip_armor(c, gd, "daedric_shield")
-    _choices(c, {"restoration_50": "holy_zeal", "restoration_75": "sacred_bulwark", "restoration_100": "divine_grace",
+    _choices(c, {"restoration_50": "holy_zeal", "restoration_75": "sacred_bulwark", "restoration_100": "rally_heal",
                  "blade_100": "savage", "heavy_armor_100": "ironhide", "block_100": "perfect_block"})
     stats.recompute_max_resources(c, gd, restore_full=True)
     return c
@@ -405,15 +405,25 @@ def _mage_act(c, boss, rng, st):
         combat.player_attack_cost(c, gd); combat.resolve_attack(c, boss, gd, rng)
 
 
+def cast_self_heal(c, spell_id, rng, foes, damage_mult=1.0):
+    """對自己施一道直接治療;R249「聖療·振作」:補回夠多 → 立刻反擊(與 main.run_battle 共用同一組判定與出手;沒選 → 只是施法、零額外 rng)。"""
+    before = c.health
+    res = magic.cast(c, gd, spell_id, rng)
+    if res.get("ok") and combat.heal_rally_ready(c, c, c.health - before, gd):
+        combat.heal_rally_strike(c, c, foes, gd, rng, damage_mult=damage_mult)
+    return res
+
+
 def _paladin_act(c, boss, rng, st):
     # R123 聖騎士反死靈:維持聖化領域 → 低血自療 → 對不死 smite/radiant、對活物只能平砍(恢復系無魔法攻活物)。
+    # ⚠ 這套打法偏弱(每三回合補一次聖化、不舉盾、不帶藥)→ 對終王量出 0% 是打法造成的;會玩的聖騎士要看 sim_resto.py(R249)。
     if not any(e.get("kind") == "consecration" and e.get("turns", 0) > 0 for e in c.active_effects) \
             and magic.can_cast(c, gd, "consecration"):
         magic.cast(c, gd, "consecration", rng); return
     if c.health < c.max_health * 0.35:                       # 低血自療(target=None → 自療,非 smite)
         for h in ("close_wounds", "heal"):
             if magic.can_cast(c, gd, h):
-                magic.cast(c, gd, h, rng); return
+                cast_self_heal(c, h, rng, st.get("enemies") or [boss]); return
     if magic._is_undead(boss, gd):                           # 對不死:終極破曉之光(治+焚)優先,否則 smite
         enemies_list = st.get("enemies") or [boss]           # R134:radiant 灼燒全體不死(含爪牙;單王行為不變)
         if magic.can_cast(c, gd, "dawn_judgment"):

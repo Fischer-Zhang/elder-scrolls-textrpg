@@ -97,23 +97,8 @@ def test_player_dies_to_overwhelming_group():
     assert main.run_battle(st, gd, enemies) == "dead"
 
 
-def test_combat_regen_does_not_revive_dead_player():
-    """回歸(對抗審查):生生不息(restoration_100 everflow)不得回血復活本回合被擊殺的玩家
-    (run_battle 回合末自癒須 is_alive 守,對齊 auto_resolve;否則每回合 0→8 復活 = 無限不死)。"""
-    from tesrpg.systems import mastery
-    gd = get_gamedata()
-    c = build_character(gd, name="V", sex="m", race="breton", birthsign="mage", class_id="mage")
-    c.skills["restoration"] = 100
-    mastery.choose(c, gd, "restoration_100", "everflow")
-    c.max_health = 10; c.health = 10
-    c.weapon = "iron_dagger"
-    st = _state(c, 7)
-    enemies = [combat.spawn_creature(gd, "bandit", RNG(i)) for i in range(3)]
-    assert main.run_battle(st, gd, enemies) == "dead"
-
-
 def test_regen_does_not_revive_dead_player():
-    """同型漏洞的另一半(恢復 100 設計時實測發現):上面那條只補了里程碑的自癒,`magic.tick_effects` 的「再生」照樣把死人補活 ——
+    """死人不得被回血補活(R34 對抗審查修過舊「生生不息」每回合自癒那一條;R249 前夕發現 `magic.tick_effects` 的「再生」同型沒補)——
     玩家在敵人階段被打死,回合末再生 0 → N,戰鬥繼續。法師只要不讓「生機」斷掉就打不死(修前雷法師打達貢 85%、一場補活兩百多次)。
     真實 run_battle:每回合掛著法術再生,被打死的那一回合就要結束。"""
     from tesrpg.systems import magic

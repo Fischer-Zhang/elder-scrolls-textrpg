@@ -14,7 +14,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 # 依 check.sh 的執行順序
 ALL_SIMS = ["sim_assassin.py", "sim_reckless.py", "sim_monk.py", "sim_blunt.py", "sim_burst.py", "sim_dungeon.py", "sim_flee.py",
-            "sim_conj.py", "sim_worldwar.py", "sim_economy.py"]
+            "sim_conj.py", "sim_resto.py", "sim_worldwar.py", "sim_economy.py"]
 
 
 def _sim_sections(text):
@@ -40,7 +40,14 @@ def sims_started(changed, run_sim=0, text=None):
 
 def test_magic_change_runs_the_assassin_sim_and_the_summon_guard():
     got = sims_started("tesrpg/systems/magic.py")
-    assert got == ["sim_assassin.py", "sim_conj.py"], got
+    assert got == ["sim_assassin.py", "sim_conj.py", "sim_resto.py"], got
+
+
+def test_healing_and_monster_data_run_the_restoration_guard():
+    """R249:終王的難度也寫在怪物資料裡(血量、灼傷),只改 JSON 也要量。"""
+    assert sims_started("sim_resto.py") == ["sim_resto.py"]
+    for path in ("tesrpg/data/bestiary.json", "tesrpg/data/mastery.json", "tesrpg/data/spells.json"):
+        assert "sim_resto.py" in sims_started(path), path
 
 
 def test_formulas_or_combat_change_still_runs_every_sim():

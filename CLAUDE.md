@@ -20,6 +20,7 @@ PYTHONPATH=. python3 sim_reckless.py      # 搏命連斬群戰/終王牆守衛(R
 PYTHONPATH=. python3 sim_monk.py          # 徒手 100 崩勁釋放/鐵布衫群戰/終王牆守衛(R193;改徒手/失衡/崩勁參數後跑,約 1 分鐘,⚠ 即警示;R238 起只有強度過頭 / 破牆線才 ⚠,「輸給皆不選」只標 ℹ)
 PYTHONPATH=. python3 sim_blunt.py         # 鈍器 100 橫掃/蓄力重擊守衛(R245;終王不比使用者接受時更鬆、兩側各有主場;改鈍器/傷害/護甲/體力參數後跑,約 30 秒,⚠ 即警示)
 PYTHONPATH=. python3 sim_burst.py         # 首領戰守衛(R247;只有後期能秒殺、整場不超過最強近戰、終王沒有變好打;改偷襲/鈍器/傷害/首領血量後跑,約 10 秒,⚠ = 平衡跑掉 → 列給使用者並附解法)
+PYTHONPATH=. python3 sim_resto.py         # 恢復 100 守衛(R249;直接跑真實 main.run_battle、含同伴;終王不比使用者接受時更好打、兩側各有主場;改治療 / 生機 / 首領資料後跑,約 1 分鐘,⚠ 即警示)
 PYTHONPATH=. python3 sim_dungeon.py       # 整趟地城全清+boss 與終王牆守衛(R194;改一氣呵成/殺勢回體/體力公式後跑,約 30 秒,⚠ 即警示;單場 sim 看不到體力壓力;`python3 sim_dungeon.py dist [n]` = 體力分布量測〔R235;只印不改邏輯,約 20 秒·4 進程,體力曲線改版前後各量一次對照〕)
 PYTHONPATH=. python3 sim_flee.py          # 運動 50 健步如飛脫身加成守衛(R195;整趟地城最後一搏逃跑政策,量死亡/逃走/通關 vs 節氣,約 1 分鐘,⚠ 即警示;逃跑原不在其他 sim 路徑)
 PYTHONPATH=. CMP_N=120 python3 sim_conj_sides.py   # 召喚系三節點「兩側」分情境對照(R203 後;手動工具·print-only·不接 check.sh·約 8 分鐘):確認每節點兩個選項差距不大、各有選擇理由(被支配 = 沒有理由);須在倉庫根目錄跑
@@ -351,6 +352,7 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 | R246 | 對抗審查 skill `/adversarial-review`:審查包+逐行改壞兩支腳本→派一位 reviewer(Sonnet·worktree)→重現得了才修;🔴 改動要先推送才派 |  |
 | R247 | 取消所有單擊上限(偷襲 0.40·衝鋒 0.45),改用平衡:首領戒心 `SOLO_WARINESS`(偷襲加成 ×0.7)+ 重擊拆成當下與震傷;🔴 sim_burst 守整體,不得再加鎖 | re-sim |
 | R248 | 平衡調整(使用者選「做1、4」):拳頭隨徒手技能變硬(滿級 +8,`fist_damage` 單一出處)+ 主線達貢血 720→800;🔴 獸爪/束縛/盾擊不走成長;兩數值改動先問 | re-sim |
+| R249 | 恢復 100 功能化:單體治療補回 ≥ 四分之一條血 → 被補的人立刻反擊(振作)/ 生機在身受擊當場癒合(生生不息);🔴 死者不回血、癒合 ≤ 該擊傷害 | re-sim, save-safe |
 
 ## 自動提交閘門 / 換 session 前檢查表
 
@@ -370,7 +372,7 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 
 ## 自動化(`.claude/` 已配置)
 
-- `check.sh` — 單指令驗證鏈(完整 `py_compile` → `run_all.py` → Playwright/Chromium 桌面 UI 硬閘門 → 改到 `formulas.py`/`combat.py` 或帶 `--sim` 跑全部 sim 並標出 `⚠` 行;其餘按檔觸發:`magic.py` → `sim_assassin.py` + `sim_conj.py`、召喚相關檔 → `sim_conj.py`、AI 戰爭相關檔 → `sim_worldwar.py`、價格 / 銷贓 / 配方 / 物品底價相關檔 → `sim_economy.py`(R222)→ `--smoke` 才跑煙霧,只寫暫存目錄,不碰玩家存檔)。
+- `check.sh` — 單指令驗證鏈(完整 `py_compile` → `run_all.py` → Playwright/Chromium 桌面 UI 硬閘門 → 改到 `formulas.py`/`combat.py` 或帶 `--sim` 跑全部 sim 並標出 `⚠` 行;其餘按檔觸發:`magic.py` → `sim_assassin.py` + `sim_conj.py`、召喚相關檔 → `sim_conj.py`、治療 / 里程碑 / 怪物資料 → `sim_resto.py`(R249)、AI 戰爭相關檔 → `sim_worldwar.py`、價格 / 銷贓 / 配方 / 物品底價相關檔 → `sim_economy.py`(R222)→ `--smoke` 才跑煙霧,只寫暫存目錄,不碰玩家存檔)。
 - `/check` slash-command = `bash check.sh`;`/sync` = 跑 `check.sh --smoke` + 印換 session 檢查表 + 提示更新 handoff.md。
 - `/design-node` skill(`.claude/skills/design-node/`,R244)— 重做里程碑節點的紙面流程,到使用者拍板為止。附兩支唯讀腳本:`node_report.py`(節點現況:參數、讀取點、sim / 測試 / handoff 行號)與 `compare_options.py`(同一構築換選項的勝率 / 剩血 / 回合對照),以及否決過的點子清單(拍板後補列)。守衛 `tests/test_design_node_skill.py`。
 - `/adversarial-review` skill(`.claude/skills/adversarial-review/`,R246)— 開發流程 4e–4f 的固定做法:腳本先做機械檢查,再派一位審查員,逐條重現後修正。附兩支腳本:`review_packet.py`(改了哪些函式、誰呼叫、資料舊值新值、該查哪幾項,給審查員當地圖)與 `mutate.py`(把改到的程式和數值逐一改壞,列出測試沒抓到的;提交前也可以單獨跑)。守衛 `tests/test_adversarial_review_skill.py`。

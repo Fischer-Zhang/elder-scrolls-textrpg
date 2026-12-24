@@ -166,7 +166,7 @@
 ### 法師/施法(🔴改施法常數 R10/R14 須跑 sim)
 | perk | kind | 數值 |
 |---|---|---|
-| 過載/各省魔/凝練 spell_mod+overload | 傷害/續航/護盾 | power+:destruction0.20/alteration0.10〔R215:75 術法增幅 0.15 與 100 術法精純 0.15 已退場,只剩 50 術法凝練〕/restoration0.20+0.10〔divine_grace+holy_zeal·R122〕/mysticism0.10+0.15(相加,吃 _power → 傷害·護盾·結界·聖光);cost:0.92/0.85/過載1.30(相乘);impact stagger0.35 |
+| 過載/各省魔/凝練 spell_mod+overload | 傷害/續航/護盾 | power+:destruction0.20/alteration0.10〔R215:75 術法增幅 0.15 與 100 術法精純 0.15 已退場,只剩 50 術法凝練〕/restoration0.10〔holy_zeal·R122;R249 起 100 階不再是威力加成〕/mysticism0.10+0.15(相加,吃 _power → 傷害·護盾·結界·聖光);cost:0.92/0.85/過載1.30(相乘);impact stagger0.35 |
 | 聖騎士反死靈 smite/radiant(R123·恢復) | 傷害/專精 | **治療傷害不死**:minor_heal/heal/close_wounds〔smite_undead〕指向不死敵造傷=回復量×`HEAL_SMITE_FACTOR`=0.5×威力(element magic·吃 magic 抗);**對活物零傷害**(恢復系對活人零遠程輸出→靠近戰)。驅散亡者(turn_undead·holy 控場只對不死)。終極 **破曉之光**(radiant·治全隊 heal55×威力 + 灼燒全體不死 mag38×威力·經聖光試煉取得) |
 | 聖化領域 consecration(R122·恢復) | 減傷守護 | 自身限時光環·來襲傷害(物理+元素)×(1−mag)·mag 0.20(+聖化壁壘 sacred_bulwark 0.10=0.30)·turns3·gated 玩家·刷新非疊加 |
 | 奧術連鎖 cascade | 傷害/續航 | power+8%/層、省體×(1−0.12/層,夾≥0.4)、max_depth2(最高+16%/省24%);停手即散 |
@@ -197,7 +197,8 @@
 | 石膚反擊 shield_recoil(變化 100·R118) | 防守控場 | **作用中護膚盾**(`magic.active_shield>0`·橡木/石/鐵膚)時受近戰物理擊中 30% 震開攻方(stagger·`apply_control` 非遞迴);把被動 flesh 接上主動反噬。搭負重(敵 −20% 命中·見法術)=「物理操縱防禦控者」 |
 | 元素護膚 shield_elemental(R215·變化 100 elemental_ward,取代術法精純) | 減傷(元素) | **作用中護盾**的 30%(`factor 0.3`)當作對**火/霜/電**的元素護甲:`formulas.shield_elemental_multiplier` = 1 − e/(e+100),e = 護盾值×0.3(後期石膚 112 → 25%、鐵膚 153 → 31%);**只算護盾本身**(不含穿戴/被動護甲)→ 一般情況小於同盾物理減傷(R138b;極重甲疊盾〔護甲 >233〕時邊際反超 <1pp、魔抗另計,見 handoff R216 A2);乘在元素抗性×魔抗**之後**(獨立第三層,`combat` 元素分支 `mult *= magic.shield_elemental_factor`);範圍=敵方直擊元素傷害(毒/疾病/魔法元素/DoT 跳傷不吃);只玩家;任何來源的護盾同一對待(R190);k 為單一常數(JSON `factor`),0.3 = 使用者 2026-11-25 拍板(評估 0.3/0.35/0.4:0.3 使龍祭司袍疊魔抗時元素總減傷 63% < 選石膚路徑的物理 65.5%)。與石膚反擊對位:持續減傷 vs 近戰物理踉蹌 |
 | 雙手重盾被動減傷 great_shield mitigation(R41) | 減傷 | 裝雙手重盾(`great_shield`)→ 受物理 ×(1−mitigation)(iron→daedric 5~8%·crusaders_ward 10%);套 `_shield_wall_factor` **後**乘性疊加、僅物理、獸形不套;重盾占雙手·普攻走盾擊(`bash_damage`·練 block) |
-| 生生不息 combat_regen | 續航 | 戰鬥中每回合末自癒 8(is_alive 守 → 不復活本回合被擊殺者) |
+| 生生不息 regen_mend(R249·恢復 100 `wound_mend`,取代每回合自癒 8) | 續航 | 自己施放的生機 / 生機共鳴在身上時,每次被打中當場癒合 = 每回合回復量 × 0.5(約 8~10),不超過這一下的傷害;死者不癒合;同伴施放的不帶 |
+| 聖療·振作 heal_rally(R249·恢復 100 `rally_heal`,取代治療 +20%) | 攻勢 | 戰鬥中單體治療一次補回受術者 ≥ 25% 血量上限 → 被補的人立刻一次基本攻擊(自己照付體力、吃姿態稅、不吃偷襲);不限次 |
 | 身輕如燕 evasion_bonus | 命中(扣敵命中) | 多源相加 0.02~0.05(含幻影步 afterimage +0.06、借風騰挪 misdirect +0.06、臨陣預判 alert_prep +0.04 這三個選項兼帶的平調閃避,同源聚合),★硬夾 EVASION_BONUS_CAP=0.15 |
 | 殘影層 afterimage(R186·輕甲 100「身如鬼魅」phantom_step·戰鬥內 `afterimage` active_effect 不入檔;兼帶舊 +0.06 平調閃避〔選項的 `evasion_bonus` 欄,由 `mastery.evasion_bonus` 同源聚合、夾 EVASION_BONUS_CAP;雜技閃避線構築仍被 cap 擋成 0,上限不碰〕) | 戰技蓄勢 | 閃過**任何**敵攻(含元素/遠程;與 R145 閃身反打限物理近戰不同)+1 層(上限 3)、被命中受傷 −1 層(歸零即移除);≥2 層可選「殘影連襲」:耗盡殘影,每層連擊**當下最低血**敵一記(每擊 = 普通攻擊傷害〔`strike_factor` 1.0·damage_factor 車道;每擊各結算附魔/副手〕·武器不限·🔴 `sneak_attack=False` 永不吃偷襲倍率·疊 R137 姿態攻擊稅),整個動作只耗**一次**攻擊體力;**第一擊之外的每記殘影擊耗 1 點氣勢**(R187 解法二,見下列);`min_foes` 預設 1(solo 也可用,資料欄可調);輕甲樹 perk → 穿重甲不生效(R141);入戰/離戰/preserve_buffs 皆清 |
 | 氣勢 momentum(R187 解法二·殘影連襲的燃料·戰鬥內 `momentum` active_effect 不入檔;資料在 phantom_step 的 `momentum` 欄) | 守終王牆 | 開戰 `start` 2 點(不存在=尚未動用=start,懶建立);殘影連襲第一擊免費、其餘每記殘影擊耗 1 點;**玩家親手斬殺一名敵人 +`per_kill` 3**(上限 `max` 6;**召喚爪牙〔R134 不計擊殺〕不回**,敵人殺敵人也不回);氣勢 0 → `afterimage_ready` 為 False、連襲開不了(殘影留著);效果 turns 用大數(99 哨兵會被 tick 磨過期=白白回滿);入戰 `momentum_reset`、離戰/preserve_buffs 皆清;輕甲樹 perk → 穿重甲不生效。理由:R186 殘影連襲使武僧單挑達貢真身 9%→73%(吃不到物抗牆的額外出手),守牆靠「斬獲維持勢頭」 |

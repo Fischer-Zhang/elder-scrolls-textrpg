@@ -98,9 +98,6 @@ def _auto_resolve_old(player, creature, gamedata, rng, max_rounds=100):
                 combat.resolve_attack(player, creature, gamedata, rng)
             else:
                 combat.resolve_attack(creature, player, gamedata, rng, attack=combat.choose_attack(creature, rng, player))
-        hregen = combat.mastery.combat_regen(player, gamedata)
-        if hregen and combat.is_alive(player) and player.health < player.max_health:
-            player.health = min(player.max_health, player.health + hregen)
         magic.tick_effects(player, gamedata)
         magic.tick_effects(creature, gamedata)
     winner = "player" if combat.is_alive(player) and not combat.is_alive(creature) else (
