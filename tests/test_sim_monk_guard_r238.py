@@ -1,7 +1,7 @@
 """R238 續:`sim_monk` 守衛比照 `sim_reckless` 重校(使用者 2026-12-01「比照處理」;只動守衛、不動遊戲)。
 
 R236 通則:里程碑不為單一職業改;單格「輸給皆不選」不是改節點的理由。→ `sim_monk` 的「群戰輸給皆不選(增益 < −3pp)」由 ⚠ 降為 ℹ
-(仍印出供人看、不進「⚠ 守衛警示」行,check.sh 不會因它亮紅);紅線型(強度過頭 > +25pp、破牆線 > +5pp)照舊 ⚠;
+(仍印出供人看、不進「⚠ 守衛警示」行,check.sh 不會因它亮紅);紅線型(強度過頭 > +25pp、破牆線〔R248 起看絕對勝率:達貢 > 5%、真身 > 23%〕)照舊 ⚠;
 對照 / 校準變體(REFERENCE_ONLY)照舊只印數字。**刻意不加「節點被支配」**:崩勁與鐵布衫群戰勝率幾乎打平、差別在回合數與剩餘生命,
 拿勝率判會必然誤報(要判得準須先選度量 = 設計選擇,未裁示)。判定是純函式 `judge(out, variants)`。
 
@@ -42,10 +42,11 @@ def _table(spec):
 
 
 def _flat(win_none=50.0, win_v=50.0, variant="rel5", cell=None, base_cells=None):
-    """全場景 none 與 variant 都是 50%,只在 `cell` 設 none / variant 的勝率(便於單格測邊界)。"""
+    """群戰場景 none 與 variant 都是 50%、終王都是 0%,只在 `cell` 設 none / variant 的勝率(便於單格測邊界)。"""
     spec = {}
     for label in GROUP_LABELS + WALL_LABELS:
-        spec[label] = {"none": (50.0, 10.0, 50.0), variant: (50.0, 10.0, 50.0)}
+        rate = 0.0 if label in WALL_LABELS else 50.0
+        spec[label] = {"none": (rate, 10.0, 50.0), variant: (rate, 10.0, 50.0)}
     if cell:
         spec[cell] = {"none": (win_none, 10.0, 50.0), variant: (win_v, 10.0, 50.0)}
     return _table(spec)
@@ -88,12 +89,14 @@ def test_too_strong_threshold_is_exactly_25pp_over_none():
     assert info == []
 
 
-def test_wall_break_threshold_is_exactly_5pp_over_none():
+def test_wall_break_looks_at_the_absolute_win_rate():
     _l, flags, _i = _judge(_flat(win_none=0.0, win_v=5.0, cell="達貢"))        # 恰 +5.0 → 不警示
     assert flags == [], flags
     _l, flags, _i = _judge(_flat(win_none=0.0, win_v=5.1, cell="達貢"))
     assert len(flags) == 1 and flags[0].startswith("⚠破牆線 rel5@達貢"), flags
-    _l, flags, _i = _judge(_flat(win_none=0.0, win_v=5.1, cell="真身"))
+    _l, flags, _i = _judge(_flat(win_none=10.0, win_v=23.0, cell="真身"))      # 皆不選本來就有 10%:多 13 個百分點也還在接受範圍
+    assert flags == [], flags
+    _l, flags, _i = _judge(_flat(win_none=20.0, win_v=23.5, cell="真身"))      # 只多 3.5,但絕對值超過 → 警示
     assert len(flags) == 1 and flags[0].startswith("⚠破牆線 rel5@真身"), flags
 
 

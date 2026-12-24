@@ -151,7 +151,10 @@ GROUPS = [("魔人×3", DR(3)), ("魔人×4", DR(4)), ("魔人×5", DR(5)), ("�
           ("2山賊+2狼", ["bandit", "bandit", "wolf", "wolf"]), ("4山賊", ["bandit"] * 4),
           ("風暴旋風(solo)", ["avuuma_whirlwind"])]
 WALLS = [("達貢", ["mehrunes_dagon"]), ("真身", ["mehrunes_dagon_true"])]
-FLAG_TOO_STRONG, FLAG_WALL = 25.0, 5.0       # 紅線型 ⚠
+FLAG_TOO_STRONG = 25.0                       # 紅線型 ⚠(比「皆不選」多贏這麼多)
+# 終王看絕對勝率(%),不看「比皆不選多多少」:R248 徒手隨技能成長之後,皆不選本身對真身就有 10%,差值 5 個百分點只是雜訊。
+# 警戒線 = 使用者接受的值 + 雜訊。達貢 0 + 5;真身 15 + 8(2026-12-24 選 +8 時知情接受 8~15%)。改這兩個數字 = 重新問使用者。
+WALL_LIMIT = {"達貢": 5.0, "真身": 23.0}
 INFO_LOSE = 3.0                              # 資訊型 ℹ(R238 起不再是 ⚠)
 # 只供對照、不是玩家可選的組合(舊數值/兼帶)→ 不入守衛旗標(審查:避免 check.sh --sim 長期被對照變體的抽樣雜訊誤報 ⚠)
 REFERENCE_ONLY = {"fist_old", "rel_old", "shirt30", "shirt40", "shirt_arm"}
@@ -178,9 +181,10 @@ def judge(out, variants):
                 info.append(f"{v}@{g} {x:+.1f}pp(輸給皆不選)")
             if x > FLAG_TOO_STRONG:
                 flags.append(f"⚠強度過頭 {v}@{g} {x:+.1f}pp")
-        for (g, _), x in zip(WALLS, gains_w):
-            if x > FLAG_WALL:
-                flags.append(f"⚠破牆線 {v}@{g} {x:+.1f}pp")
+        for g, _ in WALLS:
+            rate = out[(g, v)][2] * 100
+            if rate > WALL_LIMIT[g]:
+                flags.append(f"⚠破牆線 {v}@{g} {rate:.1f}%(上限 {WALL_LIMIT[g]:.0f}%)")
     return lines, flags, info
 
 

@@ -485,6 +485,15 @@ def armor_sneak_mult_factor(armor_weight: float, relief: float = 0.0) -> float:
     return max(0.0, 1.0 - armor_weight * (1.0 - relief) * SNEAK_MULT_WEIGHT_PER)
 
 
+UNARMED_GROWTH = 8.0              # 徒手技能 100 時拳頭多出的基礎傷害(R248;使用者 2026-12-24 從 +4 / +8 選 +8)
+
+
+def unarmed_growth(skill: int) -> float:
+    """拳頭隨徒手技能變硬:每 12.5 點技能 +1,技能 100 時 +8(封在 100,藥水 / 附魔推高的部分不再加)。
+    刀劍靠換材質成長(鐵 → 魔族),拳頭沒有材質可換,所以長在技能上。獸爪、束縛兵刃不走這條。"""
+    return UNARMED_GROWTH * max(0, min(100, skill)) / 100
+
+
 def dodge_evasion(acrobatics_skill: int) -> float:
     """雜技帶來的閃避量(R132 單一投入遞減):acro50≈0.113、acro100≈0.176、漸近 0.26。
     改前為線性 acro×0.0025(無自身 cap,靠全域遞減兜底);改後自我封頂 → 與敏捷並列兩大主軸。

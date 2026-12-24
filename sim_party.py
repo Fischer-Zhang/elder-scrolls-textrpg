@@ -271,7 +271,7 @@ def necromancer_rates(boss_id, n=200, maker=None):
 
 # ── 同伴深化(Tier 2):🔴 單一同伴孤立軸(排除玩家)vs 滿血達貢 ────────────────────
 # 使用者拍板紅線:一隻滿裝+附魔同伴**單獨**(玩家零輸出零承傷)須打不穿終王(~0%)。
-# sim:排除玩家,只讓同伴↔達貢對打。同伴死太快(~4-7 回合)→ 磨不動 720 HP。
+# sim:排除玩家,只讓同伴↔達貢對打。同伴死太快(~4-7 回合)→ 磨不動 800 HP。
 def _commander_shell():
     """指揮官 shell Character:只提供 companion_gear/temper/enchant_charges 給 spawn_companion(本身不參戰)。"""
     from tesrpg.creation import build_character
@@ -423,7 +423,7 @@ if __name__ == "__main__":
               f"win {w:5.0%}  逾時 {t:4.0%}{flag}")
 
     # ── 同伴深化(Tier 2):🔴 單一同伴孤立軸 vs 滿血達貢(win / 平均存活回合·n=40)───────────
-    print("\n== 同伴深化:🔴 單一同伴孤立(排除玩家)vs 達貢 720(win / 存活回合·n=40)==")
+    print("\n== 同伴深化:🔴 單一同伴孤立(排除玩家)vs 達貢 800(win / 存活回合·n=40)==")
     print("🔴 核心紅線:一隻滿裝+附魔同伴**單獨**打不穿終王(win≈0%·>5% 印 WALL-BREAK)。技能≤80·武器傷不設天花板")
     print("  (例外:arc 完成的 ally_regen 忠誠頂點同伴刻意放行=極致投入回報·使用者拍板·見下)\n")
     _VAMP = {"kind": "weapon_status", "status": "vampiric", "magnitude": 50}

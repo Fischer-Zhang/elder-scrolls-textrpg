@@ -105,7 +105,7 @@ if __name__ == "__main__":
 
     # 牆的性質:輸的是「戰死」(survival 不足→可再 buff)還是「逾時」(DPS 不足→buff 無解)
     from collections import Counter
-    print("\n== 達貢滿血(720)輸法拆解(增益版·n=300)==")
+    print("\n== 達貢滿血(800)輸法拆解(增益版·n=300)==")
     for n in ("mage_shock_e", "assassin_e", "archer_e"):
         out = Counter(S.fight(n, "mehrunes_dagon", s) for s in range(300))
         print(f"  {n:14} " + " ".join(f"{k}={round(v/300*100)}%" for k, v in out.items()))

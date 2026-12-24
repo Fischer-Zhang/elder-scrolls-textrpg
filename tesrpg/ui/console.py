@@ -2638,7 +2638,7 @@ def weapon_line(char: Character, gamedata: GameData) -> str:
     if char.weapon_poison:
         poison = f" [green]· 塗毒:{char.weapon_poison['name']}×{char.weapon_poison['charges']}[/]"
     arch = _ARCHETYPE_CN.get(wp.get("archetype"), "")
-    arch_tag = f"·{arch}" if arch and char.weapon != "fists" else ""
+    arch_tag = f"·{arch}" if arch else ""
     if wp.get("two_handed"):
         arch_tag += "·雙手"          # 戰錘/戰斧/弓(R219 起):雙手握法(占雙手,無盾/副手/格擋)
     from tesrpg.systems import inventory, smithing
@@ -2647,8 +2647,12 @@ def weapon_line(char: Character, gamedata: GameData) -> str:
         dual = f" [bold red]· 雙持 {gamedata.item(char.offhand)['name']}(每擊 +{oh_bonus} 傷)[/]"
     else:
         dual = ""
+    if char.weapon == "fists":       # R248:拳頭隨技能變硬 → 顯示實際的基礎傷害(與戰鬥同一出處)
+        from tesrpg.systems import combat
+        return (f"{wp['name']}（傷害 {combat.fist_damage(char, gamedata):.0f} · {gamedata.skill_name('hand_to_hand')} "
+                f"{char.skill('hand_to_hand')})" + poison)
     dmg = wp.get("damage", 0) + smithing.weapon_temper_bonus(char, gamedata)     # 含永久淬鍊加傷(+鋒銳倍率)→ 淬鍊效果可見
-    dmg_tag = f"傷害 {dmg} · " if char.weapon != "fists" else ""
+    dmg_tag = f"傷害 {dmg} · "
     return (f"{wp['name']}（{dmg_tag}{gamedata.skill_name(wp['skill'])} {char.skill(wp['skill'])}"
             f"{arch_tag})" + _temper_suffix(char, char.weapon)
             + _ench_suffix(gamedata, char.weapon) + _charge_suffix(char, gamedata, char.weapon)

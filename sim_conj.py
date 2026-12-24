@@ -5,7 +5,7 @@ print-only,不自動擋;接進 check.sh:`--sim`,或 git diff 動到 formulas / c
 「召喚師打達貢 0%」是**政策的產物**;貪婪 + 地城預召喚下不選 21%、持久召喚 54%。同型舊案:R106C 的 `min(3, cap)` 遮蔽終王牆破口。
 本檔的政策**一律引用規則常數**(formulas.SUMMON_FIELD_CAP / necromancy.undead_field_cap),規則被移除或改大時守衛會亮 ⚠。
 
-量什麼(對達貢 720 HP,含 BOSS 爪牙 try_boss_summon、盟友隨機選敵 — 鏡像 main.py ally 階段):
+量什麼(對達貢(R248 起 800 HP),含 BOSS 爪牙 try_boss_summon、盟友隨機選敵 — 鏡像 main.py ally 階段):
   ① 終王牆:S 召喚師(保守:坦克 + 治療 + 對系 atronach / 激進:全元素 atronach 填滿名額)、N base 死靈師、N 極致死靈師;
      情境:單場 / 地城預召喚(自由行動、不回魔,進格 −1 回合)。
      ⚠ 守衛警示:召喚師 / base 死靈師 勝率 > 5%(牆破了)。極致死靈師只印(使用者拍板「可破牆但難以推疊到極致」)。
@@ -177,7 +177,7 @@ def flag(msg):
 
 # ── ① 終王牆 ──────────────────────────────────────────────────────────────────
 def wall():
-    print(f"== ① 終王牆:對 {WALL_BOSS}(720 HP,含爪牙 / 盟友隨機選敵)  n={N}/格  格式 勝率% | 平均回合 | 王剩餘血 ==", flush=True)
+    print(f"== ① 終王牆:對 {WALL_BOSS}({gd.bestiary[WALL_BOSS]['max_health']} HP,含爪牙 / 盟友隨機選敵)  n={N}/格  格式 勝率% | 平均回合 | 王剩餘血 ==", flush=True)
     rows = [("S 召喚師·保守", sb.make_summoner, act_conservative, (0, 20)),
             ("S 召喚師·激進", sb.make_summoner, act_aggressive, (0, 20)),
             ("N base 死靈師", sb.make_necromancer, act_necro, (0, 20)),

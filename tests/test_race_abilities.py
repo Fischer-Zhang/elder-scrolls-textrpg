@@ -4,6 +4,7 @@
 虎人/亞龍/高精靈/布萊頓 = 持續被動(即時讀,零存檔欄)。
 """
 
+from tesrpg import formulas
 from tesrpg.creation import build_character
 from tesrpg.gamedata import get_gamedata
 from tesrpg.rng import RNG
@@ -222,7 +223,7 @@ def test_claws_only_unarmed():
     c.weapon = "fists"
     dmg_fist, _, skill = combat._weapon_profile(c, gd)
     assert skill == "hand_to_hand"
-    assert dmg_fist == gd.item("fists")["damage"] + 4
+    assert dmg_fist == gd.item("fists")["damage"] + formulas.unarmed_growth(c.skill("hand_to_hand")) + 4     # R248:拳頭隨技能變硬
     c.weapon = "iron_dagger"
     dmg_dagger, _, dskill = combat._weapon_profile(c, gd)
     assert dskill != "hand_to_hand"
@@ -233,7 +234,7 @@ def test_claws_zero_for_nonkhajiit_unarmed():
     gd, c = _mk("nord")
     c.weapon = "fists"
     dmg, _, _ = combat._weapon_profile(c, gd)
-    assert dmg == gd.item("fists")["damage"]
+    assert dmg == gd.item("fists")["damage"] + formulas.unarmed_growth(c.skill("hand_to_hand"))
 
 
 # --- 虎人夜視:確實流入潛近、且只在夜間 --------------------------------

@@ -348,6 +348,12 @@ def _self_empower(actor) -> float:
                if e.get("kind") == "berserk_buff" and e.get("turns", 0) > 0)
 
 
+def fist_damage(player, gamedata: GameData) -> float:
+    """空手的基礎傷害:拳頭本身 + 隨技能成長(R248)+ 虎人利爪(R61)。戰鬥與角色卡共用。"""
+    return (gamedata.item(player.weapon)["damage"] + formulas.unarmed_growth(player.skill("hand_to_hand"))
+            + race_ability.claw_bonus(player, gamedata))
+
+
 def _weapon_profile(actor, gamedata: GameData, attack: dict | None = None):
     """回傳 (weapon_damage, weapon_skill_level, weapon_skill_id|None)。
 
@@ -367,8 +373,10 @@ def _weapon_profile(actor, gamedata: GameData, attack: dict | None = None):
             return gsd.get("bash_damage", 0), actor.skill("block"), "block"
         wp = gamedata.item(actor.weapon)   # 用 item() 以支援附魔(合成)武器
         # 虎人利爪(R61):僅徒手(hand_to_hand)時加爪傷;匕首/blade 路徑永不觸發 → 不餵偷襲倍率、sim byte-identical
-        claw = race_ability.claw_bonus(actor, gamedata) if wp["skill"] == "hand_to_hand" else 0
-        return wp["damage"] + smithing.weapon_temper_bonus(actor, gamedata) + claw, actor.skill(wp["skill"]), wp["skill"]
+        # 拳頭隨技能變硬(R248):單一出處 `fist_damage`,角色卡顯示同一個數字
+        if wp["skill"] == "hand_to_hand":
+            return fist_damage(actor, gamedata), actor.skill("hand_to_hand"), "hand_to_hand"
+        return wp["damage"] + smithing.weapon_temper_bonus(actor, gamedata), actor.skill(wp["skill"]), wp["skill"]
     src = attack if attack is not None else actor.attack
     return src["damage"], src["skill"], None
 

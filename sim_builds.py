@@ -138,7 +138,7 @@ def make_mage():
 def make_arcanist():
     """秘術非元素魔法傷害法師(R119):mysticism 100 主攻,只放 magic 傷害線(arcane_bolt/blast/nova)。
     驗『一致性/破抗』身份 —— 傷害只吃通用 magic 抗性(永不被單一元素抗性歸零),但 mag 低於毀滅同階
-    + 達貢 magic50 → 達貢 720 offense 牆仍守;對 fused/元素大法師(毀滅全被牆死)可靠可勝、非 trivial。"""
+    + 達貢 magic50 → 達貢 800 offense 牆仍守;對 fused/元素大法師(毀滅全被牆死)可靠可勝、非 trivial。"""
     c = make_mage()
     c.spells = ["arcane_annihilation", "arcane_blast", "arcane_nova", "arcane_bolt", "close_wounds", "heal", "stoneflesh"]
     c._dmg_pool = ["arcane_annihilation", "arcane_blast", "arcane_nova", "arcane_bolt"]   # R121 終極湮識(mag42+加深秘蝕)入池
@@ -271,7 +271,7 @@ def make_shield_reflect():
 def make_great_shield():
     """雙手重盾坦(R138 掩體):魔族重盾接管攻擊(盾擊 11·block 技·手持武器休眠)+ 荊棘 daedric 4 件
     + 重盾荊棘 —— 完全體=「站著讓打」:姿態常駐(元素掩體 0.70×block + 掩體回氣 +2)+ 反傷磨死來犯者。
-    輸出墊底(盾擊≈劍 1/3)→ 拚的是耗不是殺;終王 720 靠 offense 牆天然守(啃不動)。"""
+    輸出墊底(盾擊≈劍 1/3)→ 拚的是耗不是殺;終王 800 靠 offense 牆天然守(啃不動)。"""
     c = build_character(gd, name="重盾", sex="male", race="orsimer", birthsign="warrior", class_id="warrior")
     c.skills.update(block=100, heavy_armor=100, smithing=100, athletics=75)
     c.attributes.update(strength=85, endurance=100, agility=60)
