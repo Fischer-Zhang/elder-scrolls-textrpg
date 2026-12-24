@@ -7753,6 +7753,7 @@
   "flavor": "蓬髮糾結、羽爪生鱗的格倫魔女蜷在火堆旁低吟 —— 唯有她們的巫血,能洗去戰友體內的獸性。"
  },
  "mehrunes_dagon_true": {
+  "sear": 0.5,
   "wary": 0,
   "name": "梅魯尼斯·達貢 · 真身",
   "strength": 112,
@@ -7872,6 +7873,7 @@
   "bloodless": true
  },
  "mehrunes_dagon": {
+  "sear": 0.5,
   "wary": 0,
   "summon": {
    "id": "dremora",

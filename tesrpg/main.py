@@ -814,6 +814,14 @@ def _heal_rally_suffix(player, who, gamedata: GameData, spell_id: str, mounted: 
     return f" · {note}" if note else ""
 
 
+def _sear_suffix(char, gamedata: GameData, spell_id: str) -> str:
+    """R250 灼傷中:會補到自己的治療法術在選單上標「灼傷中」(選單的「作用」是法術基礎值,不標會以為補得滿)。"""
+    eff = gamedata.spells[spell_id]["effect"]
+    heals_me = gamedata.spells[spell_id]["target"] == "self" and (eff["kind"] == "heal" or magic.is_regen_spell(gamedata, spell_id))
+    cut = 1.0 - magic.healing_received(char, 100) / 100
+    return f" · 灼傷中,治療 −{ui.pct(cut)}%" if cut and (heals_me or eff["kind"] == "radiant") else ""
+
+
 def _regen_mend_suffix(char, gamedata: GameData, spell_id: str) -> str:
     """R249 恢復 100「生生不息」:生機 / 生機共鳴的選單標「受擊當場癒合至多 N」(沒選 / 不是持續回復 → "")。"""
     amount = magic.mend_preview(char, gamedata, spell_id)
@@ -1297,7 +1305,8 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
         spell_opts = [(s, f"{gamedata.spells[s]['name']}"
                        f"（{magic.effective_cost(player, gamedata, s)} 法力{_spell_token_suffix(player, gamedata, s)}{_summon_slot_suffix(player, gamedata, s, allies)}{_quick_seal_suffix(player, gamedata, s)}) · "
                        f"{_spell_effect_text(player, gamedata, s, allies)}"
-                       f"{_heal_rally_suffix(player, player, gamedata, s, mounted)}{_regen_mend_suffix(player, gamedata, s)}")
+                       f"{_heal_rally_suffix(player, player, gamedata, s, mounted)}{_regen_mend_suffix(player, gamedata, s)}"
+                       f"{_sear_suffix(player, gamedata, s)}")
                       for s in castable]
         _qs = combat.quick_seal_status(player, gamedata)   # R203c 標題帶契印狀態(可用 / 已用;未選不顯示)
         _qw = combat.quick_ward_status(player, gamedata)   # R215 瞬發護體同理(兩者可同時持有,各自標示)
@@ -2392,6 +2401,8 @@ def _scout_report(state: GameState, gamedata: GameData, enemies: list) -> None:
                 verdict = ("可一擊斃命" if low >= e.health else "有機會一擊斃命" if high >= e.health
                            else "重傷但秒不掉" if est >= e.health * 0.5 else "搔癢而已")
                 parts.append(f"偷襲約 {est} 傷 → {verdict}")
+                if e.sear:                       # R250 達貢:事先知道才好換打法(藥水、吸血不受影響)
+                    parts.append(f"灼傷:被牠打中,你受到的治療法術 −{ui.pct(e.sear)}%")
             if sk >= mastery.recon_reveal_threshold(char, gamedata) and e.resist:   # 「洞察弱點」降門檻 75→50
                 weak = [magic._ELEMENT_CN.get(k, k) for k, v in e.resist.items() if v < 0]
                 tough = [magic._ELEMENT_CN.get(k, k) for k, v in e.resist.items() if v >= 50]

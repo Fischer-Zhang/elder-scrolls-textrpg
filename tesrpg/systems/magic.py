@@ -24,7 +24,7 @@ _EMPTY_BY_TIER = {1: "empty_petty_soul_gem", 2: "empty_lesser_soul_gem", 3: "emp
                   4: "empty_greater_soul_gem", 5: "empty_grand_soul_gem"}
 BLACK_SOUL_INFAMY = 2                                 # 囚禁有靈之魂=黑暗之舉,小幅惡名
 # 神秘「驅散」可淨化的不良效果(只清控場/侵蝕,不動護盾/再生/結界/灌注等增益)
-_DISPELLABLE = ("fear", "paralyze", "dot", "weaken", "stagger", "slow")
+_DISPELLABLE = ("fear", "paralyze", "dot", "weaken", "stagger", "slow", "sear")
 # 亡者復生:起出的屍體是「虛弱化的亡魂」→ 以原 HP 的此比例復生(避免滿血復生高 HP 精英遠超召喚物階)
 REANIMATE_HP_FACTOR = 0.6
 # R211 單槽:「法術施放的護盾」(橡木膚 / 石膚 / 鐵膚 / 束縛甲冑 / 庇護術)以此 source 標記 → 重施或換施另一道護盾法術時
@@ -44,6 +44,32 @@ def drop_spell_shields(entity) -> None:
 SPELL_REGEN_SOURCE = "spell_regen"
 
 
+# R250 達貢「灼傷」(使用者 2026-12-24;解「意志 100 的聖騎士什麼里程碑都不選,打達貢就有九成多」):被牠打中 → 受到的治療法術減半。
+# 敵人階段掛上、回合末先 −1 → 剩下的 2 蓋住玩家接下來兩次行動(R181:回合數照字面);一直挨打就一直有。單一一道、刷新不疊。
+# 為什麼是兩次:只蓋一次行動時,會玩的打法只從九成多降到五成多(傷夠重就補,治療被打折也不會溢掉);兩次才降到兩成。
+SEAR_KIND = "sear"
+SEAR_TURNS = 3
+
+
+def apply_sear(entity, share: float) -> bool:
+    """掛上 / 刷新灼傷;回傳是不是新掛上的。"""
+    for e in entity.active_effects:
+        if e.get("kind") == SEAR_KIND:
+            e["turns"], e["magnitude"] = SEAR_TURNS, share
+            return False
+    entity.active_effects.append({"kind": SEAR_KIND, "magnitude": share, "turns": SEAR_TURNS})
+    return True
+
+
+def healing_received(entity, amount):
+    """`entity` 受到 `amount` 點**治療法術**的回復,灼傷之後實際剩多少(沒有灼傷 → 原值不動)。單一出處,治療法術的五條路都走它:
+    治療自己 / 破曉之光 / 同伴對你施的治療 / 生機的每回合回復 / 生生不息的當場癒合。藥水、吸血、種族威能、休息不是法術 → 不走。"""
+    for e in entity.active_effects:
+        if e.get("kind") == SEAR_KIND:
+            return round(amount * (1.0 - e["magnitude"]))
+    return amount
+
+
 def _mark_mend(entry: dict, share: float) -> None:
     """R249 恢復 100「生生不息」:玩家施放的持續回復帶上「受擊當場癒合」的量(= 每回合回復量 × share)。寫在效果本身 →
     受術者是誰(自己 / 同伴 / 召喚物)都由 `mend_wound` 同一條結算,也不必回頭問是誰施的;同伴與敵方的支援施法不帶。"""
@@ -51,13 +77,17 @@ def _mark_mend(entry: dict, share: float) -> None:
         entry["mend"] = round(entry["magnitude"] * share)
 
 
+def is_regen_spell(gamedata: GameData, spell_id: str) -> bool:
+    """這道法術是不是持續回復(生機 / 生機共鳴)。"""
+    return (gamedata.spells[spell_id]["effect"].get("status") or {}).get("status") == "regen"
+
+
 def mend_preview(char: Character, gamedata: GameData, spell_id: str) -> int:
     """現在施放這道持續回復,受術者每次被打中最多當場癒合多少(0 = 沒選里程碑 / 不是持續回復)。與 `cast` 同一條算式。"""
-    sp = gamedata.spells[spell_id]
-    status = sp["effect"].get("status") or {}
-    if status.get("status") != "regen":
+    if not is_regen_spell(gamedata, spell_id):
         return 0
-    entry = make_status_effect(_scaled_status(status, cast_power(char, gamedata, sp["school"], fatigue_ratio(char))))
+    sp = gamedata.spells[spell_id]
+    entry = make_status_effect(_scaled_status(sp["effect"]["status"], cast_power(char, gamedata, sp["school"], fatigue_ratio(char))))
     _mark_mend(entry, mastery.regen_mend(char, gamedata))
     return entry.get("mend", 0)
 
@@ -67,7 +97,8 @@ def mend_wound(entity, damage: int) -> int:
     🔴 不超過這一下的傷害(現實邏輯 R138b:不會越挨打越多血);死者不癒合(與 `tick_effects` 的再生同一原則)。"""
     if entity.health <= 0:
         return 0
-    amount = min(damage, max((e.get("mend", 0) for e in entity.active_effects if e.get("turns", 0) > 0), default=0))
+    amount = max((e.get("mend", 0) for e in entity.active_effects if e.get("turns", 0) > 0), default=0)
+    amount = min(damage, healing_received(entity, amount))
     entity.health += amount
     return amount
 
@@ -204,13 +235,13 @@ def cast_power(char: Character, gamedata: GameData, school: str, ratio: float, m
 
 
 def heal_amount(char: Character, gamedata: GameData, spell_id: str, power: float) -> int:
-    """直接治療法術的治療量(還沒夾到血量上限)。治療自己另吃九神騎士團眷顧與瑪拉之佑(R107),援護同伴不吃。
+    """直接治療法術的治療量(還沒夾到血量上限)。治療自己另吃九神騎士團眷顧與瑪拉之佑(R107)、受灼傷影響(R250);援護同伴都沒有。
     單一出處:`cast` 的自療分支與 `heal_preview` 共用。"""
     from tesrpg.systems import divines
     sp = gamedata.spells[spell_id]
     amount = sp["effect"]["magnitude"] * power
     if sp["target"] == "self":
-        amount *= 1 + factions.restoration_boon(char, gamedata) + divines.heal_power_bonus(char)
+        return healing_received(char, round(amount * (1 + factions.restoration_boon(char, gamedata) + divines.heal_power_bonus(char))))
     return round(amount)
 
 
@@ -260,7 +291,7 @@ def _apply_to_allies(kind: str, eff: dict, power: float, dests: list, shield_tur
     names = []
     for d in dests:
         if kind == "heal":
-            d.health = min(d.max_health, d.health + round(eff["magnitude"] * power))
+            d.health = min(d.max_health, d.health + healing_received(d, round(eff["magnitude"] * power)))
         elif kind == "shield":
             drop_spell_shields(d)                       # R211 單槽:同伴身上新護盾法術取代舊的(不疊)
             d.active_effects.append({"kind": "shield", "magnitude": round(eff["magnitude"] * power),
@@ -646,7 +677,7 @@ def cast(char: Character, gamedata: GameData, spell_id: str, rng: RNG,
         healed = []
         for d in [char] + ([a for a in battle.get("allies", []) if a.health > 0] if battle else []):
             b = d.health
-            d.health = min(getattr(d, "max_health", b), d.health + heal_amt)
+            d.health = min(getattr(d, "max_health", b), d.health + healing_received(d, heal_amt))
             if d.health > b:
                 healed.append("你" if d is char else d.name)
         parts = []
@@ -1439,7 +1470,8 @@ def tick_effects(entity, gamedata=None) -> list[str]:
             if mx is not None and entity.health > 0:      # 🔴 死者不回血:敵人階段被打死、或同一回合末先被毒死的,不得被再生補活
                 #                                           (修前法師維持生機就打不死;R34 只補了當時的里程碑自癒那一條)
                 before = entity.health
-                entity.health = min(mx, entity.health + e["magnitude"])
+                amount = healing_received(entity, e["magnitude"]) if e.get("source") == SPELL_REGEN_SOURCE else e["magnitude"]
+                entity.health = min(mx, entity.health + amount)
                 if entity.health > before:
                     msgs.append(f"{name}的再生回復了 {int(entity.health - before)} 點生命。")
 
@@ -1478,6 +1510,8 @@ def tick_effects(entity, gamedata=None) -> list[str]:
                 msgs.append(f"{name}身上的導電消退了。")
             elif e["kind"] == "consecration":
                 msgs.append("聖化領域的光輝黯淡下來。")
+            elif e["kind"] == SEAR_KIND:
+                msgs.append("傷口的灼痛退去,治療法術不再打折。")
             elif e["kind"] == "erosion":
                 msgs.append(f"{name}身上的秘蝕褪去,魔法抗性回復如常。")   # R120 秘蝕過期
             elif e["kind"] == "offbalance":

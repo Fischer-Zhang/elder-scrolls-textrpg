@@ -32,7 +32,7 @@ def spawn_creature(gamedata: GameData, template_id: str, rng: RNG) -> Creature:
         loot_gold=list(t["loot_gold"]),
         loot_table=list(t.get("loot", [])), flavor=t.get("flavor", ""),
         danger=t.get("danger", 1), resist=dict(t.get("resist", {})),
-        reflect=t.get("reflect", 0.0),
+        reflect=t.get("reflect", 0.0), sear=t.get("sear", 0.0),
     )
 
 
@@ -1727,6 +1727,7 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
     lifesteal_wasted = False   # 武器吸血 / 吸取生命打在無血肉之軀身上:吸不到血(對戰報說明,免得以為附魔失靈)
     aftermath = None
     mended = 0             # R249 生生不息:這一擊之後當場癒合的血
+    seared = False         # R250 這一擊新掛上灼傷(刷新不算,免得每一擊都重報)
     counter = None         # R206:閃身反打(輕甲迴身反打 / 風暴之舞 / 雜技凌空奇襲)這一擊閃過後的反擊結果 {damage, stagger},供戰鬥日誌
     sneak_mult = (formulas.sneak_attack_multiplier(attacker.skill("sneak"))
                   * formulas.archetype_sneak_bonus(archetype)
@@ -2297,6 +2298,9 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
                 defender.active_effects.append({"kind": "regen", "magnitude": rg.get("regen", 4),
                                                 "turns": rg.get("turns", 3), "source": "steadfast"})
 
+        # R250 達貢「灼傷」:烈焰燒進傷口 → 玩家受到的治療法術減半。先掛再癒合:這一下燒到的傷口,當場癒合也打折
+        seared = bool(getattr(attacker, "sear", 0.0) and _is_player(defender) and dmg_done > 0
+                      and magic.apply_sear(defender, attacker.sear))
         # R249 恢復 100「生生不息」:玩家施放的生機 / 生機共鳴還在身上 → 還站著就當場癒合一部分(放在「跌破低血線」判定之後:
         # 那些觸發看的是這一擊打完的血量)。沒有帶 `mend` 的效果 → 0,不動任何狀態、零 rng。
         mended = magic.mend_wound(defender, dmg_done)
@@ -2392,7 +2396,7 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
         "status_applied": status_applied, "poison_applied": poison_applied, "poison_wasted": poison_wasted,
         "sneak": sneak_mult, "self_restored": self_restored, "infected": infected,
         "infect_kind": infect_kind, "disease_id": disease_id, "lifesteal": lifesteal, "lifesteal_innate": lifesteal_innate, "lifesteal_wasted": lifesteal_wasted,
-        "aftermath": aftermath, "counter": counter, "mended": mended,
+        "aftermath": aftermath, "counter": counter, "mended": mended, "seared": seared,
     }
 
 

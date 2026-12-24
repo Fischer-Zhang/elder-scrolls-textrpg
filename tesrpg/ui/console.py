@@ -2692,6 +2692,7 @@ _STATUS_TAG = {
     "dot": "蝕", "fear": "懼", "paralyze": "痺", "weaken": "弱", "soul_trap": "魂",
     "stagger": "踉", "slow": "緩", "benumb": "凍麻", "conduct": "導電", "erosion": "蝕抗",
     "calm": "安撫", "frenzied": "狂亂", "offbalance": "失衡", "deathmark": "烙印",
+    "sear": "灼傷",               # R250 達貢:受到的治療法術減半
     # 增益(綠)
     "shield": "盾", "regen": "生", "ward": "結界", "consecration": "聖化", "empower": "鼓舞",
     "berserk_buff": "狂暴", "bound_weapon": "束縛", "weapon_imbue": "灌注", "resonance": "共鳴",
@@ -3202,6 +3203,8 @@ def combat_event(ev: dict, gamedata: GameData) -> None:
         lines.append(f"{sneak_miss}[grey62]{ev['attacker']} {mv}的攻擊被 {ev['defender']} 閃過了。[/]")
     if ev.get("trauma"):          # R247 蓄力重擊:其餘傷害化成震傷,之後分回合發作
         lines.append(f"[yellow]力道透入 {ev['defender']} 體內 —— 震傷將在接下來幾回合再造成約 {ev['trauma']} 點傷害。[/]")
+    if ev.get("seared"):          # R250 達貢灼傷(只在新掛上時說,免得每一擊重報)
+        lines.append("[red]🔥 烈焰燒進了傷口 —— 接下來兩次行動,你受到的治療法術減半(再被打中會延續)。[/]")
     if ev.get("mended"):          # R249 生生不息:生機在身,傷口當場癒合
         lines.append(f"[green]傷口當場癒合 —— {ev['defender']} 回復了 {ev['mended']} 點生命。[/]")
     if ev.get("iron_absorbed"):   # R193 鐵布衫:物理傷害由體力代扣
