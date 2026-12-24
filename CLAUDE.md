@@ -46,7 +46,7 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
    - b. 真瀏覽器回歸 `tests/browser_ui.py`:Chromium 走正式 `index.html`+HTTP/SSE+`/input`,驗桌面版面/互動/持久化;**不可缺依賴就 skip**
    - c. 平衡模擬:改戰鬥常數跑 `sim_assassin.py`,勝率/回合數不退化
    - d. 無頭煙霧:WebBackend 自動作答驅動 `main()`(或 patch `ui.menu`/`Console(file=StringIO())`)抓 traceback
-   - e. 對抗審查:預設單一 Sonnet 審查子代理(worktree 內);多維 fan-out(Workflow)需使用者明說或 ultracode,見 ops.md §9 → 獨立懷疑者**對抗式驗證**,只留能真實重現的(仍在背景跑時不擋提交,見「自動提交閘門」)
+   - e. 對抗審查:走 `/adversarial-review`(R246;改動要先推送,審查員的 worktree 從遠端 main 開)→ 預設單一 Sonnet 審查子代理(worktree 內);多維 fan-out(Workflow)需使用者明說或 ultracode,見 ops.md §9 → 獨立懷疑者**對抗式驗證**,只留能真實重現的(仍在背景跑時不擋提交,見「自動提交閘門」)
    - f. 覆核+修正:逐一覆核(有誤報、也有「會引入新 bug 的錯誤修法」)→ 補回歸測試 → 重跑全套
 5. **修改文件 + 提交推送**:同步 `handoff.md`(§1 現況 / §3 鐵律 R##)與必要的 `CLAUDE.md` → **驗證綠即自動 `git commit` & `git push origin main`(本專案慣例,見 handoff §3 R22;不需明說。紅燈則不提交、先修)**。
    - a. **回頭標註**(R174 反向註記的執行面):提交前,用本輪的 R## / 功能關鍵詞,請 scout 搜(R175:別自讀大文本)handoff、程式註解、測試 docstring 裡含「待決 / 待使用者 / 未裁示 / 待另案」的行;本輪解決或取代了的,就地標〔R### 已…〕(被取代的文字仍依 R174 用刪除線、不刪)。
@@ -84,6 +84,7 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 | scout(Haiku,`.claude/agents/scout.md`) | 大量閱讀(讀而不改 >~1000 行或 ≥5 檔)、大文本內文一律由它讀、檢索、摘要;附 路徑:行號 | 判斷、審查、解讀架構 |
 | counsel(Opus,`.claude/agents/counsel.md`) | 紅線區設計取捨、全專案收斂點、驗證反常、推翻鐵律、全域機制(hook/settings)時,給反例/風險/建議 | 拍板、改檔 |
 | design-reviewer(Fable,`.claude/agents/design-reviewer.md`) | 里程碑節點紙面的最後一審:逐案挑錯、補新點子;只由 `/design-node` 派,每個節點的第一版紙面一次(使用者常設同意,R244) | 拍板、改檔 |
+| reviewer(Sonnet,`.claude/agents/reviewer.md`) | 已完成改動的對抗審查:在自己的 worktree 裡找錯,每條附能重跑的證據;只由 `/adversarial-review` 派,每里程碑一位(R246) | 改專案、改 git 狀態、派代理 |
 
 - 🔴 Opus 只給建議、不拍板;counsel 每里程碑至多 2 次、簡報 ≤150 行、不開 `/advisor`;有實作的輪次結尾寫一行「代理檢查」(自讀過大文本者加「大文本自讀:N 節」欄,見 ops.md §7/§13)。
 - 🔴 scout 並行 ≤3、按問題切;子代理不得在共享工作樹改 git 狀態(stash/checkout/restore/reset --hard/clean),需隔離用 worktree。
@@ -343,6 +344,7 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 | R243 | 敏捷差軟上限:命中的敏捷差改攻守對稱軟上限(25 點內線性、之後漸近 ±0.15;元素 / 物理同規則);🔴 R71 紅線拆兩段(敏捷 55 / 100);調常數跑 sim_assassin + sim_builds | re-sim |
 | R244 | 節點設計 skill `/design-node`:現況腳本→量測→出方案→顧問、Fable 各審一次→使用者選;🔴 拍板前不改遊戲程式·Fable 限每節點第一版紙面一次 |  |
 | R245 | 鈍器 100 功能化:破甲重錘→「橫掃」(主目標全傷·旁及 2 名半傷)/ 震盪一擊→「蓄力重擊」(舉一回合·下一擊 ×2.5);兩側不限次;🔴 終王變鬆=使用者知情接受,sim_blunt 守 | re-sim, save-safe |
+| R246 | 對抗審查 skill `/adversarial-review`:審查包+逐行改壞兩支腳本→派一位 reviewer(Sonnet·worktree)→重現得了才修;🔴 改動要先推送才派 |  |
 
 ## 自動提交閘門 / 換 session 前檢查表
 
@@ -365,6 +367,7 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 - `check.sh` — 單指令驗證鏈(完整 `py_compile` → `run_all.py` → Playwright/Chromium 桌面 UI 硬閘門 → 改到 `formulas.py`/`combat.py` 或帶 `--sim` 跑全部 sim 並標出 `⚠` 行;其餘按檔觸發:`magic.py` → `sim_assassin.py` + `sim_conj.py`、召喚相關檔 → `sim_conj.py`、AI 戰爭相關檔 → `sim_worldwar.py`、價格 / 銷贓 / 配方 / 物品底價相關檔 → `sim_economy.py`(R222)→ `--smoke` 才跑煙霧,只寫暫存目錄,不碰玩家存檔)。
 - `/check` slash-command = `bash check.sh`;`/sync` = 跑 `check.sh --smoke` + 印換 session 檢查表 + 提示更新 handoff.md。
 - `/design-node` skill(`.claude/skills/design-node/`,R244)— 重做里程碑節點的紙面流程,到使用者拍板為止。附兩支唯讀腳本:`node_report.py`(節點現況:參數、讀取點、sim / 測試 / handoff 行號)與 `compare_options.py`(同一構築換選項的勝率 / 剩血 / 回合對照),以及否決過的點子清單(拍板後補列)。守衛 `tests/test_design_node_skill.py`。
+- `/adversarial-review` skill(`.claude/skills/adversarial-review/`,R246)— 開發流程 4e–4f 的固定做法:腳本先做機械檢查,再派一位審查員,逐條重現後修正。附兩支腳本:`review_packet.py`(改了哪些函式、誰呼叫、資料舊值新值、該查哪幾項,給審查員當地圖)與 `mutate.py`(把改到的程式和數值逐一改壞,列出測試沒抓到的;提交前也可以單獨跑)。守衛 `tests/test_adversarial_review_skill.py`。
 - `.claude/hooks/ops_ledger.py` — 代理使用帳本 + Stop 補「代理檢查」數字(R172,設計與接線 JSON 見 ops.md §13);試跑階段接在 gitignore 的 `settings.local.json`,數字驗證後才升格 `settings.json`。帳本 `.claude/ledger/`(gitignore)。R175 加主對話自讀大文本偵測(Bash/Grep/Read 的中文長行字數;`SLG_OPS_BIGDOC=off` 關閉);R192 加 PreToolUse 重型代理派工閘(`pre` 子命令;`SLG_OPS_GATE=off` 關閉;規則見 ops.md §14);R234 加 `post` 的 W1 提醒(`pgrep -f` 自我比對;`SLG_OPS_WAITLINT=off` 關閉;見 ops.md §13);接線由 `python3 .claude/hooks/ops_ledger.py wiring` 產生,使用者自行寫入 settings(WIRING 新增 PreToolUse 後,`test_wiring_subcommand_equals_constant_and_ops_md_snippet` 會在 settings.local.json 未更新前紅燈——重跑 wiring 即可)。
 - `.claude/settings.json` 已預許可唯讀測試/sim/git 指令(減少權限詢問)。`git commit`/`push` **不**預許可(刻意保留可見),但依本專案慣例驗證綠後仍自動執行(見上「自動提交閘門」/ handoff §3 R22)。
 

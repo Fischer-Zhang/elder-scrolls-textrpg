@@ -18,6 +18,7 @@
 | scout | Haiku 5.5(`.claude/agents/scout.md`) | 大量閱讀、檢索、計數、長文摘要;每個要點附 路徑:行號 | 判斷、審查、解讀架構 |
 | counsel | Opus 5.5(`.claude/agents/counsel.md`) | 看簡報後給反例、風險、建議、信心 | 拍板、改檔、呼叫其他代理 |
 | design-reviewer | Fable 5.2(`.claude/agents/design-reviewer.md`) | 里程碑節點紙面的最後一審:逐案挑錯、補新點子,可重跑量測(R244) | 拍板、改檔、呼叫其他代理;`/design-node` 以外的用途 |
+| reviewer | Sonnet(`.claude/agents/reviewer.md`) | 已完成改動的對抗審查:在自己的 worktree 裡找錯,每條附能重跑的證據(R246) | 改專案、改 git 狀態、呼叫其他代理;`/adversarial-review` 以外的用途 |
 | 使用者 | — | 設計方向、平衡取捨、里程碑拍板 | — |
 
 內建 Explore 不覆寫。它跑主對話模型(Sonnet),讀多少都算 Sonnet 的 token。大量閱讀改派 scout;Explore 只留給「需要理解架構或找根因、而且讀量小」的探索。
@@ -125,7 +126,9 @@ scout 沒有 Bash,讀不了 git 歷史。`git log` 之類由主對話自己跑,�
 
 ## 9. 對抗審查(CLAUDE.md 開發流程 4e)
 
-- **預設**:主對話啟動一個 general-purpose 審查子代理,模型指定 `sonnet`,在 worktree 內依 4e 流程驗證。審查不降成 Haiku。
+- **預設**:走 `/adversarial-review`(R246)。兩支腳本先做機械的部分,再派一位 `reviewer`(Sonnet,隔離 worktree),回報逐條重現後才修。審查不降成 Haiku。
+- **為什麼要先跑腳本(2026-12-24 量過以前 15 次審查、84 條發現)**:每次 6–33 分鐘,指令只佔一到三成,前 25 步幾乎都在讀檔找路;沒有一條發現來自重跑既有測試或模擬;約六分之一是測試缺口,逐行改壞就找得到。
+- **改動要先推送**:隔離 worktree 預設從遠端的 main 開,沒推送的改動審查員看不到,而且不會報錯。
 - **多維 fan-out**(Workflow)只在使用者明說「用 workflow / fan out」或開啟 ultracode 時才跑。Workflow 工具的規定是須使用者明確同意。
 - **Workflow 內 agent 指定模型**:偵察用 Haiku,審查與驗證用 Sonnet。語法以 workflow-authoring skill 為準,實作前先查,不照記憶寫。
 
@@ -333,7 +336,7 @@ PostToolUse 記帳,Stop 補「代理檢查」的實測數字。R175 起另偵測
 3. **階段**:設計類固定走「紙面方案 → 使用者刪減 → 只對選中的做原型」。沒過紙面關就開原型,等於先花掉最貴的、再讓使用者否決。
 4. **同意**:已告知使用者「幾位、什麼模型、做什麼、大約多貴」,並得到同意?使用者說「做 A」只授權里程碑與流程,不等於授權同時 N 位重型代理的成本。
 
-**單一 worktree 審查代理**(CLAUDE.md 開發流程 4e,預設一位 Sonnet)是既定流程,不必每次問;但多維 fan-out 仍須使用者明說(§9)。
+**單一 worktree 審查代理**(CLAUDE.md 開發流程 4e,`/adversarial-review` 派的一位 Sonnet)是既定流程,不必每次問;但多維 fan-out 仍須使用者明說(§9)。
 
 **design-reviewer(R244)**也是既定流程:使用者 2026-12-24 選「每次固定先派一位」,同意 `/design-node` 在顧問挑過毛病之後派一位 Fable 審紙面(過去實測約 16–27 萬 tokens、8–21 分鐘)。範圍只有**每個節點的第一版紙面一次**;同一節點再出一輪、或其他用途,照上面四題先問。
 

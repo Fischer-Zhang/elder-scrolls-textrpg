@@ -1,4 +1,4 @@
-"""子代理分工守門(R171;R244 加 design-reviewer):frontmatter 結構、唯讀屬性、模型 class、omitClaudeMd,
+"""子代理分工守門(R171;R244 加 design-reviewer、R246 加 reviewer):frontmatter 結構、唯讀屬性、模型 class、omitClaudeMd,
 以及 ops.md 與 CLAUDE.md「協作分工」段落存在。純檔案檢查,不呼叫模型。
 
 為什麼守:scout / counsel 沒有 Bash、Write、Edit,「唯讀」完全靠工具白名單保證(本里程碑不做 hook 守衛);
@@ -9,8 +9,8 @@ import re
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 AGENTS_DIR = os.path.join(ROOT, ".claude", "agents")
-ROLES = ("scout", "counsel", "design-reviewer")
-MAX_TURNS = {"scout": 20, "counsel": 20, "design-reviewer": 40}   # 審稿員要自己重跑量測(過去一次約 35 個工具呼叫)
+ROLES = ("scout", "counsel", "design-reviewer", "reviewer")
+MAX_TURNS = {"scout": 20, "counsel": 20, "design-reviewer": 40, "reviewer": 70}   # 後兩者要自己重跑量測(審稿約 35 個工具呼叫、審查 80 個以上)
 BUILTIN_AGENT_NAMES = {"Explore", "Plan", "general-purpose", "claude", "statusline-setup", "claude-code-guide"}
 ALLOWED_MODELS = {"claude-haiku-5-5", "claude-opus-5-5", "claude-fable-5-2", "haiku", "opus", "sonnet", "fable", "inherit"}
 READ_ONLY_TOOLS = {"Read", "Grep", "Glob"}
@@ -81,9 +81,23 @@ def test_design_reviewer_can_measure_but_not_edit_or_dispatch():
     assert "design-node" in fm["description"] and "其他情況不要派" in fm["description"], "description 須寫明只在 design-node 流程派"
 
 
+def test_reviewer_works_in_isolation_and_must_bring_evidence():
+    """對抗審查員要自己寫重現腳本,所以有 Bash 與 Write;代價是界線得靠隔離的 worktree 和本文的規則守。"""
+    fm = _frontmatter("reviewer")
+    assert _split_list(fm.get("tools", "")) == READ_ONLY_TOOLS | {"Bash", "Write"}
+    assert {"Edit", "NotebookEdit", "Agent"} <= _split_list(fm.get("disallowedTools", ""))
+    assert fm.get("isolation") == "worktree", "沒有隔離 → 審查員會直接動到共享工作樹"
+    assert "adversarial-review" in fm["description"]
+    body = _body("reviewer")
+    for needle in ("git rev-parse HEAD", "共享工作樹", "~/.tesrpg", "不 commit、push、stash", "不通讀", "重跑的指令和實際輸出",
+                   "使用者已接受", "第 55 回合前必須交報告"):
+        assert needle in body, f"reviewer.md 本文缺界線:{needle}"
+
+
 def test_model_class_matches_role():
     assert "haiku" in _frontmatter("scout")["model"], "scout 應為 Haiku 級"
     assert "opus" in _frontmatter("counsel")["model"], "counsel 應為 Opus 級"
+    assert "sonnet" in _frontmatter("reviewer")["model"], "reviewer 應為 Sonnet 級(ops.md §9)"
     assert "fable" in _frontmatter("design-reviewer")["model"], "design-reviewer 應為 Fable 級(使用者 2026-12-24 指定)"
 
 
