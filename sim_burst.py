@@ -2,11 +2,13 @@
 
 使用者 2026-12-24:「單擊上限,通通取消。要做的該是平衡,而不是直接鎖」;「(秒殺)如果是後期構築就沒問題」。
 所以守的不是單擊數字,而是四件事:
-  1. 前中期(主技能 ≤ 80)就算喝滿藥水,也不能一擊打死滿血首領。
+  1. 前中期(主技能 ≤ 80、屬性與等級相稱)就算拿到頂裝、頂階附魔又喝滿藥水,也不能一擊打死滿血首領。
   2. 後期的一擊死機率不比使用者看過並接受的數字高太多。
   3. 爆發型構築的首領戰整體表現(平均期望剩血),不得明顯超過準備程度相同的最強近戰(雙手戰斧)。
   4. 終王勝率不得高過接受值。
 警示 = 平衡跑掉了:列給使用者,附解法,由他決定;不要自己加上限,也不要自己改 ACCEPTED。
+
+另印一列「疊到滿」(資訊、不判定):屬性、公會階級、裝備、附魔、藥水全部練到頂的後期角色,秒殺是常態,這是使用者接受的。
 
 構築:sim_builds 的刺客 / 弓手完全體,雙手戰斧選蓄力重擊(sim_blunt)。準備:平常 / 藥水(力量、潛行、武器技能各 +15)。
 首領:45 隻一般單體首領(達貢三種形態另計)。種子:怪 RNG = s*9+1(整場)/ s+1(單擊),戰鬥 RNG = s / s*7+3。
@@ -33,8 +35,9 @@ ACCEPTED_ONESHOT = {("刺客", "平常"): 2, ("刺客", "藥水"): 7, ("弓手",
                     ("戰斧蓄力", "平常"): 2, ("戰斧蓄力", "藥水"): 5}
 ACCEPTED_WALL = {("刺客", "達貢"): 0, ("刺客", "真身"): 2, ("弓手", "達貢"): 2, ("弓手", "真身"): 12}     # 平常;蓄力由 sim_blunt 守
 ONESHOT_SLACK, WALL_SLACK, EDGE = 5.0, 8.0, 4.0      # 百分點
-EARLY_MAX = 3.0
-STAGES = {60: ("elven", 0, 10, 0), 70: ("elven", 1, 12, 12), 80: ("glass", 2, 13, 16)}      # 主技能: (材質, 淬鍊, 藥水, 火附魔)
+EARLY_MAX = 5.0           # 45 隻平均;血最少的海精靈劫掠船長(96 血、等級 5 就會遇到)本來就容易被高等角色一擊打死
+STAGES = {60: 10, 70: 12, 80: 13}                    # 主技能: 該階段釀得出的藥水
+TOP_TEMPER, TOP_FIRE, TOP_POTION = 5, 24, 19          # 裝備 / 附魔 / 藥水練到頂
 _last = {}
 
 
@@ -60,36 +63,47 @@ def register(who, prep):
     return name
 
 
+def _top_gear(c, who):
+    """魔族武器、淬鍊到頂、頂階火附魔(刺客雙持都附)。"""
+    weapon = synth.enchant_weapon_id("daedric_dagger" if who == "刺客" else "daedric_bow", "fire", TOP_FIRE)
+    inventory.add_item(c, weapon, 2)
+    if who == "刺客":
+        inventory.equip_offhand(c, gd, weapon)
+    c.weapon, c.weapon_temper = weapon, {weapon: TOP_TEMPER}
+    return c
+
+
 def staged(who, skill):
-    """練到一半的刺客 / 弓手:技能與屬性封在這個階段,裝備降級,低階里程碑才有,藥水喝滿、附魔照該階段的水準。"""
-    material, temper, potion, fire = STAGES[skill]
+    """練到一半、卻已經拿到頂裝的刺客 / 弓手:技能與屬性封在這個階段,低階里程碑才有,沒有公會階級,藥水喝滿。"""
     c = SB.BUILDS[BURST[who]]()
     for k in ("sneak", "blade", "marksman", "acrobatics", "light_armor"):
         c.skills[k] = min(c.skills.get(k, 5), skill)
     c.attributes.update({k: min(v, skill - 5) for k, v in c.attributes.items()})
-    weapon = next(w for w in (f"{material}_{'dagger' if who == '刺客' else 'bow'}", "steel_dagger" if who == "刺客" else "elven_bow") if w in gd.weapons)
-    if fire:
-        weapon = synth.enchant_weapon_id(weapon, "fire", fire)
-    inventory.add_item(c, weapon, 2)
-    if who == "刺客":
-        inventory.equip_offhand(c, gd, weapon)
-    c.weapon, c.weapon_temper, c.factions = weapon, {weapon: temper}, {}
+    c.factions = {}
     c.mastery_choices = {k: v for k, v in c.mastery_choices.items() if int(k.rsplit("_", 1)[1]) <= skill}
-    return _drink(c, potion)
+    return _drink(_top_gear(c, who), STAGES[skill])
+
+
+def maxed(who):
+    """後期疊到滿:主技能 100、力量與幸運 100、兄弟會最高階、頂裝、最強藥水。"""
+    c = SB.BUILDS[BURST[who]]()
+    c.attributes.update(strength=100, luck=100)
+    c.factions = {"dark_brotherhood": 6}
+    return _drink(_top_gear(c, who), TOP_POTION)
 
 
 def first_hit(task):
-    """滿血首領被第一擊打死的比例(%)。who 是階段構築時傳 (who, 技能)。"""
+    """滿血首領被第一擊打死的比例(%)。prep = 準備程度、階段(主技能數字)或 "疊到滿"。"""
     who, prep, boss, n = task
     dead = 0
     for s in range(n):
-        c = staged(who, prep) if isinstance(prep, int) else SB.BUILDS[register(who, prep)]()
+        c = staged(who, prep) if isinstance(prep, int) else maxed(who) if prep == "疊到滿" else SB.BUILDS[register(who, prep)]()
         foe = combat.spawn_creature(gd, boss, RNG(s + 1))
         if who == BENCH:
             combat.windup_raise(c, gd)
             combat.windup_strike(c, foe, gd, RNG(s * 7 + 3))
         else:
-            combat.resolve_attack(c, foe, gd, RNG(s * 7 + 3), sneak_attack=True)
+            combat.resolve_attack(c, foe, gd, RNG(s * 7 + 3), sneak_attack=True, aimed=who == "弓手" and prep == "疊到滿")
         dead += foe.health <= 0
     return 100 * dead / n
 
@@ -131,6 +145,8 @@ def guard(n=20, n_wall=300):
         for who in BURST:
             for skill in STAGES if who != BENCH else ():
                 out[("early", who, skill)] = mean(pool.map(first_hit, [(who, skill, b, n) for b in BOSSES]))
+            if who != BENCH:
+                out[("maxed", who, "疊到滿")] = mean(pool.map(first_hit, [(who, "疊到滿", b, n) for b in BOSSES]))
             for prep in PREPS:
                 out[("oneshot", who, prep)] = mean(pool.map(first_hit, [(who, prep, b, 2 * n) for b in BOSSES]))
                 out[("health", who, prep)] = mean([r[1] for r in pool.map(whole_fight, [(who, prep, b, range(n)) for b in BOSSES])])
@@ -141,7 +157,8 @@ def guard(n=20, n_wall=300):
         early = "、".join(f"{s}:{out[('early', who, s)]:.0f}%" for s in STAGES) if who != BENCH else "鈍器 100 才有"
         late = "  ".join(f"{p} 一擊死 {out[('oneshot', who, p)]:.0f}% 剩血 {out[('health', who, p)]:.0f}%" for p in PREPS)
         walls = "  ".join(f"{w} {out[('wall', who, w)]:.0f}%" for w in WALLS) if who != BENCH else "終王見 sim_blunt"
-        print(f"  {who:5s}|{late}|{walls}|前中期喝滿藥水的一擊死({early})")
+        most = f"|疊到滿(資訊)一擊死 {out[('maxed', who, '疊到滿')]:.0f}%" if who != BENCH else ""
+        print(f"  {who:5s}|{late}|{walls}|中期拿到頂裝的一擊死({early}){most}")
     flags = judge(out)
     print("\n⚠ 守衛警示:\n  " + "\n  ".join(flags) if flags else "\n✓ 首領戰守衛全過(只有後期能秒殺、整場不超過最強近戰、終王沒有變好打)")
     return out

@@ -672,7 +672,7 @@ def has_vanish_relentless(char, gamedata: GameData) -> bool:
 def approach_bonus(char, gamedata: GameData) -> float:
     """無聲潛近/料敵機先:提高接戰時搶到開場偷襲的機率(頻率,非倍率)。
     多來源相加(sneak 潛近 + scout 情報);`stealth_approach_chance` 公式自帶 [0.05,0.97] 夾限
-    + >3 敵壓制 → 無需另夾,且永不破偷襲倍率/solo clamp。"""
+    + >3 敵壓制 → 無需另夾,且不碰偷襲倍率。"""
     return sum(o.get("approach_bonus", 0.0)
                for o in _chosen_options_by_kind(char, gamedata, "approach_bonus"))
 

@@ -1510,23 +1510,31 @@ def windup_strike(player, target, gamedata: GameData, rng: RNG, damage_mult=1.0)
     player.active_effects[:] = [e for e in player.active_effects if e.get("kind") != WINDUP_KIND]
     player_attack_cost(player, gamedata)
     mult = damage_mult() if callable(damage_mult) else damage_mult
-    ev = resolve_attack(player, target, gamedata, rng, sneak_attack=False, damage_factor=spec["factor"] * mult)
-    _leave_trauma(player, target, ev, spec, gamedata)
+    ev = resolve_attack(player, target, gamedata, rng, sneak_attack=False, damage_factor=spec["factor"] * mult,
+                        trauma_share=spec["trauma"] / spec["factor"])
+    _leave_trauma(target, ev, spec)
     return ev
 
 
-def _leave_trauma(player, target, ev: dict, spec: dict, gamedata: GameData) -> None:
+def _leave_trauma(target, ev: dict, spec: dict) -> None:
     """重擊的後勁:打中且目標還站著 → 剩下的傷害化成震傷,接下來幾個回合末各發作一份。
-    以這一擊實際打進去的武器傷害換算 → 護甲與物理抗性已經算過(不會繞過,也不會重算),附魔的加傷不放大。
-    沉勁揮擊的反作用力照「當下 + 震傷」的總量付,分攤傷害不等於代價打折。"""
+    以這一擊實際打進去的武器傷害換算 → 護甲與物理抗性已經算過(不會繞過,也不會重算),附魔的加傷不放大。"""
     share = ev["weapon_damage"] * spec["trauma"] / spec["factor"] / max(1, spec["trauma_turns"])
     if not ev["hit"] or not is_alive(target) or share <= 0:
         return
     target.active_effects.append({"kind": "dot", "element": TRAUMA_ELEMENT, "magnitude": share, "turns": spec["trauma_turns"]})
     ev["trauma"] = int(round(share * spec["trauma_turns"]))
-    recoil = mastery.weapon_mod(player, gamedata, _weapon_profile(player, gamedata)[2]).get("recoil")
-    if recoil:
-        player.health = max(1, player.health - int(round(ev["trauma"] * recoil)))
+
+
+def tick_foe(player, foe, gamedata: GameData) -> list[str]:
+    """敵方一名單位的回合末結算(持續傷害、狀態倒數)。被震傷收掉 = 玩家親手擊殺:那是同一拳的後勁,
+    氣勢與殺勢回體照給;毒、火、流血自己燒死的不算(維持原規則)。"""
+    pulsing = is_alive(foe) and any(e.get("element") == TRAUMA_ELEMENT and e["turns"] > 0 for e in foe.active_effects)
+    msgs = magic.tick_effects(foe, gamedata)
+    if pulsing and not is_alive(foe):
+        momentum_on_kill(player, foe, gamedata)
+        fatigue_on_kill(player, foe, gamedata)
+    return msgs
 
 
 def _gear_weapon_id(attacker):
@@ -1612,13 +1620,16 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
                    defender_blocking: bool = False, sneak_attack: bool = False,
                    aimed: bool = False, mounted_charge: bool = False,
                    charge_spec: dict | None = None, attack: dict | None = None,
-                   damage_factor: float = 1.0, offbalance_release: bool = False) -> dict:
+                   damage_factor: float = 1.0, offbalance_release: bool = False, trauma_share: float = 0.0) -> dict:
     """attacker 攻擊 defender,套用傷害、發放玩家技能 xp。回傳事件 dict。
 
     sneak_attack:玩家開場偷襲(不察之敵)→ 傷害依潛行加倍、命中下限拉高、鍛鍊潛行。
     mounted_charge:坐騎「衝鋒」戰技(開場、僅野外遭遇)→ 長槍×高倍率 / 其他近戰追加坐騎踐踏;
     **絕不走 sneak_mult**(charge_spec 來自 mounts.charge_spec)。
     damage_factor(R136 箭雨):基礎武器傷害係數(<1=較弱的一箭);預設 1.0 → byte-identical。
+
+    trauma_share(R247 蓄力重擊):這一擊之後還會以震傷補上的比例(相對於當下的武器傷害)。只用來算「出手者自己要付的代價」
+    (沉勁揮擊的反作用力、會反傷的敵人)→ 傷害分攤了,代價照總量付;震傷本身由 `_leave_trauma` 掛上。預設 0 → byte-identical。
 
     事件:{"attacker","defender","hit":bool,"damage":int,"blocked":bool,
            "skill_events":[...], "defender_dead":bool, "sneak":倍率|None}
@@ -1818,7 +1829,7 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
                 if ench and ench.get("kind") == "weapon_element":
                     em = formulas.resist_multiplier(magic.entity_resist(defender, gamedata), ench["element"])
                     dmg += magic._scaled_damage(ench["magnitude"], em)
-                # 雙持副手的元素附魔:同樣無視護甲、吃元素抗性,但以 ×0.6 權重疊上(偷襲不放大、solo 受夾)
+                # 雙持副手的元素附魔:同樣無視護甲、吃元素抗性,但以 ×0.6 權重疊上(偷襲不放大)
                 if offhand_ench and offhand_ench.get("kind") == "weapon_element":
                     em = formulas.resist_multiplier(magic.entity_resist(defender, gamedata), offhand_ench["element"])
                     dmg += magic._scaled_damage(offhand_ench["magnitude"] * formulas.OFFHAND_DAMAGE_FACTOR, em)
@@ -1881,10 +1892,11 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
             dmg_done = 1
         _set_hp(defender, _get_hp(defender) - dmg_done)
 
+        later = trauma_share if trauma_share and is_alive(defender) else 0.0     # 當下就打死 → 沒有震傷,代價也只算當下
         # 里程碑「沉勁揮擊」(blunt_50 heavy_swing)反作用:造成傷害的一部分回噬自身(代價,不致死 → 夾 ≥1)
         # (R191 起刀劍 100 savage 改成主動戰技搏命連斬,不再走 recoil;recoil 只剩沉勁揮擊)
         if _is_player(attacker) and wmod.get("recoil") and dmg_done > 0:
-            attacker.health = max(1, attacker.health - int(round(dmg_done * wmod["recoil"])))
+            attacker.health = max(1, attacker.health - int(round((dmg_done + weapon_dmg * later) * wmod["recoil"])))
 
         # 里程碑「重甲反震/重壓 + 格擋盾反」:玩家受物理擊中 → 反彈傷害 + 機率震開攻擊者(只物理;攻擊者可被反殺)
         # R145 現實邏輯:`ranged` 攻擊(弩矢/投石)無身體接觸 → 反傷/反震全套不觸發(荊棘反彈不了 30 呎外的弩手)。
@@ -1920,7 +1932,7 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
         if _is_player(attacker) and not atk_element and dmg_done > 0:
             _refl = getattr(defender, "reflect", 0.0)
             if _refl:
-                _rbase = raw / block_factor if block_factor else raw
+                _rbase = (raw / block_factor if block_factor else raw) * (1.0 + later)
                 _set_hp(attacker, _get_hp(attacker) - int(round(_rbase * _refl)))
 
         # 法杖等「命中回復施術者資源」(D:on_hit_self)→ 由後面的 clamp_resources 夾限
@@ -2056,7 +2068,7 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
                         if rng.chance(formulas.WEAPON_JOLT_STAGGER):
                             magic.apply_control(defender, "stagger", gamedata, rng, turns=1)
                 elif st in ("absorb_health", "absorb_magicka", "absorb_fatigue"):
-                    # 命中吸取:回攻擊者資源;吸取生命另扣目標(solo boss 受夾,杜絕無限回血泵)
+                    # 命中吸取:回攻擊者資源;吸取生命另扣目標(對 solo boss 減半,杜絕無限回血泵)
                     stat = st.split("_", 1)[1]
                     amt = max(1, int(round(hench.get("magnitude", 0) * w)))
                     if stat == "health" and _bloodless(defender, gamedata):
@@ -2120,7 +2132,7 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
                                     _wab_effect = _e
                                     break
                     if _wab_effect == "burst" and is_alive(defender):
-                        # 隨機元素爆發:複用 weapon_element 數學(吃抗性)·非偷襲傷·solo 另受夾
+                        # 隨機元素爆發:複用 weapon_element 數學(吃抗性)·非偷襲傷·對 solo 減半
                         _wab_elem = rng.choice(("fire", "frost", "shock"))
                         _wab_em = formulas.resist_multiplier(magic.entity_resist(defender, gamedata), _wab_elem)
                         _wab_amt = magic._scaled_damage(formulas.WABBAJACK_ELEMENT_BURST, _wab_em)

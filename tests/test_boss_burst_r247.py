@@ -288,6 +288,76 @@ def test_recoil_is_paid_on_the_whole_blow():
     assert due > 5 and abs(paid - due) <= 2, (paid, due)
 
 
+def _reflector():
+    return next(t for t, d in gd.bestiary.items() if d.get("reflect"))
+
+
+def test_a_player_killed_by_reflection_stays_dead():
+    """審查抓到:反傷先把玩家打到 0,震傷的反作用力再用「至少留 1 點」把他救活。"""
+    c = _smith()
+    assert mastery.choose(c, gd, "blunt_50", "heavy_swing")
+    c.health = 3
+    ev = _heavy(c, _foe(_reflector()))
+    assert ev["hit"] and ev["trauma"] > 0 and c.health == 0
+
+
+def test_reflection_also_answers_the_whole_blow():
+    """審查抓到:反傷只算當下 150% → 蓄力重擊對會反傷的敵人便宜了四成。分攤傷害不等於代價打折。"""
+    def paid(strike):
+        c = _smith()
+        c.health = c.max_health = 10 ** 6
+        assert strike(c, _foe(_reflector(), armor_rating=0, resist={}))["hit"]
+        return 10 ** 6 - c.health
+    plain = paid(lambda c, f: combat.resolve_attack(c, f, gd, RNG(3)))
+    assert plain > 5 and abs(paid(_heavy) - plain * (OPT["factor"] + OPT["trauma"])) <= 2
+    c, dying = _smith(), _foe(_reflector(), hp=1, armor_rating=0, resist={})
+    c.health = c.max_health = 10 ** 6
+    _heavy(c, dying)
+    assert abs((10 ** 6 - c.health) - plain * OPT["factor"]) <= 2, "當下就打死 → 沒有震傷,也不補算"
+
+
+def test_trauma_kill_is_the_players_own_kill():
+    """審查抓到:震傷收掉的敵人不給「親手擊殺」的回報(運動 100 殺勢回體、輕甲 100 氣勢)。毒或火自己燒死的不算,維持原狀。"""
+    opt = next(o["opt_id"] for n in gd.mastery if n["id"] == "athletics_100" for o in n["options"] if "on_kill" in str(o) or "kill" in str(o.get("kind", "")))
+    c = _smith(athletics=100)
+    assert mastery.choose(c, gd, "athletics_100", opt)
+    stats.recompute_max_resources(c, gd)
+
+    momentum, original = [], combat.momentum_on_kill
+    combat.momentum_on_kill = lambda player, foe, gamedata: momentum.append(foe)
+
+    def gained(element, hp=5, turns=2):
+        c.fatigue = 50
+        foe = _foe(hp=hp)
+        foe.active_effects.append({"kind": "dot", "element": element, "magnitude": 20, "turns": turns})
+        assert combat.tick_foe(c, foe, gd)
+        return round(c.fatigue - 50, 3)
+    try:
+        reward = round(mastery.fatigue_on_kill(c, gd) * c.max_fatigue, 3)
+        assert gained(combat.TRAUMA_ELEMENT) == gained(combat.TRAUMA_ELEMENT, turns=1) == reward > 0, "最後一次發作收掉的也算"
+        assert len(momentum) == 2
+        assert gained("poison") == 0 and gained(combat.TRAUMA_ELEMENT, hp=500) == 0 and len(momentum) == 2, "沒死、或死於毒 → 沒有"
+    finally:
+        combat.momentum_on_kill = original
+
+
+def test_buttons_show_both_halves_of_the_blow():
+    """網頁按鈕上直接可見的短字(不是滑鼠提示)也要寫出震傷,免得看起來像被砍成 150%。"""
+    c, foe = _smith(), _foe()
+    seen, original = [], main._grouped_combat_menu
+    main._grouped_combat_menu = lambda opts: seen.append({o[0]: o[2] if len(o) > 2 else {} for o in opts}) or "flee"
+    try:
+        for raised in (False, True):
+            if raised:
+                combat.windup_raise(c, gd)
+            main._choose_combat_action(GameState(player=c, rng=RNG(1), time=GameTime()), gd, [foe], [])
+    finally:
+        main._grouped_combat_menu = original
+    for meta in (seen[0]["windup"], seen[1]["attack"]):
+        text = "".join(chip["text"] for chip in meta["chips"])
+        assert "150%" in text and "震傷100%" in text and len(text) <= 30, text
+
+
 def test_card_and_log_name_the_trauma():
     foe = _foe()
     ev = _heavy(_smith(), foe)
@@ -348,16 +418,16 @@ def test_guard_is_quiet_at_the_accepted_numbers_and_loud_past_them():
 def test_guard_fixtures_are_what_they_claim():
     B, _ = _table()
     assert len(B.BOSSES) == len(SOLO) - len(DAGON)
-    early, late = B.staged("刺客", 80), SB_make("assassin")
-    assert early.base_skill("sneak") == 80 < late.base_skill("sneak") and max(early.attributes.values()) <= 75
-    assert not [k for k in early.mastery_choices if k.endswith("_100")] and early.potion_skill_bonus["sneak"] > 0
+    early, late = B.staged("刺客", 80), B.maxed("刺客")
+    assert early.base_skill("sneak") == 80 < late.base_skill("sneak") == 100 and max(early.attributes.values()) <= 75
+    assert not [k for k in early.mastery_choices if k.endswith("_100")] and not early.factions
+    for c in (early, late):     # 審查抓到:原本的「頂裝」漏算材質、附魔與公會階級,把機率低估了一半
+        w = gd.item(c.weapon)
+        assert w["enchant"]["magnitude"] == B.TOP_FIRE and w["damage"] == gd.weapons["daedric_dagger"]["damage"] and c.offhand == c.weapon
+        assert list(c.weapon_temper.values()) == [B.TOP_TEMPER] and c.potion_skill_bonus["sneak"] >= 13
+    assert late.attributes["strength"] == 100 and late.factions["dark_brotherhood"] == 6 and late.potion_skill_bonus["sneak"] == B.TOP_POTION
     plain, dosed = (B.SB.BUILDS[B.register("弓手", p)]() for p in B.PREPS)
     assert dosed.skill("sneak") - plain.skill("sneak") == B.POTION
-
-
-def SB_make(name):
-    import sim_builds
-    return sim_builds.BUILDS[name]()
 
 
 def run():

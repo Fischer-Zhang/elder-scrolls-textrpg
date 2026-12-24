@@ -824,6 +824,11 @@ def _windup_numbers(spec: dict) -> str:
     return f"當下 {ui.pct(spec['factor'])}% 傷害,另外 {ui.pct(spec['trauma'])}% 化成震傷分 {spec['trauma_turns']} 回合發作"
 
 
+def _windup_chip(spec: dict) -> str:
+    """按鈕上直接看得到的短字(完整說明在提示裡,觸控裝置看不到)。"""
+    return f"{ui.pct(spec['factor'])}%+震傷{ui.pct(spec['trauma'])}%"
+
+
 def _repeat_swing(player, gamedata: GameData, enemies: list, last: dict) -> str:
     """上次是攻擊 / 橫掃時,「↻ 再次」這回合實際會做什麼:sweep / heavy / attack(標籤、先機警示、出手三處共用;R245)。"""
     if last["type"] == "sweep" and combat.sweep_ready(player, enemies, gamedata):   # 只剩一敵時掃不成 → 退回再攻
@@ -986,9 +991,9 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
     _opening = bool((mem or {}).get("opening"))        # 本回合握有偷襲先機:不吃偷襲的戰技要警示「會白白放掉」
     _lost = "〔你握有偷襲先機,選這招會白白放掉〕" if _opening else ""
     if combat.is_winding(player, gamedata):   # R245 已蓄力:這一次「攻擊」就是重擊 → 如實改名(與 run_battle 分派共用同一個判定)
-        _heavy = _windup_numbers(combat.windup_spec(player, gamedata))
-        opts = [_flag_lost_opening(_combat_option("attack", f"揮下重擊（{_weapon_name} · {_heavy} · 不吃偷襲{_lost})",
-                                                  f"{_weapon_name}·{_heavy}"), _opening)]
+        _wspec = combat.windup_spec(player, gamedata)
+        opts = [_flag_lost_opening(_combat_option("attack", f"揮下重擊（{_weapon_name} · {_windup_numbers(_wspec)} · 不吃偷襲{_lost})",
+                                                  f"{_weapon_name}·{_windup_chip(_wspec)}"), _opening)]
     else:
         opts = [_combat_option("attack", f"攻擊（{_weapon_name}{' · 盾擊' if _gs else ''})", _attack_detail)]
     _rep = _repeat_option(player, gamedata, enemies, allies, mem)   # R113:一鍵重複上次動作(置頂)
@@ -1120,7 +1125,7 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
         opts.append(_flag_lost_opening(
             _combat_option("windup", f"蓄力重擊（這回合舉起武器 · 下一次攻擊{_windup_numbers(_wu)} · 舉著時照樣挨打 · "
                                      f"不吃偷襲{_lost} · 耗 {_wu['fatigue']} 體力)",
-                           f"下一擊{ui.pct(_wu['factor'])}%·耗{_wu['fatigue']}體"), _opening))
+                           f"下一擊{_windup_chip(_wu)}·耗{_wu['fatigue']}體"), _opening))
     # R193 崩勁釋放(徒手 100 transcend_fist):主動戰技 —— 把目標累積的失衡層一口氣釋放成一記重擊。
     # 開放條件走 combat.release_ready(與 sim 共用同一個閘:任一存活敵失衡達門檻);🔴 永不吃偷襲倍率。
     _rl = combat.release_spec(player, gamedata)
@@ -2090,7 +2095,7 @@ def run_battle(state: GameState, gamedata: GameData, enemies, companions=None,
                 ui.combat_tick(magic.tick_effects(a, gamedata))
         for e in enemies:
             if combat.is_alive(e):
-                ui.combat_tick(magic.tick_effects(e, gamedata))
+                ui.combat_tick(combat.tick_foe(player, e, gamedata))
         for e in enemies:                       # 持續傷害收掉的、原本被擒魂的敵人
             if not combat.is_alive(e) and pre_trap.get(id(e)):
                 trapped_kills.add(id(e))

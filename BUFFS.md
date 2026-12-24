@@ -91,7 +91,7 @@
 | weapon DoT(burn/chill/jolt) | 持續傷+異常 | 每回合×1.2→5→8(fire/frost/shock);turns=3、吃元素抗;rider:chill→weaken15%·2t、jolt→扣魔8+stagger20% | enchws | 掛 dot 經 tick_effects;命中刷新取 max(免疊爆);與 enchw 即時並存 |
 | weapon absorb(health/magicka/fatigue) | 吸取續航 | 命中回攻擊者×1.5→7→10;absorb_health 另扣目標(**solo boss ×0.5 夾**) | enchws | 玩家專屬;夾資源上限;health 杜絕無限回血泵;**absorb_health 打無血肉之軀:不扣牠也不回我**(2026-12-11;吸取法力 / 體力不受影響) |
 | weapon soul_trap | 集魂(★充能) | 命中掛 soul_trap(turns3);**mag=充能容量**(同 paralyze 公式) | enchws | 已擒不重複;歸零不觸發;src=weapon(人形/黑魂專屬法術)；發魂走填充循環 |
-| weapon berserk | 傷害 | ★依攻方**已損生命**比例提傷,封頂 magnitude%(維蘇拉德 30);**滿血=×1**(開場偷襲不放大) | enchw(berserk) | 乘物理 dmg、在 solo 偷襲/衝鋒夾限**之前** → solo 受夾 |
+| weapon berserk | 傷害 | ★依攻方**已損生命**比例提傷,封頂 magnitude%(維蘇拉德 30);**滿血=×1**(開場偷襲不放大) | enchw(berserk) | 整擊物理傷害相乘(滿血 ×1.0);全遊戲唯一會連偷襲倍率一起放大的加傷 |
 
 > **充能型(soul_trap/paralyze)**:魂石等級=電池容量(編碼進 id mag 欄);現存充能在 `char.enchant_charges{item_id:int}`(存檔欄),`action_recharge_enchant` 以魂石回充(+soul×5,夾容量)。其餘武器效果無充能(魂石已決定威力)。
 > **靈魂石階**:微1/次2/普3/上4/**大5**(danger5);**黑魂石**(soul5)囚人形/有靈魂(需空黑魂石+法術擒魂,+infamy)。擒魂填手上**空魂石**(夠裝最小階),無則逸散。
@@ -224,7 +224,7 @@
 | 溢盾 overheal_ward | 減傷 | 溢治60%轉盾,夾生命×0.5,turns4 | source去重夾cap |
 | 秘術結界 ward/greater/absorb | 抗性吸收池 | 40/90/70(absorb0.5回魔);turns5 可耗盡池 | 重施去重;**只吃法術類傷(火/冰/電/魔法;毒不吃,2026-12-11)** |
 | 奧術灌注(flame/frost/storm_blade) | 傷害 | round(8×power)元素傷/命中;turns5 | 🔴**R211 法術附魔單槽(全元素)**:同時至多一道,新的取代舊的(含 rider;原可疊:預施 27 層=每擊 +323、×6.8,為最強真附魔的 14 倍);可與**真附魔**(附魔台,每把一個、副手×0.6)共存;加在最後、不被偷襲倍率放大;獸形/束縛不吃 |
-| 共鳴一擊 resonance | 傷害 | 半數實際法傷+引燃dot;turns2 | 🔴重施去重;偷襲不放大、solo受夾 |
+| 共鳴一擊 resonance | 傷害 | 半數實際法傷+引燃dot;turns2 | 🔴重施去重;偷襲不放大 |
 | 束縛兵刃 bound_weapon | 武器替換 | 基礎傷14(magic),不乘power;turns6 | 重施去重;取代裝備(不吃淬鍊/附魔/塗毒/副手) |
 | 召喚 summon(R105 成長)| 召喚物 HP+傷害 | **scale=min(SUMMON_POWER_CAP=2.0, _power(conjuration)×(1+boon))×力竭**;HP=基礎×0.85~1.15×scale×(1+hp_bonus)·傷害 raw×`summon_power`(=scale) | 🔴R105:召喚物**隨召喚主 conjuration 技能/法術威力/智力成長**(推翻舊「不吃_power」)·初始弱靠 bestiary 基礎·CAP 防暴衝·傷害走 resolve_attack **不吃玩家偷襲**·角色定位(魔人/魔靈伴坦克·火冰雷法師玻璃大砲)+ 元素 on_hit(火 dot/冰 benumb/雷 stagger)+ 坦克嘲諷(TAUNT_AGGRO 0.6);加入 battle["allies"](R08)|
 | 復生 reanimate | 召喚物 HP | 基礎×0.85~1.15×(1+boon)×(1+hp_bonus)×力竭×0.6 | 🔴**不設 summon_power**(傷害不縮放·刻意·R106 Phase C「亡者統御」里程碑才吃成長);喚敵屍為限時盟 |
