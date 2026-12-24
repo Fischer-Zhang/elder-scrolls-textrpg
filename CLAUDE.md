@@ -38,7 +38,7 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 ## 開發流程(每個里程碑走完五階段;⚠ 一次只推一個里程碑)
 
 1. **評估**:理解範圍 / 找根因 / 盤點選項(範圍不明就走 plan-mode:Explore→Plan 子代理)。
-2. **決定方向**:給選項、讓使用者拍板(功能性 > 數值;不替使用者預設方向)。
+2. **決定方向**:給選項、讓使用者拍板(功能性 > 數值;不替使用者預設方向)。重做里程碑節點時,第 1–2 步走 `/design-node`(R244)。
 3. **實作**(data + systems + main/ui;內容優先純改 JSON)。
 4. **驗證**(全綠才算數;一鍵 a–d = `bash check.sh` / `/check`):
    - a. 單元測試 `tests/run_all.py`(**自動探索** `tests/test_*.py`:新模組/新測試函式皆無需登錄;每模組 `run()` 用 `sorted(globals())` 跑全部 `test_*`;須全綠)
@@ -81,10 +81,11 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 | 主對話(Sonnet) | 引導流程、寫碼、測試、審查、提交、彙整各代理結果 | 設計方向與平衡取捨(問使用者);自讀大文本內文(handoff.md/大型 JSON/BESTIARY.md)——唯一例外是我即將編輯的那一段 |
 | scout(Haiku,`.claude/agents/scout.md`) | 大量閱讀(讀而不改 >~1000 行或 ≥5 檔)、大文本內文一律由它讀、檢索、摘要;附 路徑:行號 | 判斷、審查、解讀架構 |
 | counsel(Opus,`.claude/agents/counsel.md`) | 紅線區設計取捨、全專案收斂點、驗證反常、推翻鐵律、全域機制(hook/settings)時,給反例/風險/建議 | 拍板、改檔 |
+| design-reviewer(Fable,`.claude/agents/design-reviewer.md`) | 里程碑節點紙面的最後一審:逐案挑錯、補新點子;只由 `/design-node` 派,每個節點的第一版紙面一次(使用者常設同意,R244) | 拍板、改檔 |
 
 - 🔴 Opus 只給建議、不拍板;counsel 每里程碑至多 2 次、簡報 ≤150 行、不開 `/advisor`;有實作的輪次結尾寫一行「代理檢查」(自讀過大文本者加「大文本自讀:N 節」欄,見 ops.md §7/§13)。
 - 🔴 scout 並行 ≤3、按問題切;子代理不得在共享工作樹改 git 狀態(stash/checkout/restore/reset --hard/clean),需隔離用 worktree。
-- 🔴 **重型代理(指定 Fable/Opus,或隔離 worktree/remote;scout/counsel 不算)派工前先過 ops.md §14 四題自檢**:方向誰定(不替使用者預設方案軸)/共用工具先建一份再並行/設計類先紙面、使用者刪減後才做原型/已告知「幾位·什麼模型·做什麼·多貴」並得同意。同輪第 2 個起或指定 Fable/Opus,PreToolUse 閘會跳確認(R192)。
+- 🔴 **重型代理(指定 Fable/Opus,或隔離 worktree/remote;scout/counsel 不算,design-reviewer 依上表範圍免問)派工前先過 ops.md §14 四題自檢**:方向誰定(不替使用者預設方案軸)/共用工具先建一份再並行/設計類先紙面、使用者刪減後才做原型/已告知「幾位·什麼模型·做什麼·多貴」並得同意。同輪第 2 個起或指定 Fable/Opus,PreToolUse 閘會跳確認(R192)。
 
 ## 子系統鐵律索引(本體見 handoff §3 `R##`;標籤:`re-sim`=重跑 sim、`recompute`、`migrate`=ensure_*、`save`=存檔相容)
 
@@ -338,6 +339,7 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 | R241 | 安全技能高危鎖加難 S1:dungeons.json danger 5 鎖上下界 +15、danger 6 +20(純資料、同寬平移不動亂數流);其餘方案全不做,見 security_redesign.md | content |
 | R242 | 潛行 100 功能化:影刃→「割喉」戰技(≤60% 血處決·首領只重施踉蹌+流血·無血肉不可)/ 踏影→「潛伏」(安靜動作+維持檢定);🔴 首領零傷害數字·新耗體登記 R233 | re-sim, save-safe |
 | R243 | 敏捷差軟上限:命中的敏捷差改攻守對稱軟上限(25 點內線性、之後漸近 ±0.15;元素 / 物理同規則);🔴 R71 紅線拆兩段(敏捷 55 / 100);調常數跑 sim_assassin + sim_builds | re-sim |
+| R244 | 節點設計 skill `/design-node`:現況腳本→量測→出方案→顧問、Fable 各審一次→使用者選;🔴 拍板前不改遊戲程式·Fable 限每節點第一版紙面一次 |  |
 
 ## 自動提交閘門 / 換 session 前檢查表
 
@@ -359,6 +361,7 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 
 - `check.sh` — 單指令驗證鏈(完整 `py_compile` → `run_all.py` → Playwright/Chromium 桌面 UI 硬閘門 → 改到 `formulas.py`/`combat.py` 或帶 `--sim` 跑全部 sim 並標出 `⚠` 行;其餘按檔觸發:`magic.py` → `sim_assassin.py` + `sim_conj.py`、召喚相關檔 → `sim_conj.py`、AI 戰爭相關檔 → `sim_worldwar.py`、價格 / 銷贓 / 配方 / 物品底價相關檔 → `sim_economy.py`(R222)→ `--smoke` 才跑煙霧,只寫暫存目錄,不碰玩家存檔)。
 - `/check` slash-command = `bash check.sh`;`/sync` = 跑 `check.sh --smoke` + 印換 session 檢查表 + 提示更新 handoff.md。
+- `/design-node` skill(`.claude/skills/design-node/`,R244)— 重做里程碑節點的紙面流程,到使用者拍板為止。附兩支唯讀腳本:`node_report.py`(節點現況:參數、讀取點、sim / 測試 / handoff 行號)與 `compare_options.py`(同一構築換選項的勝率 / 剩血 / 回合對照),以及否決過的點子清單(拍板後補列)。守衛 `tests/test_design_node_skill.py`。
 - `.claude/hooks/ops_ledger.py` — 代理使用帳本 + Stop 補「代理檢查」數字(R172,設計與接線 JSON 見 ops.md §13);試跑階段接在 gitignore 的 `settings.local.json`,數字驗證後才升格 `settings.json`。帳本 `.claude/ledger/`(gitignore)。R175 加主對話自讀大文本偵測(Bash/Grep/Read 的中文長行字數;`SLG_OPS_BIGDOC=off` 關閉);R192 加 PreToolUse 重型代理派工閘(`pre` 子命令;`SLG_OPS_GATE=off` 關閉;規則見 ops.md §14);R234 加 `post` 的 W1 提醒(`pgrep -f` 自我比對;`SLG_OPS_WAITLINT=off` 關閉;見 ops.md §13);接線由 `python3 .claude/hooks/ops_ledger.py wiring` 產生,使用者自行寫入 settings(WIRING 新增 PreToolUse 後,`test_wiring_subcommand_equals_constant_and_ops_md_snippet` 會在 settings.local.json 未更新前紅燈——重跑 wiring 即可)。
 - `.claude/settings.json` 已預許可唯讀測試/sim/git 指令(減少權限詢問)。`git commit`/`push` **不**預許可(刻意保留可見),但依本專案慣例驗證綠後仍自動執行(見上「自動提交閘門」/ handoff §3 R22)。
 

@@ -1,4 +1,4 @@
-"""子代理分工守門(R171):scout / counsel 的 frontmatter 結構、唯讀屬性、模型 class、omitClaudeMd,
+"""子代理分工守門(R171;R244 加 design-reviewer):frontmatter 結構、唯讀屬性、模型 class、omitClaudeMd,
 以及 ops.md 與 CLAUDE.md「協作分工」段落存在。純檔案檢查,不呼叫模型。
 
 為什麼守:scout / counsel 沒有 Bash、Write、Edit,「唯讀」完全靠工具白名單保證(本里程碑不做 hook 守衛);
@@ -9,9 +9,10 @@ import re
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 AGENTS_DIR = os.path.join(ROOT, ".claude", "agents")
-ROLES = ("scout", "counsel")
+ROLES = ("scout", "counsel", "design-reviewer")
+MAX_TURNS = {"scout": 20, "counsel": 20, "design-reviewer": 40}   # 審稿員要自己重跑量測(過去一次約 35 個工具呼叫)
 BUILTIN_AGENT_NAMES = {"Explore", "Plan", "general-purpose", "claude", "statusline-setup", "claude-code-guide"}
-ALLOWED_MODELS = {"claude-haiku-5-5", "claude-opus-5-5", "haiku", "opus", "sonnet", "fable", "inherit"}
+ALLOWED_MODELS = {"claude-haiku-5-5", "claude-opus-5-5", "claude-fable-5-2", "haiku", "opus", "sonnet", "fable", "inherit"}
 READ_ONLY_TOOLS = {"Read", "Grep", "Glob"}
 
 
@@ -50,7 +51,7 @@ def test_agent_frontmatter_required_fields():
         assert fm.get("description"), f"{name} 缺 description"
         assert fm.get("model") in ALLOWED_MODELS, f"{name} model={fm.get('model')!r} 不在允許集合"
         turns = int(fm.get("maxTurns", "0"))
-        assert 1 <= turns <= 20, f"{name} maxTurns={turns} 須在 1..20"
+        assert 1 <= turns <= MAX_TURNS[name], f"{name} maxTurns={turns} 須在 1..{MAX_TURNS[name]}"
 
 
 def test_omit_claude_md_stays_on():
@@ -60,7 +61,7 @@ def test_omit_claude_md_stays_on():
 
 
 def test_scout_and_counsel_are_read_only():
-    for name in ROLES:
+    for name in ("scout", "counsel"):
         fm = _frontmatter(name)
         tools = _split_list(fm.get("tools", ""))
         assert tools and tools <= READ_ONLY_TOOLS, f"{name} tools={sorted(tools)} 超出唯讀集合 {sorted(READ_ONLY_TOOLS)}"
@@ -69,9 +70,21 @@ def test_scout_and_counsel_are_read_only():
             assert forbidden in denied, f"{name} 的 disallowedTools 缺 {forbidden}(雙保險)"
 
 
+def test_design_reviewer_can_measure_but_not_edit_or_dispatch():
+    """審稿員多一個 Bash(要能重跑模擬),其餘同唯讀角色;它不受派工閘詢問,所以工具面要先收緊。"""
+    fm = _frontmatter("design-reviewer")
+    assert _split_list(fm.get("tools", "")) == READ_ONLY_TOOLS | {"Bash"}
+    assert {"Write", "Edit", "NotebookEdit", "Agent"} <= _split_list(fm.get("disallowedTools", ""))
+    body = _body("design-reviewer")
+    for needle in ("不改專案裡任何檔案", "git 狀態", "不要通讀", "不替使用者決定"):
+        assert needle in body, f"design-reviewer.md 本文缺界線:{needle}"
+    assert "design-node" in fm["description"] and "其他情況不要派" in fm["description"], "description 須寫明只在 design-node 流程派"
+
+
 def test_model_class_matches_role():
     assert "haiku" in _frontmatter("scout")["model"], "scout 應為 Haiku 級"
     assert "opus" in _frontmatter("counsel")["model"], "counsel 應為 Opus 級"
+    assert "fable" in _frontmatter("design-reviewer")["model"], "design-reviewer 應為 Fable 級(使用者 2026-12-24 指定)"
 
 
 def test_ops_guide_and_claude_section_present():

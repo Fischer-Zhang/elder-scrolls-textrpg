@@ -23,7 +23,9 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
 INDEX_ROW_MAX = 120                  # CLAUDE.md「新增 R## 時:此表加一列 ≤120 字摘要」
 TRUNCATION_MARK = "…"                # 舊的機械截斷(瘦身腳本)把摘要切在句中並補上它
-LIVE_DOCS = ("README.md", "DESIGN.md", "ops.md", "BUFFS.md", "build.md", "CLAUDE.md")
+LIVE_DOCS = ("README.md", "DESIGN.md", "ops.md", "BUFFS.md", "build.md", "CLAUDE.md",
+             ".claude/skills/design-node/SKILL.md", ".claude/skills/design-node/references/measuring.md",
+             ".claude/skills/design-node/references/rejected-ideas.md")
 
 # 文字裡看起來像檔案、實際是占位符 / 家目錄路徑 / 環境變數路徑的,不當死引用
 REF_ALLOW_EXACT = {"檔名.py", "JSON/BESTIARY.md", "settings.json", "settings.local.json", "hall.json", "save.json",
