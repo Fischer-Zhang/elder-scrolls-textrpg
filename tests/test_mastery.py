@@ -1105,7 +1105,7 @@ def test_magic_school_no_brainer_fix():
 
 
 def test_capstone_apex_fix():
-    """🅒 頂點 apex 化:capstone 弱 stat 邊 → apex(passive_armor 跨技能相加〔R118:變化 mage_flesh 已改功能 shield_recoil,剩 2 源〕 / potion_potency 聚合 / combat_regen / 重壓 stagger)。"""
+    """🅒 頂點 apex 化:capstone 弱 stat 邊 → apex(passive_armor 跨技能相加〔R118:變化 mage_flesh 已改功能 shield_recoil,剩 2 源〕 / potion_potency 聚合 / 重壓 stagger;combat_regen 已由 R249 移除)。"""
     from tesrpg.rng import RNG
     gd, c = _char(hand_to_hand=100, alteration=100, mysticism=100, alchemy=100, restoration=100, heavy_armor=100)
     mastery.choose(c, gd, "hand_to_hand_100", "iron_shirt")

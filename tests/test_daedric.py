@@ -1106,6 +1106,36 @@ def test_wabbajack_chaos_effects_fire_and_stay_safe():
     assert gd.items["wabbajack"]["archetype"] == "staff"   # staff → 零偷襲守紅線
 
 
+def test_wabbajack_never_revives_someone_the_reflect_just_killed():
+    """打秩序騎士(反傷 25%)時被反傷打死 → 同一擊的「生機回流」「回火自傷」不得把人補活(原本會變回 12 血 / 1 血)。還活著時照舊。"""
+    from tesrpg import formulas
+    from tesrpg.systems import combat
+    from tesrpg.rng import RNG
+    gd, c = _gd_char(level=19)
+    c.weapon = "wabbajack"
+    table = formulas.WABBAJACK_TABLE
+    try:
+        for effect in ("self_restore", "backfire_self"):
+            formulas.WABBAJACK_TABLE = [(1.0, effect)]
+            killed, changed = 0, set()
+            for seed in range(120):
+                foe = combat.spawn_creature(gd, "knight_of_order", RNG(1))
+                foe.max_health = foe.health = 9999
+                c.health, c.magicka, c.fatigue = 1, 0, 50
+                if combat.resolve_attack(c, foe, gd, RNG(seed))["damage"] >= 4:      # 反傷至少 1 點 → 必死
+                    killed += 1
+                    assert c.health == 0, (effect, seed, c.health)
+                foe = combat.spawn_creature(gd, "bandit", RNG(1))                    # 沒有反傷的敵人:效果照舊
+                foe.max_health = foe.health = 9999
+                c.max_health, c.health = 200, 100
+                if combat.resolve_attack(c, foe, gd, RNG(seed))["hit"]:
+                    changed.add(c.health - 100)
+            assert killed >= 20, (effect, killed)
+            assert changed == ({0, formulas.WABBAJACK_SELF_RESTORE} if effect == "self_restore" else {-formulas.WABBAJACK_BACKFIRE_SELF}), (effect, changed)
+    finally:
+        formulas.WABBAJACK_TABLE = table
+
+
 def test_wabbajack_control_routes_apply_control_solo_resists():
     """硬控走 magic.apply_control:solo BOSS 比一般怪更難被控(SOLO_CONTROL_RESIST_CHANCE);且永不一擊秒殺 solo。"""
     from tesrpg.systems import combat

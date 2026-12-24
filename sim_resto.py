@@ -4,7 +4,7 @@
 聖騎士打難纏的首領 = 振作打得快(補血不丟節奏,剩血和生生不息差不多);血很低才補的法師 = 生生不息較好(被打當場癒合)。
 
 為什麼另寫一支:別支模擬自己重寫戰鬥迴圈,沒有同伴階段,聖騎士的打法又很弱(每三回合補一次聖化、不舉盾、不帶藥)——
-舊紀錄「聖騎士打達貢 0%」就是這樣來的,會玩的話是兩成到九成多(R250 灼傷之後才降到 0~2 成)。這支直接跑**真實的 main.run_battle**,只替換「玩家選什麼動作」,
+舊紀錄「聖騎士打達貢 0%」就是這樣來的,會玩的話是兩成到九成多(R250 灼傷之後才降到 0~4 成)。這支直接跑**真實的 main.run_battle**,只替換「玩家選什麼動作」,
 每一格都試幾套會玩的打法、取最好的:
   - 一般場面先比期望剩血(勝率 × 剩血,輸算 0)、終王先比勝率。先比勝率會因為差 1% 就挑到剩血少很多的打法。
   - 法師與治療師的打法裡一定要有「攻擊法術留一筆法力」這一套。R249 設計時漏了它,治療師帶隊打達貢量成 50%,補上後是 93%。
@@ -31,18 +31,21 @@ gd = SB.gd
 VARIANTS = {"none": None, "rally": "rally_heal", "mend": "wound_mend"}
 GROUPS = {"融合法王": ("fused_archmage",), "魔人×4": ("dremora",) * 4}
 WALLS = {"達貢": ("mehrunes_dagon",), "真身": ("mehrunes_dagon_true",)}
-# 使用者接受時的勝率(%)→ 警戒線 = 接受值 + WALL_SLACK。改這張表 = 重新問使用者。
+# 使用者接受時的勝率(%)→ 警戒線 = 接受值 + WALL_SLACK(最高 WALL_TOP)。放鬆這張表 = 重新問使用者;遊戲沒變、只是打法改好而重填,寫進 handoff。
 # R250 達貢灼傷之後的值(灼傷前:意志 100 的聖騎士打達貢 94 / 97 / 100,那正是加灼傷的理由)。
-ACCEPTED = {("none", "達貢"): {"paladin": 0, "paladin100": 19, "war2h": 0}, ("none", "真身"): {"paladin": 9, "paladin100": 69, "war2h": 10},
-            ("rally", "達貢"): {"paladin": 5, "paladin100": 41, "war2h": 0}, ("rally", "真身"): {"paladin": 27, "paladin100": 89, "war2h": 13},
-            ("mend", "達貢"): {"paladin": 0, "paladin100": 22, "war2h": 0}, ("mend", "真身"): {"paladin": 9, "paladin100": 69, "war2h": 10}}
+ACCEPTED = {("none", "達貢"): {"paladin": 0, "paladin100": 19, "war2h": 2}, ("none", "真身"): {"paladin": 9, "paladin100": 69, "war2h": 33},
+            ("rally", "達貢"): {"paladin": 5, "paladin100": 41, "war2h": 1}, ("rally", "真身"): {"paladin": 27, "paladin100": 89, "war2h": 40},
+            ("mend", "達貢"): {"paladin": 0, "paladin100": 22, "war2h": 2}, ("mend", "真身"): {"paladin": 9, "paladin100": 69, "war2h": 33}}
 WALL_SLACK = 12.0         # n=150 時兩格勝率差的雜訊約 11 個百分點
+WALL_TOP = 99.0           # 接受值接近滿分的格子:加上誤差會超過 100、永遠不會亮 → 夾在這裡(= 變成場場贏就亮)
 MAX_TEMPO = 0.85          # 聖騎士打融合法王:振作的回合數至多是生生不息的這個比例(實測約 0.6)……
 MAX_BOSS_COST = 6.0       # ……而且剩血不能少超過這麼多個百分點(實測多 2~3)
 MIN_CARELESS_EDGE = 12.0  # 手滑的火法師打融合法王:生生不息的勝率至少要高這麼多
 
 # 打法:近戰 = (舉盾, 補血線, 放生機的血線, 傷夠重就補〔不等到補血線〕);法師 = (補血線, 放生機的血線, 攻擊法術留幾次治療的法力)
-MELEE = {"好手": [(1, .4, .9, 0), (0, .5, .9, 1), (1, .4, .9, 1)], "終王": [(1, .4, 0, 0), (1, .4, 0, 1), (1, .5, .9, 0)]}
+# 🔴 拿雙手武器的打終王不舉盾明顯較好(真身 33% 對 10%);聖騎士相反。原本三套終王打法全部舉盾,把雙手戰士量低了(對抗審查抓到)。
+MELEE = {"好手": [(1, .4, .9, 0), (0, .5, .9, 1), (1, .4, .9, 1)], "終王": [(1, .4, 0, 0), (1, .4, 0, 1), (1, .5, .9, 0)],
+         "終王·雙手": [(1, .4, 0, 1), (0, .4, 0, 0), (0, .4, 0, 1), (0, .5, .9, 1)]}
 MAGE = {"好手": [(.5, .95, 0), (.5, .95, 2), (.7, .95, 0)], "手滑": [(.2, 0, 0), (.2, .8, 0)]}
 HEALER = [(.45, 0, 2), (.45, 0, 4), (.6, 1, 2)]                       # (自己與同伴的補血線, 給全隊放生機共鳴, 留幾次治療的法力)
 _last = {}
@@ -232,7 +235,7 @@ def judge(out):
     for (variant, wall), accepted in ACCEPTED.items():
         for build, limit in accepted.items():
             rate = out[(build, "終王", variant, wall)][0]
-            if rate > limit + WALL_SLACK:
+            if rate > min(limit + WALL_SLACK, WALL_TOP):
                 flags.append(f"⚠破牆線 {build} {variant}@{wall} {rate:.0f}%(接受時 {limit}%)")
     rally, mend = (out[("paladin", "好手", v, "融合法王")] for v in ("rally", "mend"))
     if rally[2] > MAX_TEMPO * mend[2] or rally[1] < mend[1] - MAX_BOSS_COST:
@@ -247,7 +250,7 @@ def guard(n_group=100, n_wall=150):
     rows = [("paladin", "好手", s, ids, MELEE["好手"], n_group) for s, ids in GROUPS.items()]
     rows += [("mage_fire", k, s, ids, MAGE[k], n_group) for k in MAGE for s, ids in GROUPS.items()]
     rows += [("healer", "帶兩名同伴", "達貢", WALLS["達貢"], HEALER, n_group)]
-    rows += [(b, "終王", s, ids, MELEE["終王"], n_wall) for b in ("paladin", "paladin100", "war2h") for s, ids in WALLS.items()]
+    rows += [(b, "終王", s, ids, MELEE["終王·雙手" if b == "war2h" else "終王"], n_wall) for b in ("paladin", "paladin100", "war2h") for s, ids in WALLS.items()]
     out = table(rows)
     print(f"恢復 100(每格 = 勝率% / 期望剩血% / 勝場回合,取最好的打法;一般 n={n_group}、終王 n={n_wall};none = 不選、rally = 振作、mend = 生生不息)")
     for build, skill, scene, *_ in rows:

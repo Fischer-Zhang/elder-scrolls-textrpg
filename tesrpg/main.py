@@ -804,8 +804,9 @@ def _heal_rally_note(player, who, gamedata: GameData, spell_id: str, mounted: bo
         tail = "會反擊"
     elif healed < need:
         tail = f"不會反擊(需補 {need})"
-    else:                       # 補得夠多,但潛伏中 / 已蓄力 / 動彈不得
-        tail = "此刻不會反擊"
+    else:                       # 補得夠多,但現在出不了手 → 說出原因(與 `heal_rally_ready` 同一組條件)
+        why = "動彈不得" if magic.is_incapacitated(who) else "潛伏中" if combat.has_lurk(player) else "重擊蓄勢中"
+        tail = f"不會反擊({why})"
     return f"補 {int(healed)} 血·{tail}"
 
 
@@ -814,8 +815,18 @@ def _heal_rally_suffix(player, who, gamedata: GameData, spell_id: str, mounted: 
     return f" · {note}" if note else ""
 
 
+def _sure_heal_target(player, gamedata: GameData, spell_id: str, allies):
+    """在法術清單上就能確定這道治療會補到誰(清單用它標「會不會反擊」):援護術而場上只有一名同伴 → 牠(選了直接施放,不會再開選同伴的選單);
+    有好幾名 → None(留給選同伴的選單逐一標);其餘 → 你。"""
+    if gamedata.spells[spell_id]["target"] != "ally":
+        return player
+    living = combat.alive_list(allies or [])
+    return living[0] if len(living) == 1 else None
+
+
 def _sear_suffix(char, gamedata: GameData, spell_id: str) -> str:
-    """R250 灼傷中:會補到自己的治療法術在選單上標「灼傷中」(選單的「作用」是法術基礎值,不標會以為補得滿)。"""
+    """R250 灼傷中:會補到自己的治療法術在選單上標「灼傷中」。選單的「作用」是法術基礎值 → 這句緊跟在它後面;
+    再後面的「補 N 血」「當場癒合至多 N」是打折後的實際數字。"""
     eff = gamedata.spells[spell_id]["effect"]
     heals_me = gamedata.spells[spell_id]["target"] == "self" and (eff["kind"] == "heal" or magic.is_regen_spell(gamedata, spell_id))
     cut = 1.0 - magic.healing_received(char, 100) / 100
@@ -846,7 +857,7 @@ def _repeat_cast_hint(player, gamedata: GameData, spell_id: str, heal_who=None, 
     · 瞬發資格仍在手(契印 / 護體未用)→「瞬發·不耗回合」(與施法選單 `_quick_seal_suffix` 同一個閘);
     · 此法術本屬瞬發類、但本場那道免費額度已用掉(剛瞬發完再按 ↻ 的情形)→「耗回合」;
     · 施放會取代身上單槽舊效果(R211 護盾 / 灌注、R212 回復、結界、束縛兵刃;`magic.replaced_slot`,與戰報同源)→「取代原有 X」。
-    · R249 聖療·振作:這一下補多少、會不會反擊(heal_who = 這次會補到的人)。
+    · R249 聖療·振作:這一下補多少、會不會反擊(heal_who = 這次會補到的人);R250 灼傷中:會補到自己的治療打幾折。
     都不適用 → 空字串(標籤逐字同舊)。"""
     parts = []
     if combat.quick_seal_ready(player, gamedata, spell_id) or combat.quick_ward_ready(player, gamedata, spell_id):
@@ -857,9 +868,21 @@ def _repeat_cast_hint(player, gamedata: GameData, spell_id: str, heal_who=None, 
     old = magic.replaced_slot(player, gamedata, spell_id)
     if old:
         parts.append(f"取代原有{old}")
+    if heal_who is player and (sear := _sear_suffix(player, gamedata, spell_id)):
+        parts.append(sear.removeprefix(" · "))
     if note := _heal_rally_note(player, heal_who, gamedata, spell_id, mounted):
         parts.append(note)
     return "·".join(parts)
+
+
+def _repeat_smite_pool(gamedata: GameData, enemies: list, last: dict) -> list:
+    """上次是「用治療術灼燒不死」(對自己的法術卻記了目標)→ 按「↻ 再施」這次能灼的對象(標籤與出手共用同一個判斷):
+    原目標還在場 → 只有牠;已經倒下 → 場上其他不死(好幾隻就重選);上次是補自己、或場上已經沒有不死 → [] = 這次是補自己。"""
+    tgt = last.get("target")
+    if tgt is None:
+        return []
+    alive = combat.alive_list(enemies)
+    return [e for e in alive if e is tgt] or [e for e in alive if magic._is_undead(e, gamedata)]
 
 
 def _windup_numbers(spec: dict) -> str:
@@ -908,17 +931,29 @@ def _repeat_option(player, gamedata: GameData, enemies: list, allies: list, mem,
             return None   # R220:雙手重盾姿態中結不了印 → 不給「↻ 再施」(否則置頂一鍵 = 保證失敗)
         name = gamedata.spells[sid]["name"]
         tk = gamedata.spells[sid]["target"]
-        if tk == "ally":                     # R249 標籤:重施會補到誰 —— 援護 → 上次那位(還在場);對自己的治療 → 自己
-            la = mem.get("ally")
-            heal_who = la if any(a is la for a in allies) and combat.is_alive(la) else None
-        else:
-            heal_who = player if last.get("target") is None else None   # 上次是用治療灼燒不死 → 這次也不是補自己
-        hint = _repeat_cast_hint(player, gamedata, sid, heal_who, mounted)
+
+        def _cast_label(who, *notes) -> str:
+            """who = 這次會落在誰身上("" = 沒有歧義,不寫);notes 併進同一組括號。
+            🔴 網頁按鈕只露出括號前面的字(括號內收進 ⓘ 提示)→ 打誰 / 補誰一定要寫在 who,不能只放 notes。"""
+            inside = "·".join(n for n in notes if n)
+            return f"↻ 再施:{name}" + (f"→{who}" if who else "") + (f"（{inside})" if inside else "")
+
         if tk == "enemy":
-            return f"↻ 再施:{name}{_enemy_where('→', hint)}"
-        if tk == "ally" and not any(combat.is_alive(a) for a in allies):
-            return None   # 無存活同伴 → 援護必然落空,不給 repeat(手動路徑仍可選=舊語意)
-        return f"↻ 再施:{name}" + (f"（{hint})" if hint else "")
+            return f"↻ 再施:{name}{_enemy_where('→', _repeat_cast_hint(player, gamedata, sid, None, mounted))}"
+        if tk == "ally":                     # 重施會補到誰:上次那位(還在場);不在了而只剩一名 → 就是牠(與出手同一條規則)
+            living, la = combat.alive_list(allies), mem.get("ally")
+            if not living:
+                return None   # 無存活同伴 → 援護必然落空,不給 repeat(手動路徑仍可選=舊語意)
+            who = next((a for a in living if a is la), None) or (living[0] if len(living) == 1 else None)
+            return _cast_label(who.name if who else "", "" if who else "重選同伴", _repeat_cast_hint(player, gamedata, sid, who, mounted))
+        smite = _repeat_smite_pool(gamedata, enemies, last)
+        if smite:                            # 上次是用治療灼燒不死 → 這次也是打牠,不是補自己(低血時一定要看得出來)
+            who, note = (smite[0].name, "灼燒不死") if len(smite) == 1 else ("不死", "重選目標")
+            return _cast_label(who, note, _repeat_cast_hint(player, gamedata, sid, None, mounted))
+        # 這道治療也能灼燒不死:上次就是灼燒(已無不死可灼)、或場上有不死 → 明說這次是補自己
+        unsure = gamedata.spells[sid].get("smite_undead") and (
+            last.get("target") is not None or any(magic._is_undead(e, gamedata) for e in combat.alive_list(enemies)))
+        return _cast_label("自己" if unsure else "", _repeat_cast_hint(player, gamedata, sid, player, mounted))
     return None
 
 
@@ -1263,16 +1298,11 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
         sid = last["spell_id"]
         # R123 聖騎士:上次是「治療灼燒不死」(smite)→ 重放須保留不死目標(否則靜態 target=self 退化成自療,審查修)
         if gamedata.spells[sid].get("smite_undead"):
-            lt = last.get("target")
-            if lt is not None and combat.is_alive(lt):          # 上次灼燒的不死仍在 → 續灼同一目標
-                return {"type": "cast", "spell_id": sid, "target": lt}
-            undead = [e for e in enemies if combat.is_alive(e) and magic._is_undead(e, gamedata)]
-            if lt is not None and undead:                        # 上次 smite 但目標已伏誅 → 重選其他不死
-                tgt = _choose_enemy_target(state, gamedata, undead, allies, last=_last_tgt)
-                if tgt is None:
-                    return _back()
-                return {"type": "cast", "spell_id": sid, "target": tgt}
-            return {"type": "cast", "spell_id": sid, "target": None}   # 上次是自療(lt None)或已無不死 → 自療
+            pool = _repeat_smite_pool(gamedata, enemies, last)      # 與標籤同一個判斷
+            tgt = _choose_enemy_target(state, gamedata, pool, allies) if pool else None   # 只有一隻 → 直接就是牠
+            if pool and tgt is None:
+                return _back()
+            return {"type": "cast", "spell_id": sid, "target": tgt}   # None = 補自己(上次就是,或已經沒有不死可灼)
         tk = gamedata.spells[sid]["target"]
         if tk == "enemy":
             tgt = _last_tgt if (_last_tgt is not None and combat.is_alive(_last_tgt)) \
@@ -1305,8 +1335,8 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
         spell_opts = [(s, f"{gamedata.spells[s]['name']}"
                        f"（{magic.effective_cost(player, gamedata, s)} 法力{_spell_token_suffix(player, gamedata, s)}{_summon_slot_suffix(player, gamedata, s, allies)}{_quick_seal_suffix(player, gamedata, s)}) · "
                        f"{_spell_effect_text(player, gamedata, s, allies)}"
-                       f"{_heal_rally_suffix(player, player, gamedata, s, mounted)}{_regen_mend_suffix(player, gamedata, s)}"
-                       f"{_sear_suffix(player, gamedata, s)}")
+                       f"{_sear_suffix(player, gamedata, s)}"
+                       f"{_heal_rally_suffix(player, _sure_heal_target(player, gamedata, s, allies), gamedata, s, mounted)}{_regen_mend_suffix(player, gamedata, s)}")
                       for s in castable]
         _qs = combat.quick_seal_status(player, gamedata)   # R203c 標題帶契印狀態(可用 / 已用;未選不顯示)
         _qw = combat.quick_ward_status(player, gamedata)   # R215 瞬發護體同理(兩者可同時持有,各自標示)
@@ -2401,8 +2431,6 @@ def _scout_report(state: GameState, gamedata: GameData, enemies: list) -> None:
                 verdict = ("可一擊斃命" if low >= e.health else "有機會一擊斃命" if high >= e.health
                            else "重傷但秒不掉" if est >= e.health * 0.5 else "搔癢而已")
                 parts.append(f"偷襲約 {est} 傷 → {verdict}")
-                if e.sear:                       # R250 達貢:事先知道才好換打法(藥水、吸血不受影響)
-                    parts.append(f"灼傷:被牠打中,你受到的治療法術 −{ui.pct(e.sear)}%")
             if sk >= mastery.recon_reveal_threshold(char, gamedata) and e.resist:   # 「洞察弱點」降門檻 75→50
                 weak = [magic._ELEMENT_CN.get(k, k) for k, v in e.resist.items() if v < 0]
                 tough = [magic._ELEMENT_CN.get(k, k) for k, v in e.resist.items() if v >= 50]
@@ -2934,7 +2962,7 @@ def _resolve_trap(state: GameState, gamedata: GameData, trap: dict) -> None:
     dmg = state.rng.randint(lo, hi)
     char.health = max(0, char.health - dmg)
     ui.message(f"機關觸發 —— 你閃避不及(閃避率 {ui.pct(dodge)}%),受了 {dmg} 點傷害!", style="red")
-    if combat.is_alive(char):   # 對抗審查:陷阱致死則不給 xp(鏡像 R34 combat_regen「復活死人」守:死人不成長)
+    if combat.is_alive(char):   # 對抗審查:陷阱致死則不給 xp(死者不成長,也不回血)
         ui.show_events(progression.use_skill(char, gamedata, "security", base_xp * formulas.SECURITY_FAIL_XP_FRAC), gamedata)
 
 

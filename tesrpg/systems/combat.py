@@ -2189,16 +2189,18 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
                                             gamedata, rng, turns=1, source="wabbajack")
                     elif _wab_effect == "self_restore":
                         _wab_stat = rng.choice(("health", "magicka", "fatigue"))
-                        _wab_cur = getattr(attacker, _wab_stat, 0)
-                        setattr(attacker, _wab_stat,
-                                min(getattr(attacker, "max_" + _wab_stat, _wab_cur),
-                                    _wab_cur + formulas.WABBAJACK_SELF_RESTORE))
+                        if is_alive(attacker):        # 🔴 已被這一擊的反傷打死 → 不得補活(與吸血 F1、再生同一原則);骰照擲,亂數順序不變
+                            _wab_cur = getattr(attacker, _wab_stat, 0)
+                            setattr(attacker, _wab_stat,
+                                    min(getattr(attacker, "max_" + _wab_stat, _wab_cur),
+                                        _wab_cur + formulas.WABBAJACK_SELF_RESTORE))
                     elif _wab_effect == "weaken" and is_alive(defender):
                         magic.apply_control(defender, "weaken", gamedata, rng,
                                             magnitude=formulas.WABBAJACK_WEAKEN_MAG, turns=2, source="wabbajack")
                     elif _wab_effect == "backfire_self":
-                        # 回火自傷:max(1,…) 永不致死;直接賦值非遞迴
-                        attacker.health = max(1, attacker.health - formulas.WABBAJACK_BACKFIRE_SELF)
+                        # 回火自傷:max(1,…) 永不致死;直接賦值非遞迴。已被反傷打死的不算(否則會變回 1 血)
+                        if is_alive(attacker):
+                            attacker.health = max(1, attacker.health - formulas.WABBAJACK_BACKFIRE_SELF)
                     elif _wab_effect == "backfire_enemy" and is_alive(defender):
                         # 回火治敵:自限的混沌·直接賦值非遞迴(solo 上微不足道)
                         _set_hp(defender, min(defender.max_health,

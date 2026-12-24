@@ -10,7 +10,8 @@
      漏一條,那一條就會變成繞過灼傷的正解(生機不減半時,當場癒合打達貢有 99%)
   4. 不是法術的回復不受影響:藥水、武器吸血、武器再生附魔、種族威能
   5. 沒有灼傷時,每一條路的數字和以前完全一樣
-  6. 看得到:戰報(只在新掛上時)、狀態標籤、施法選單、偵查報告、怪物圖鑑
+  6. 看得到:達貢登場的說明、戰報(只在新掛上時)、狀態標籤、施法選單與「↻ 再施」、怪物圖鑑
+  7. 選單上的實際數字(補 N 血、當場癒合至多 N)是打折後的,而且等於真的發生的
 """
 import io
 
@@ -220,27 +221,77 @@ def test_rally_preview_and_dispel_see_the_sear():
     tagged = {s for s in GD.spells if main._sear_suffix(c, GD, s)}
     assert tagged == {"minor_heal", "heal", "close_wounds", "renewal", "dawn_judgment"}, tagged
     assert main._sear_suffix(c, GD, "renewal") == " · 灼傷中,治療 −50%"
+    skel = combat.spawn_creature(GD, "skeleton", RNG(1))
+
+    def again(spell, target=None):
+        return main._repeat_option(c, GD, [skel], [], {"last": {"type": "cast", "spell_id": spell, "target": target}, "ally": None, "target": None})
+
+    assert "→自己（灼傷中,治療 −50%·補 " in again("close_wounds") and "（灼傷中,治療 −50%)" in again("renewal"), "「↻ 再施」也要標"
+    assert "灼傷" not in again("close_wounds", skel) and "灼傷" not in again("dispel"), "灼燒不死、不是治療的法術不標"
     magic.cast(c, GD, "dispel", RNG(1))
     assert not _seared(c) and magic.heal_preview(c, GD, "close_wounds", c) == full
 
 
+def test_menu_numbers_are_the_seared_ones():
+    """施法選單:基礎值 → 「灼傷中,治療 −50%」→ 打折後的實際數字。當場癒合的上限也要打折(原本仍標沒打折的,實際只有一半);
+    生機共鳴補的是同伴,不受你身上的灼傷影響。"""
+    c = _char("wound_mend")
+    c.spells = ["close_wounds", "renewal", "regen_aura"]
+    normal = {s: magic.mend_preview(c, GD, s) for s in ("renewal", "regen_aura")}
+    assert normal["renewal"] >= 8 and normal["regen_aura"] >= 6
+    magic.apply_sear(c, 0.5)
+    assert magic.mend_preview(c, GD, "renewal") == round(normal["renewal"] * 0.5)
+    assert magic.mend_preview(c, GD, "regen_aura") == normal["regen_aura"]
+    ally = combat.spawn_companion(GD, "farkas", RNG(1))
+    ally.max_health, ally.health = 9999, 500
+    c.health = 500
+    magic.cast(c, GD, "renewal", RNG(1))
+    magic.cast(c, GD, "regen_aura", RNG(1), battle={"allies": [ally]})
+    assert magic.mend_wound(c, 99) == magic.mend_preview(c, GD, "renewal"), "預覽 = 真的癒合的量"
+    assert magic.mend_wound(ally, 99) == normal["regen_aura"]
+
+    def rows(option):
+        c.mastery_choices["restoration_100"] = option
+        seen = {}
+        old = ui.menu, main._grouped_combat_menu
+
+        def menu(title, opts, **k):
+            if "施放哪道" in title:
+                seen.update(opts)
+                return "close_wounds"
+            return opts[0][0]
+
+        ui.menu, main._grouped_combat_menu = menu, lambda opts: "cast"
+        try:
+            main._choose_combat_action(GameState(player=c, rng=RNG(1), time=GameTime()), GD, [combat.spawn_creature(GD, "bandit", RNG(1))],
+                                       [ally], mem={"last": None})
+        finally:
+            ui.menu, main._grouped_combat_menu = old
+        return seen
+
+    text = rows("wound_mend")
+    assert text["renewal"].endswith(f" · 灼傷中,治療 −50% · 受擊當場癒合至多 {magic.mend_preview(c, GD, 'renewal')}"), text["renewal"]
+    assert "灼傷" not in text["regen_aura"] and text["regen_aura"].endswith(f"受擊當場癒合至多 {normal['regen_aura']}")
+    text = rows("rally_heal")
+    assert f" · 灼傷中,治療 −50% · 補 {magic.heal_preview(c, GD, 'close_wounds', c)} 血·" in text["close_wounds"], text["close_wounds"]
+
+
 def test_players_can_see_it_coming():
+    bosses = [d["boss"] for d in GD.dungeons.values() if d.get("boss")]
+    searing = [b for b in bosses if GD.bestiary[b["enemy"]].get("sear")]
+    assert {b["enemy"] for b in searing} == set(SEARING), "兩隻達貢都只當地城首領(不經過偵查),所以要寫在登場說明裡"
+    assert all("治療法術只剩一半的效力" in b["desc"] for b in searing)
+    assert all("治療法術只剩" not in (b.get("desc") or "") for b in bosses if b not in searing)
     out = io.StringIO()
     old, ui.console = ui.console, Console(file=out, width=140)
-    msgs = []
-    real, ui.message = ui.message, lambda t, *a, **k: msgs.append(t)
     try:
         ev = {"attacker": "達貢", "defender": "你", "hit": True, "damage": 40, "blocked": False, "skill_events": [], "seared": True}
         ui.combat_event(ev, GD)
         ui.combat_event({**ev, "seared": False}, GD)
-        c = _char()
-        c.skills["scout"] = 50
-        foes = [combat.spawn_creature(GD, t, RNG(1)) for t in ("mehrunes_dagon", "bandit")]
-        main._scout_report(GameState(player=c, rng=RNG(1), time=GameTime()), GD, foes)
     finally:
-        ui.console, ui.message = old, real
+        ui.console = old
     assert out.getvalue().count("治療法術減半") == 1, "只在新掛上時說一次"
-    assert "灼傷" in msgs[0] and "−50%" in msgs[0] and "灼傷" not in msgs[1]
+    c = _char()
     magic.apply_sear(c, 0.5)
     assert "灼傷3" in ui._status_tags(c) and "sear" not in ui._BUFF_KINDS
     done = [m for _ in range(magic.SEAR_TURNS) for m in magic.tick_effects(c, GD)]

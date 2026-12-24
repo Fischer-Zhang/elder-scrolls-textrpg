@@ -14,7 +14,8 @@
     7. 自己與同伴都有;同伴 / 敵方自己施放的回復沒有;單槽規則不變
   共通
     8. 舊存檔選過舊兩側 → 讀檔清掉、重新二選一
-    9. 「↻ 再施」記得上次是灼燒不死(原本漏記 → 變成補自己)
+    9. 「↻ 再施」記得上次是灼燒不死(原本漏記 → 變成補自己),標籤說清楚這次會打誰 / 補誰,而且和按下去的結果一致
+   10. 只有一名同伴時援護術直接施放、不開選單 → 法術清單上就要看得到會不會反擊
 每條測試走真實的 main.run_battle / combat / magic,不重寫一份規則。
 """
 import io
@@ -268,7 +269,15 @@ def test_menu_says_exactly_what_will_happen():
     assert "反擊" not in main._repeat_cast_hint(c, GD, "consecration"), "不是治療 → 不標"
     c.active_effects.append({"kind": combat.LURK_KIND, "turns": combat.PERSISTENT_TURNS})
     c.health = c.max_health - combat.heal_rally_need(c, c, GD)
-    assert main._heal_rally_note(c, c, GD, "close_wounds").endswith("此刻不會反擊"), "補得夠多,只是潛伏中不出手"
+    assert main._heal_rally_note(c, c, GD, "close_wounds").endswith("·不會反擊(潛伏中)"), "補得夠多,只是現在出不了手 → 說出原因"
+    c = _char("rally_heal", weapon="steel_warhammer", blunt=100)
+    c.mastery_choices["blunt_100"] = "concussion"
+    c.health = 20
+    c.active_effects.append({"kind": combat.WINDUP_KIND, "turns": combat.PERSISTENT_TURNS})
+    assert combat.is_winding(c, GD) and main._heal_rally_note(c, c, GD, "close_wounds").endswith("·不會反擊(重擊蓄勢中)")
+    ally.health = 1
+    ally.active_effects = [{"kind": "fear", "turns": 2}]
+    assert main._heal_rally_note(c, ally, GD, "heal_other").endswith("·不會反擊(動彈不得)"), "你在蓄力不影響同伴,是牠自己動不了"
 
 
 def test_labels_follow_the_steed():
@@ -331,11 +340,13 @@ def test_repeat_label_names_who_it_will_heal():
         mem = {"last": {"type": "cast", "spell_id": spell, "target": mem_ally}, "ally": mem_ally, "target": None}
         return main._repeat_option(c, GD, [foe], allies, mem) or ""
 
-    assert "·會反擊" in label(a, [a, b]) and "不會反擊" in label(b, [a, b])
-    assert "反擊" not in label(a, [b]), "已經不在場上"
+    assert f"→{a.name}（" in label(a, [a, b]) and "·會反擊" in label(a, [a, b])
+    assert f"→{b.name}（" in label(b, [a, b]) and "不會反擊" in label(b, [a, b])
     fallen = combat.spawn_companion(GD, "farkas", RNG(1))
     fallen.health = 0
-    assert "反擊" not in label(fallen, [fallen, b]) and "反擊" not in label(None, [a, b])
+    for gone, field in ((a, [b]), (fallen, [fallen, b])):         # 上次那位不在了,只剩一名 → 按下去就是補牠,標籤也要說牠
+        assert f"→{b.name}（" in label(gone, field) and "不會反擊" in label(gone, field)
+    assert label(None, [a, b]).endswith("（重選同伴)") and label(None, []) == "" and "重選" not in label(a, [a, b])
     c.health = 20
     mem = {"last": {"type": "cast", "spell_id": "close_wounds", "target": None}, "ally": a, "target": None}
     assert f"補 {int(magic.heal_preview(c, GD, 'close_wounds', c))} 血·會反擊" in main._repeat_option(c, GD, [foe], [a], mem)
@@ -548,13 +559,94 @@ def test_repeat_remembers_it_was_a_smite():
     assert mems[-1]["last"] == {"type": "cast", "spell_id": "close_wounds", "target": skel}
     c.health = 20
     label = main._repeat_option(c, GD, [skel], [], mems[-1])
-    assert label and "反擊" not in label, "上次是灼燒 → 標籤不得說成補自己"
+    assert label == f"↻ 再施:癒合創傷→{skel.name}（灼燒不死)", "上次是灼燒 → 低血時要一眼看出這次不是補自己"
     menu, ui.menu = ui.menu, lambda title, opts, **k: "repeat"
     try:
         act = main._choose_combat_action(st, GD, [skel], [], mem=mems[-1])
     finally:
         ui.menu = menu
     assert act == _cast("close_wounds", skel)
+
+
+def test_repeat_heal_label_matches_what_pressing_it_does():
+    """治療術的 ↻:每一種場面都把標籤和真正按下去的結果對一次(打誰 / 補自己 / 要重選),有沒有選振作都一樣。
+    修前標籤一律是裸的「↻ 再施:癒合創傷」—— 低血時按下去以為補血,其實是去灼燒敵人;目標死光時又反過來。"""
+    dead, s1, s2, man = _foe("skeleton"), _foe("skeleton", 2), _foe("skeleton", 3), _foe("bandit")
+    dead.health = 0
+    s2.name = "另一具骷髏"
+    name = GD.spells["close_wounds"]["name"]
+    old = ui.menu
+    for option in (None, "rally_heal"):
+        c = _char(option)
+        c.health = 20
+        rally = f"補 {magic.heal_preview(c, GD, 'close_wounds', c)} 血·會反擊" if option else ""
+
+        note = f"（{rally})" if rally else ""
+        for last, foes, want, target in (
+                (s1, [s1, man], f"→{s1.name}（灼燒不死)", s1),          # 原目標還在
+                (s1, [s2, s1], f"→{s1.name}（灼燒不死)", s1),           # 還在,旁邊多一隻不死 → 仍是原目標,不必重選
+                (dead, [dead, s2, man], f"→{s2.name}（灼燒不死)", s2),   # 倒了,只剩一隻不死 → 直接換牠
+                (dead, [dead, s1, s2], "→不死（重選目標)", s2),          # 倒了,還有好幾隻 → 重選(只列不死)
+                (dead, [dead, man], "→自己" + note, None),              # 沒有不死可灼 → 這次是補自己
+                (None, [s1, man], "→自己" + note, None),                # 上次補自己、場上有不死 → 明說是補自己
+                (None, [man], note, None)):                            # 沒有歧義 → 沒選節點時標籤和以前一樣
+            mem = {"last": {"type": "cast", "spell_id": "close_wounds", "target": last}, "ally": None, "target": last}
+            label = main._repeat_option(c, GD, foes, [], mem)
+            assert label == f"↻ 再施:{name}{want}", (option, want, label)
+            assert ("→" in main._split_combat_label(label)[0]) == ("→" in want), "打誰 / 補誰要露在按鈕上,不能收進提示"
+            menus = []
+
+            def menu(title, opts, **k):
+                menus.append((title, opts))
+                return "repeat" if len(menus) == 1 else opts[-1][0]
+
+            ui.menu = menu
+            try:
+                act = main._choose_combat_action(GameState(player=c, rng=RNG(1), time=GameTime()), GD, foes, [], mem=mem)
+            finally:
+                ui.menu = old
+            assert act == _cast("close_wounds", target), (want, act)
+            assert len(menus) == (2 if "重選目標" in want else 1), "只有標「重選目標」時才會再開選單"
+            if "重選目標" in want:
+                assert len(menus[1][1]) == 2, "只列不死"
+    c.active_effects.clear()
+    mem = {"last": {"type": "cast", "spell_id": "renewal", "target": None}, "ally": None, "target": None}
+    assert "→" not in main._repeat_option(c, GD, [s1], [], mem), "不能灼燒不死的法術沒有歧義 → 不寫對象"
+
+
+def test_spell_list_shows_the_rally_when_only_one_ally_stands():
+    """只有一名同伴時,選了援護術就直接施放(不開選同伴的選單)→ 法術清單上就要標;好幾名 → 留給下一層選單標。"""
+    c = _char("rally_heal")
+    a, b, fallen = (combat.spawn_companion(GD, i, RNG(1)) for i in ("farkas", "shieldmaiden", "farkas"))
+    a.health, fallen.health = 1, 0
+    old = ui.menu, main._grouped_combat_menu
+
+    def spell_list(allies):
+        rows = {}
+
+        def menu(title, opts, **k):
+            if "施放哪道" in title:
+                rows.update(opts)
+                return "heal_other"
+            return opts[0][0]
+
+        ui.menu, main._grouped_combat_menu = menu, lambda opts: "cast"
+        try:
+            act = main._choose_combat_action(GameState(player=c, rng=RNG(1), time=GameTime()), GD, [_foe()], allies, mem={"last": None})
+        finally:
+            ui.menu, main._grouped_combat_menu = old
+        return rows["heal_other"], act["target"]
+
+    for allies in ([a], [fallen, a]):
+        text, target = spell_list(allies)
+        assert target is a and text.endswith(f" · 補 {magic.heal_preview(c, GD, 'heal_other', a)} 血·會反擊"), text
+    b.health = b.max_health - 5
+    text, target = spell_list([b])
+    assert target is b and "·不會反擊(需補" in text, text
+    text, _ = spell_list([a, b])
+    assert "反擊" not in text, "還要再選一次同伴 → 由那一層標"
+    c.mastery_choices.pop("restoration_100")
+    assert "反擊" not in spell_list([a])[0]
 
 
 def test_sim_guard_flags_a_softer_final_boss_and_a_dead_side():
@@ -571,6 +663,11 @@ def test_sim_guard_flags_a_softer_final_boss_and_a_dead_side():
     assert sim.judge(edge) == [], "剛好在誤差內不吵"
     edge[("war2h", "終王", "rally", "真身")] = (limit + sim.WALL_SLACK + 1, 0.0, 40.0)
     assert len(sim.judge(edge)) == 1 and "war2h rally@真身" in sim.judge(edge)[0]
+    near_full = [(b, v, w) for (v, w), row in sim.ACCEPTED.items() for b, x in row.items() if x + sim.WALL_SLACK > 100]
+    assert near_full, "夾具:要有接近滿分的格子"
+    for b, v, w in near_full:                                     # 加上誤差超過 100 → 夾住,變成場場贏照樣會亮
+        assert len(sim.judge({**ok, (b, "終王", v, w): (100.0, 0.0, 40.0)})) == 1, (b, v, w)
+    assert any(not cfg[0] for cfg in sim.MELEE["終王·雙手"]) and any(cfg[0] for cfg in sim.MELEE["終王·雙手"]), "雙手戰士:舉盾與不舉盾都要試"
     for broken in ({rally: (100.0, 90.0, 12.0)}, {rally: (100.0, 80.0, 8.0)}):       # 沒有比較快 / 快但剩血少太多
         got = sim.judge({**ok, **broken})
         assert len(got) == 1 and "振作失去" in got[0], broken

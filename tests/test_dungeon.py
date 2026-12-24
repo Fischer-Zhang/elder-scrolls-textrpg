@@ -157,7 +157,7 @@ def test_recleared_dungeon_general_chests_respawn():
 
 
 def test_trap_xp_guarded_on_death():
-    """R36 對抗審查修:陷阱觸發給 security xp,但致死則不給(鏡像 combat_regen 死人不成長守)。"""
+    """R36 對抗審查修:陷阱觸發給 security xp,但致死則不給(死者不成長)。"""
     from tesrpg.systems import combat
 
     def _trigger(health, dmg):

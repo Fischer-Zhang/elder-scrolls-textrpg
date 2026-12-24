@@ -83,13 +83,15 @@ def is_regen_spell(gamedata: GameData, spell_id: str) -> bool:
 
 
 def mend_preview(char: Character, gamedata: GameData, spell_id: str) -> int:
-    """現在施放這道持續回復,受術者每次被打中最多當場癒合多少(0 = 沒選里程碑 / 不是持續回復)。與 `cast` 同一條算式。"""
+    """現在施放這道持續回復,受術者每次被打中最多當場癒合多少(0 = 沒選里程碑 / 不是持續回復)。與 `cast` 同一條算式;
+    補自己的那道(生機)在灼傷中要打折(R250);生機共鳴補的是同伴,不受你身上的灼傷影響。"""
     if not is_regen_spell(gamedata, spell_id):
         return 0
     sp = gamedata.spells[spell_id]
     entry = make_status_effect(_scaled_status(sp["effect"]["status"], cast_power(char, gamedata, sp["school"], fatigue_ratio(char))))
     _mark_mend(entry, mastery.regen_mend(char, gamedata))
-    return entry.get("mend", 0)
+    amount = entry.get("mend", 0)
+    return healing_received(char, amount) if sp["target"] == "self" else amount
 
 
 def mend_wound(entity, damage: int) -> int:
