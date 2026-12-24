@@ -101,6 +101,15 @@ if [ "$RUN_SIM" = 1 ]; then
   else
     echo "✓ 鈍器守衛全過"
   fi
+  step "sim_burst.py(R247 首領戰:只有後期能秒殺、整場不超過最強近戰、終王沒有變好打;約 10 秒)"
+  BU_OUT="$(PYTHONPATH=. python3 sim_burst.py)" || fail "sim_burst 執行失敗"
+  echo "$BU_OUT"
+  if grep -q '⚠ 守衛警示' <<<"$BU_OUT"; then
+    echo; echo "🔴 首領戰守衛出現 ⚠(前中期秒殺/爆發過頭/整場過強/破牆線)= 平衡跑掉了,列給使用者並附解法(print-only、不自動擋):"
+    echo "$BU_OUT" | grep '⚠'
+  else
+    echo "✓ 首領戰守衛全過"
+  fi
   step "sim_dungeon.py(R194 運動 100 一氣呵成/殺勢回體:整趟地城全清+boss 與終王牆守衛;約 30 秒)"
   DG_OUT="$(PYTHONPATH=. python3 sim_dungeon.py)" || fail "sim_dungeon 執行失敗"
   echo "$DG_OUT"

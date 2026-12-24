@@ -819,6 +819,11 @@ def _repeat_cast_hint(player, gamedata: GameData, spell_id: str) -> str:
     return "·".join(parts)
 
 
+def _windup_numbers(spec: dict) -> str:
+    """重擊的數字(R247;舉起與揮下兩個選項共用,取自與結算相同的 `combat.windup_spec`)。"""
+    return f"當下 {ui.pct(spec['factor'])}% 傷害,另外 {ui.pct(spec['trauma'])}% 化成震傷分 {spec['trauma_turns']} 回合發作"
+
+
 def _repeat_swing(player, gamedata: GameData, enemies: list, last: dict) -> str:
     """上次是攻擊 / 橫掃時,「↻ 再次」這回合實際會做什麼:sweep / heavy / attack(標籤、先機警示、出手三處共用;R245)。"""
     if last["type"] == "sweep" and combat.sweep_ready(player, enemies, gamedata):   # 只剩一敵時掃不成 → 退回再攻
@@ -981,9 +986,9 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
     _opening = bool((mem or {}).get("opening"))        # 本回合握有偷襲先機:不吃偷襲的戰技要警示「會白白放掉」
     _lost = "〔你握有偷襲先機,選這招會白白放掉〕" if _opening else ""
     if combat.is_winding(player, gamedata):   # R245 已蓄力:這一次「攻擊」就是重擊 → 如實改名(與 run_battle 分派共用同一個判定)
-        _wp = ui.pct(combat.windup_spec(player, gamedata)["factor"])
-        opts = [_flag_lost_opening(_combat_option("attack", f"揮下重擊（{_weapon_name} · {_wp}% 傷害 · 不吃偷襲{_lost})",
-                                                  f"{_weapon_name}·{_wp}%傷害"), _opening)]
+        _heavy = _windup_numbers(combat.windup_spec(player, gamedata))
+        opts = [_flag_lost_opening(_combat_option("attack", f"揮下重擊（{_weapon_name} · {_heavy} · 不吃偷襲{_lost})",
+                                                  f"{_weapon_name}·{_heavy}"), _opening)]
     else:
         opts = [_combat_option("attack", f"攻擊（{_weapon_name}{' · 盾擊' if _gs else ''})", _attack_detail)]
     _rep = _repeat_option(player, gamedata, enemies, allies, mem)   # R113:一鍵重複上次動作(置頂)
@@ -1113,7 +1118,7 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
     if combat.windup_ready(player, gamedata):
         _wu = combat.windup_spec(player, gamedata)
         opts.append(_flag_lost_opening(
-            _combat_option("windup", f"蓄力重擊（這回合舉起武器 · 下一次攻擊 {ui.pct(_wu['factor'])}% 傷害 · 舉著時照樣挨打 · "
+            _combat_option("windup", f"蓄力重擊（這回合舉起武器 · 下一次攻擊{_windup_numbers(_wu)} · 舉著時照樣挨打 · "
                                      f"不吃偷襲{_lost} · 耗 {_wu['fatigue']} 體力)",
                            f"下一擊{ui.pct(_wu['factor'])}%·耗{_wu['fatigue']}體"), _opening))
     # R193 崩勁釋放(徒手 100 transcend_fist):主動戰技 —— 把目標累積的失衡層一口氣釋放成一記重擊。
@@ -1440,7 +1445,7 @@ _CAPSTONE_AURA_KIND = {"ally_empower": "empower", "ally_shield": "shield", "ally
 def _apply_companion_capstone_auras(char: Character, gamedata: GameData, roster: list, allies: list) -> None:
     """忠誠弧頂點(戰術型):弧完成 + 存活的同伴 → 對盟友側套盟友限定光環(empower/shield/regen)。
     複用戰旗/盾牆同模式(turns:1、source 去重、逐回合刷新),**只作用盟友** ——
-    empower 在 combat 端另有 `not _is_player` 守門 → 永不碰玩家偷襲倍率/solo boss 夾限(sim 零位移)。"""
+    empower 在 combat 端另有 `not _is_player` 守門 → 永不碰玩家偷襲倍率(sim 零位移)。"""
     living = [a for a in allies if combat.is_alive(a)]
     if not living:
         return
@@ -1508,7 +1513,7 @@ def run_battle(state: GameState, gamedata: GameData, enemies, companions=None,
             casualties.extend(cid for cid, cre in roster if not combat.is_alive(cre))
     trapped_kills: set[int] = set()
     # R104 幻術隱形:入戰時若隱形 → 重獲開場偷襲先機(即使潛近失敗/被伏擊);入戰即消耗(一次偷襲)。
-    # 🔴 紅線:此偷襲首擊仍走 combat.resolve_attack 的 SOLO_SNEAK 夾 → 不秒 solo boss。無隱形 → 行為逐位元組同。
+    # 🔴 紅線:此偷襲首擊走同一條 combat.resolve_attack(對首領吃首領戒心 R247)。無隱形 → 行為逐位元組同。
     entered_invisible = spellfx.is_invisible(player)
     if entered_invisible:
         spellfx.break_invisibility(player)
@@ -1580,7 +1585,7 @@ def run_battle(state: GameState, gamedata: GameData, enemies, companions=None,
 
     def _df():
         """R137 格擋姿態攻擊稅:姿態中玩家一切攻擊傷害 ×GUARD_STANCE_DAMAGE_TAX(獸形無姿態);
-        走 damage_factor 車道(在偷襲倍率之前縮)→ solo 夾/紅線結構不變。非姿態 → 1.0(byte-identical)。
+        走 damage_factor 車道(在偷襲倍率之前縮)。非姿態 → 1.0(byte-identical)。
         力竭(fatigue 0)→ 姿態整組暫停(稅與減傷/反擊對稱·皆由 fatigue>0 閘)。"""
         return (formulas.GUARD_STANCE_DAMAGE_TAX
                 if combat.has_guard_stance(player) and player.fatigue > 0
@@ -1588,7 +1593,7 @@ def run_battle(state: GameState, gamedata: GameData, enemies, companions=None,
 
     def _rapid_extra_arrow(tgt, prev_ev):
         """R136 連珠箭(marksman_100):持弓**命中後**機率追加一箭(prev_ev 落空不觸發·對齊描述)。
-        追加箭=普通射擊(🔴 sneak_attack=False → 不碰 SOLO_SNEAK 夾,鏡像 R63 追擊)、免額外耗體。
+        追加箭=普通射擊(🔴 sneak_attack=False,鏡像 R63 追擊)、免額外耗體。
         非弓手/無里程碑 → 機率 0 → 不擲 rng。"""
         if not (prev_ev.get("hit") and combat.is_alive(tgt)
                 and gamedata.item(player.weapon).get("archetype") == "bow"
@@ -1693,14 +1698,14 @@ def run_battle(state: GameState, gamedata: GameData, enemies, companions=None,
             tgt = action["target"]
             if combat.is_alive(tgt):
                 combat.player_attack_cost(player, gamedata)
-                # 🔴 紅線:獸形攻擊永不吃偷襲倍率(變身破壞潛行)→ solo boss 夾限不被觸碰。
+                # 🔴 紅線:獸形攻擊永不吃偷襲倍率(變身破壞潛行)。
                 # 即使帶著殘留獸形入場 + 潛近成功(opening=True),此 guard 也使首爪不偷襲。
                 sneak = opening and not getattr(player, "beast_form", False)
                 _atk_ev = combat.resolve_attack(player, tgt, gamedata, state.rng, sneak_attack=sneak,
                                                 damage_factor=_df())
                 ui.combat_event(_atk_ev, gamedata)
                 # R63 速度第二段:過 100 漸近 30% 機率追擊一記。追擊強制 sneak_attack=False
-                # → 普通擊(不碰 SOLO_SNEAK 夾;首擊已耗 opening),耗體力自限,不破 solo 秒殺紅線。
+                # → 普通擊(首擊已耗 opening),耗體力自限。
                 if combat.is_alive(tgt) and state.rng.chance(
                         formulas.speed_extra_action_chance(player.attr("speed"))):
                     combat.player_attack_cost(player, gamedata)
@@ -1799,7 +1804,7 @@ def run_battle(state: GameState, gamedata: GameData, enemies, companions=None,
                 _cmsg(f"你屏息把{gamedata.item_name(action['item_id'])}抹上了刃口。", style="green")
             else:
                 _cmsg("這瓶毒塗不上去。", style="grey70")
-        elif action["type"] == "charge":   # 坐騎「衝鋒」(開場;近戰/長槍;不走偷襲倍率,受 solo 夾限)
+        elif action["type"] == "charge":   # 坐騎「衝鋒」(開場;近戰/長槍;不走偷襲倍率)
             tgt = action["target"]
             if combat.is_alive(tgt):
                 combat.player_attack_cost(player, gamedata)
@@ -2331,8 +2336,8 @@ def _scout_report(state: GameState, gamedata: GameData, enemies: list) -> None:
         for e in enemies:
             parts = [e.name, f"生命 {int(e.health)}/{e.max_health}", f"危險度 {e.danger}"]
             if sk >= 50:
-                est = combat.estimate_sneak_damage(char, gamedata, e)
-                verdict = ("可一擊斃命" if est >= e.health
+                low, est, high = combat.sneak_damage_range(char, gamedata, e)   # 與實擲同一條計算;傷害骰有高低,別把「有機會」說成「一定」
+                verdict = ("可一擊斃命" if low >= e.health else "有機會一擊斃命" if high >= e.health
                            else "重傷但秒不掉" if est >= e.health * 0.5 else "搔癢而已")
                 parts.append(f"偷襲約 {est} 傷 → {verdict}")
             if sk >= mastery.recon_reveal_threshold(char, gamedata) and e.resist:   # 「洞察弱點」降門檻 75→50

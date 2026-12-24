@@ -416,36 +416,20 @@ def _solo():
     return combat.spawn_creature(gd, "vampire_lord", RNG(1))
 
 
-def test_sneak_damage_estimate_eats_overweight_after_the_solo_cap():
+def test_sneak_damage_estimate_eats_overweight():
     c = _sneaker()
     cap_w = inventory.max_weight(c, gd)
-    foe = _solo()
-    cap = foe.max_health * formulas.SOLO_SNEAK_DAMAGE_CAP_RATIO
-    est0 = combat.estimate_sneak_damage(c, gd, foe)
-    assert est0 == int(round(cap)), (est0, cap)                                         # 夾限咬住
-    formulas_cap = formulas.SOLO_SNEAK_DAMAGE_CAP_RATIO
-    try:
-        formulas.SOLO_SNEAK_DAMAGE_CAP_RATIO = 50.0
-        unc = combat.estimate_sneak_damage(c, gd, foe)                                  # 沒有夾限時的估傷
-    finally:
-        formulas.SOLO_SNEAK_DAMAGE_CAP_RATIO = formulas_cap
-    assert unc > 1.4 * cap, (unc, cap)                                                  # 夾限咬得很深:先乘 / 後乘會得到不同結果
-    for o in (0.10, 0.25, 0.50, 1.0):
-        f = 1.0 - 0.60 * _u(o)
-        with _weigh(cap_w * (1 + o)):
-            assert combat.estimate_sneak_damage(c, gd, foe) == int(round(cap * f)), o   # 後乘:cap × f(先乘會被夾限吞成 cap)
-    with _weigh(cap_w * 1.5):                                                           # 非 solo:同樣 × f(誤差 ≤ 1 = 取整)
-        elite = combat.spawn_creature(gd, "bandit", RNG(1))
-        e_over = combat.estimate_sneak_damage(c, gd, elite)
-    e0 = combat.estimate_sneak_damage(c, gd, elite)
-    assert abs(e_over - e0 * (1.0 - 0.60 * _u(0.5))) <= 1.0, (e0, e_over)
+    for foe in (_solo(), combat.spawn_creature(gd, "bandit", RNG(1))):                       # 首領與一般敵人同一條規則
+        est0 = combat.estimate_sneak_damage(c, gd, foe)
+        for o in (0.10, 0.25, 0.50, 1.0):
+            with _weigh(cap_w * (1 + o)):
+                assert abs(combat.estimate_sneak_damage(c, gd, foe) - est0 * (1.0 - 0.60 * _u(o))) <= 1.0, (o, est0)
 
 
 def test_real_sneak_hit_matches_the_estimate_and_normal_hits_are_untouched():
     c = _sneaker()
     cap_w = inventory.max_weight(c, gd)
     f = 1.0 - 0.60 * _u(0.25)
-    cap = _solo().max_health * formulas.SOLO_SNEAK_DAMAGE_CAP_RATIO
     both = 0
     for seed in range(1, 60):
         evs = []
@@ -454,8 +438,7 @@ def test_real_sneak_hit_matches_the_estimate_and_normal_hits_are_untouched():
                 evs.append(combat.resolve_attack(c, _solo(), gd, RNG(seed), sneak_attack=True))
         if all(e["hit"] for e in evs):
             both += 1
-            assert evs[0]["damage"] == int(round(cap)), (seed, evs[0]["damage"])         # 基準:夾限咬住
-            assert evs[1]["damage"] == int(round(cap * f)), (seed, evs[1]["damage"])     # 超重:夾限之後才乘
+            assert abs(evs[1]["damage"] - evs[0]["damage"] * f) <= 1.0, (seed, evs[0]["damage"], evs[1]["damage"])
     assert both >= 20, both
     same = 0
     for seed in range(1, 60):

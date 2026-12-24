@@ -130,17 +130,15 @@ def test_invisibility_encounter_factor_and_break():
     assert spellfx.invis_encounter_factor(c) == 1.0
 
 
-def test_invisibility_sneak_on_solo_boss_still_capped():
-    """紅線:隱形重置偷襲先機,但首擊仍受 SOLO_SNEAK 夾 → 不秒 solo boss。"""
+def test_invisibility_opening_is_an_ordinary_sneak_attack():
+    """隱形只是給偷襲先機:首擊走同一條偷襲結算,對首領照樣吃「首領戒心」(R247),沒有另外的加成。"""
     gd, c, st = _state()
-    c.weapon = "iron_dagger"
-    solo = next((t for t in gd.bestiary if gd.bestiary[t].get("solo")), None)
-    assert solo is not None
-    boss = combat.spawn_boss(gd, solo, RNG(1))
-    hp0 = boss.health
-    ev = combat.resolve_attack(c, boss, gd, RNG(2), sneak_attack=True)   # 隱形授予的偷襲首擊
-    dealt = hp0 - boss.health
-    assert dealt <= boss.max_health * formulas.SOLO_SNEAK_DAMAGE_CAP_RATIO + 1
+    c.weapon, c.skills["sneak"] = "iron_dagger", 80
+    solo = next(t for t in gd.bestiary if gd.bestiary[t].get("solo") and gd.bestiary[t].get("wary") is None)
+    plain = combat.resolve_attack(c, combat.spawn_boss(gd, solo, RNG(1)), gd, RNG(2), sneak_attack=True)
+    _cast(gd, c, st, "invisibility")
+    hidden = combat.resolve_attack(c, combat.spawn_boss(gd, solo, RNG(1)), gd, RNG(2), sneak_attack=True)
+    assert plain["sneak"] == hidden["sneak"] > 1.0 and plain["damage"] == hidden["damage"]
 
 
 # --- 安撫 calm(脫戰)------------------------------------------------------

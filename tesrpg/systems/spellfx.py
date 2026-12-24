@@ -9,7 +9,7 @@
 每圈 `spellfx.update` 掛 game_loop 剔過期;helper 只認「仍在清單中的效果」為生效(= 由 update
 負責時基剔除,同 potion_buff「cache 只留未過期」的模式)。
 
-紅線:**絕不寫 base**;隱形重置戰鬥偷襲先機仍受 combat 的 SOLO_SNEAK 夾(見 main.run_battle);
+紅線:**絕不寫 base**;隱形重置戰鬥偷襲先機走同一條偷襲結算(對首領吃首領戒心 R247;見 main.run_battle);
 `calm` 安撫不在此層 —— 它是敵方 active_effects 控場,走 `magic.apply_control`(R44)。
 
 平衡數值(R104·使用者逐項拍板):魅惑逐面加成、隱形遭遇折減、羽落負重量皆常數在此集中。

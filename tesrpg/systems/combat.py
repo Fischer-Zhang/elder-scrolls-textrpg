@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+import copy
+
 from tesrpg import formulas
 from tesrpg.gamedata import GameData
 from tesrpg.models import Character, Creature
@@ -339,7 +341,7 @@ _EXPLOIT_KINDS = ("weaken", "stagger", "slow", "benumb", "fear", "paralyze")
 
 def _self_empower(actor) -> float:
     """玩家「獸人狂暴/紅衛腎上腺」自身增傷(R61)。加在 power_bonus → 在偷襲倍率之後相加 →
-    不餵偷襲爆發(守紅線),且整體流進 dmg → solo 偷襲夾仍夾。非玩家/無 buff → 0.0(sim byte-identical)。"""
+    不餵偷襲爆發。非玩家/無 buff → 0.0(sim byte-identical)。"""
     if not _is_player(actor):
         return 0.0
     return sum(e.get("magnitude", 0.0) for e in getattr(actor, "active_effects", [])
@@ -635,7 +637,7 @@ def _apply_imbue_rider(defender, element, rider, gamedata, rng) -> None:
     """R149 元素刃招牌狀態:焰刃引燃(fire→burn DoT)/霜刃凍麻(frost→benumb 減命中)/
     雷刃踉蹌(shock→stagger)。命中時掛載,給戰法師「選哪一系刃」的戰術身份。
     比照附魔 rider 慣例:DoT 同源(imbue_dot)刷新取 max(免疊爆);控場走 apply_control(R44:
-    solo 機率抵抗 + 同源去重防多刃疊),soft 控無 solo 免疫。rider 非 burst → 不碰 solo 偷襲夾。"""
+    solo 機率抵抗 + 同源去重防多刃疊),soft 控無 solo 免疫。rider 非 burst。"""
     if magic.element_immune(defender, element, gamedata):
         return                                   # 完全免疫該元素:引燃 / 凍麻 / 踉蹌都不掛(冰刃凍不了冰魂、焰刃燒不了烈焰元素;與元素傷害同一個抗性係數)
     status = rider.get("status")
@@ -659,9 +661,16 @@ def _apply_imbue_rider(defender, element, rider, gamedata, rng) -> None:
 
 
 def _is_solo(creature, gamedata: GameData) -> bool:
-    """該防守單位是否為 BOSS 級(bestiary `solo`)→ 適用「偷襲開場一擊不可致死」夾限。"""
+    """該防守單位是否為 BOSS 級(bestiary `solo`)。"""
     tid = getattr(creature, "template_id", None)
     return bool(tid and gamedata.bestiary.get(tid, {}).get("solo"))
+
+
+def wariness(creature, gamedata: GameData) -> float:
+    """首領戒心(R247):單體首領對偷襲的折扣(0 = 沒有戒心)。bestiary 的 `wary` 可個別覆寫;一般敵人與玩家恆 0。"""
+    if not _is_solo(creature, gamedata):
+        return 0.0
+    return float(gamedata.bestiary[creature.template_id].get("wary", formulas.SOLO_WARINESS))
 
 
 def _has_deathmark(creature) -> bool:
@@ -1041,7 +1050,7 @@ def phantom_flurry_strikes(player, gamedata: GameData) -> int:
 def phantom_flurry(player, foes, gamedata: GameData, rng: RNG, damage_mult=1.0):
     """殘影連襲(產生器,逐擊 yield resolve_attack 事件,呼叫端逐擊顯示;玩家倒下即停):
     耗盡全部殘影,每層對**當下最低血**的存活敵出手一記(殺死即轉下一個=集火)。整個動作只耗一次攻擊的體力。
-    🔴 紅線:每擊 sneak_attack=False(普通擊,永不吃偷襲倍率 → 不碰 SOLO_SNEAK 夾)、武器傷 × strike_factor
+    🔴 紅線:每擊 sneak_attack=False(普通擊,永不吃偷襲倍率)、武器傷 × strike_factor
     (走 damage_factor 車道,同 R136 箭雨)。damage_mult 供呼叫端疊 R137 格擋姿態攻擊稅(姿態不可免稅):
     可傳數值,或傳 callable(**在扣完體力之後**才求值,與普通攻擊「先耗體再算 _df()」同序——力竭時姿態稅整組暫停)。
     ⚠ 附魔元素傷/on-hit proc/雙持副手傷每擊各結算一次、不吃 strike_factor(`raw *= damage_factor` 在其之前;
@@ -1103,8 +1112,8 @@ def afflicted(target, kinds) -> bool:
 
 
 # ---- R191 搏命連斬(blade_100 savage·`reckless` 子欄;使用者拍板「以攻對攻」,第二記係數 0.6)----
-# 主動戰技(非被動數值):同一目標連斬 strikes 記(第 2 記起 ×factor),每記 sneak_attack=False(永不吃偷襲倍率 →
-# 不碰 SOLO_SNEAK 夾)、照常吃護甲/物抗(走 resolve_attack,無任何穿透)。
+# 主動戰技(非被動數值):同一目標連斬 strikes 記(第 2 記起 ×factor),每記 sneak_attack=False(永不吃偷襲倍率)、
+# 照常吃護甲/物抗(走 resolve_attack,無任何穿透)。
 # 代價:連斬後目標若沒倒下且能行動 → 立刻趁隙還擊你一記;這一記你的閃避歸零(閃過才有的閃身反打/殘影不觸發)、
 # 格擋姿態/盾牆卸力與格擋反擊不計。其餘敵人不受影響(之後照常行動)。被恐懼/麻痺/狂亂的目標不還擊(沒有門戶可趁)。
 # `overextended` 只存在於那一記還擊之內(加入 → resolve_attack → 移除):不跨回合、不入戰鬥內常駐、不需 PERSISTENT_TURNS;
@@ -1173,7 +1182,7 @@ def reckless_flurry(player, target, gamedata: GameData, rng: RNG, damage_mult=1.
 
 
 # ---- R242 潛行 100 重設計:影刃·割喉 / 踏影·潛伏(sneak_100;使用者 2026-12-07 拍板 N1 + M1)----
-# 取代舊的「偷襲倍率 ×1.2」與「隱遁成功率保底 0.15」:量測兩者對結局的影響都 ≈ 0(影刃:48 隻 solo 王中 43 隻本來就超過 40% 夾限;
+# 取代舊的「偷襲倍率 ×1.2」與「隱遁成功率保底 0.15」:量測兩者對結局的影響都 ≈ 0(影刃:當時首領有 40% 單擊上限,48 隻中 43 隻本來就頂到〔R247 起沒有上限〕;
 # 踏影:保底只在 ≥4 敵或第 3 次嘗試才起作用,群戰死亡率 Δ 0.0 ± 0.9pp)。
 # 🔴 兩者對 solo 首領都不改變任何傷害數字:割喉對首領只重新施加踉蹌 + 流血(不處決);潛伏在 solo 首領存活時無法進入。
 # 🔴 兩者皆純讀 getter + 戰技 / 狀態:未選 → 全部回中性、零 rng,既有構築逐位元組不變(除了被取代的 ×1.2 本身)。
@@ -1366,7 +1375,7 @@ def lurk_quiet_action(action: dict, gamedata: GameData, enemies: list) -> bool:
 
 # ---- R193 崩勁釋放(hand_to_hand_100 transcend_fist·`release` 子欄;使用者拍板「崩勁釋放」方向)----
 # 主動戰技(非被動數值):徒手把目標身上累積的失衡層「一口氣釋放」成一記重擊,傷害 ×(1+per_stack×層數),命中後層數歸零。
-# 🔴 sneak_attack=False(永不吃偷襲倍率 → 不碰 SOLO_SNEAK 夾)、照常吃護甲/物抗(走 resolve_attack,無任何穿透)、
+# 🔴 sneak_attack=False(永不吃偷襲倍率)、照常吃護甲/物抗(走 resolve_attack,無任何穿透)、
 # 不佔 on_hit_status 單槽;釋放這一擊 offbalance_release=True → 跳過 ramp(不重複計層數)與累積(不疊新層)。
 # R239(使用者 2026-12-02「崩勁 可踉蹌、可擊倒」,取代 R193「釋放不踉蹌 / 不擊倒」):命中後仍照「釋放前的層數」走
 # 踉蹌 / 擊倒判定(≥ 4 層踉蹌、滿 8 層 25% 擊倒;與普攻同一段程式,見 resolve_attack 的失衡區塊),之後才清層。
@@ -1414,7 +1423,7 @@ def release_strike(player, target, gamedata: GameData, rng: RNG, damage_mult=1.0
 # ---- R245 鈍器 100 重設計:橫掃(blunt_100 sunder)/ 蓄力重擊(blunt_100 concussion)----
 # 取代舊的「破甲 +15%」(敵人護甲中位數只有 12〔雜兵〕/ 16〔首領〕,只多約 2% 傷害)與「30% 機率讓下一擊 −15%」(量不出差別)。
 # 使用者 2026-12-24 拍板:兩側都不限次數,並知情接受達貢 / 真身比以前好打(數字與守衛見 handoff R245、sim_blunt.py)。
-# 🔴 兩者 sneak_attack 恆 False(永不吃偷襲倍率 → 不碰 SOLO_SNEAK 夾),走 resolve_attack(照常吃護甲 / 物抗,武器附魔全額,同箭雨);
+# 🔴 兩者 sneak_attack 恆 False(永不吃偷襲倍率),走 resolve_attack(照常吃護甲 / 物抗,武器附魔全額,同箭雨);
 # 未選 / 手上不是鈍器(獸形、束縛兵刃、重盾盾擊)→ 參數回 {}、零 rng,既有構築逐位元組不變。
 
 # ·· 橫掃:主目標完整一擊,其餘存活敵人中生命最低的至多 side 名各受 factor 倍;整個動作只耗一次揮擊的體力。
@@ -1450,7 +1459,11 @@ def sweep_strike(player, target, enemies: list, gamedata: GameData, rng: RNG, da
         yield resolve_attack(player, e, gamedata, rng, sneak_attack=False, damage_factor=factor * mult)
 
 
-# ·· 蓄力重擊:花一回合舉起(耗體力),下一次攻擊 ×factor。蓄力保留到揮出去、調息或戰鬥結束;落空也算揮出去。
+# ·· 蓄力重擊:花一回合舉起(耗體力),下一次攻擊當下 ×factor,其餘 trauma 倍化成「震傷」分 trauma_turns 回合發作(R247)。
+#    總傷不變,只是分攤 → 不必靠單擊上限也不會一擊打死滿血首領。蓄力保留到揮出去、調息或戰鬥結束;落空也算揮出去。
+TRAUMA_ELEMENT = "trauma"     # 震傷的 dot 種類:不是流血(不開放割喉)、不是毒(毒免疫擋不住)、沒有抗性欄位;對骷髏與傀儡同樣有效
+
+
 def windup_spec(player, gamedata: GameData) -> dict:
     """當前武器(鈍器)對應的蓄力參數;不適用 → {}。R233:舉起的耗體(`fatigue`)乘超重。"""
     if not _is_player(player):
@@ -1493,11 +1506,27 @@ def windup_strike(player, target, gamedata: GameData, rng: RNG, damage_mult=1.0)
     damage_mult:同 release_strike,可傳 callable(耗體之後才求值)。"""
     if target is None or not is_alive(target) or not is_winding(player, gamedata):
         return None
-    factor = windup_spec(player, gamedata)["factor"]
+    spec = windup_spec(player, gamedata)
     player.active_effects[:] = [e for e in player.active_effects if e.get("kind") != WINDUP_KIND]
     player_attack_cost(player, gamedata)
     mult = damage_mult() if callable(damage_mult) else damage_mult
-    return resolve_attack(player, target, gamedata, rng, sneak_attack=False, damage_factor=factor * mult)
+    ev = resolve_attack(player, target, gamedata, rng, sneak_attack=False, damage_factor=spec["factor"] * mult)
+    _leave_trauma(player, target, ev, spec, gamedata)
+    return ev
+
+
+def _leave_trauma(player, target, ev: dict, spec: dict, gamedata: GameData) -> None:
+    """重擊的後勁:打中且目標還站著 → 剩下的傷害化成震傷,接下來幾個回合末各發作一份。
+    以這一擊實際打進去的武器傷害換算 → 護甲與物理抗性已經算過(不會繞過,也不會重算),附魔的加傷不放大。
+    沉勁揮擊的反作用力照「當下 + 震傷」的總量付,分攤傷害不等於代價打折。"""
+    share = ev["weapon_damage"] * spec["trauma"] / spec["factor"] / max(1, spec["trauma_turns"])
+    if not ev["hit"] or not is_alive(target) or share <= 0:
+        return
+    target.active_effects.append({"kind": "dot", "element": TRAUMA_ELEMENT, "magnitude": share, "turns": spec["trauma_turns"]})
+    ev["trauma"] = int(round(share * spec["trauma_turns"]))
+    recoil = mastery.weapon_mod(player, gamedata, _weapon_profile(player, gamedata)[2]).get("recoil")
+    if recoil:
+        player.health = max(1, player.health - int(round(ev["trauma"] * recoil)))
 
 
 def _gear_weapon_id(attacker):
@@ -1588,7 +1617,7 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
 
     sneak_attack:玩家開場偷襲(不察之敵)→ 傷害依潛行加倍、命中下限拉高、鍛鍊潛行。
     mounted_charge:坐騎「衝鋒」戰技(開場、僅野外遭遇)→ 長槍×高倍率 / 其他近戰追加坐騎踐踏;
-    **絕不走 sneak_mult**(charge_spec 來自 mounts.charge_spec),對 solo boss 受獨立夾限。
+    **絕不走 sneak_mult**(charge_spec 來自 mounts.charge_spec)。
     damage_factor(R136 箭雨):基礎武器傷害係數(<1=較弱的一箭);預設 1.0 → byte-identical。
 
     事件:{"attacker","defender","hit":bool,"damage":int,"blocked":bool,
@@ -1600,7 +1629,7 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
     # 獸形 / 召喚「束縛兵刃」 / 雙手重盾(R197 抽成 _swing_context,與命中預覽共用同一組判定;語意見該函式)。
     beast, bound, great = _swing_context(attacker, gamedata)
     # 🔴 紅線:獸形攻擊永不吃偷襲倍率(防禦縱深 —— 即便呼叫端誤傳 sneak_attack=True 亦然;
-    # 變身破壞潛行 → solo boss 反一刀夾限不被觸碰)
+    # 變身破壞潛行)
     sneaking = sneak_attack and _is_player(attacker) and not beast
     wpn_dmg, wpn_skill, wpn_skill_id = _weapon_profile(attacker, gamedata, atk)
     # 雙持副手傷害另計:作為一記「普通補刀」疊上,不吃偷襲倍率(避免偷襲秒精英)。獸形/束縛兵刃無副手。
@@ -1629,6 +1658,7 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
     hit = rng.chance(chance)
     _was_alive = is_alive(defender)   # R194 審查:擊殺 = 這一擊使目標『活→死』(對屍體再打不重複計、含同擊內附魔補的最後一刀)
     dmg_done = 0
+    weapon_dmg = 0.0            # 物理擊中時武器本身打進去的傷害(附魔加傷之前)
     absorbed = False
     iron_absorbed = 0           # R193 鐵布衫:本擊由體力代扣的傷害(顯示用)
     _iron_pending = 0.0         # R193 鐵布衫待扣體力(本擊所有反制/姿態閘讀完「受擊當下」的體力後才扣,見函式出口)
@@ -1650,11 +1680,13 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
                   * formulas.armor_sneak_mult_factor(inventory.armor_worn_weight(attacker, gamedata),
                                                      mastery.armor_sneak_relief(attacker, gamedata))  # R70 重甲爆發打折(W=0 起罰);R72 里程碑「無聲披掛」relief 對稱免之
                   ) if sneaking else None
+    if sneaking:
+        sneak_mult = formulas.wary_sneak_mult(sneak_mult, wariness(defender, gamedata))   # R247 首領戒心(折扣,不是上限)
 
     if hit:
         # 秩序之劍(賈格拉格神器)order 附魔:移除傷害變異,永遠取最大 roll(反 Wabbajack;R48)。
         # 僅玩家裝備武器(非獸形/束縛/重盾)且 enchant.kind=="order" 時生效 → sim 持匕首走 else、rng 序不變。
-        # always-max 流進 attack_damage,在 solo 偷襲夾之前;sword archetype 偷襲 ×1.0 → 永不破 solo 夾。
+        # sword archetype 沒有偷襲專精加成(×1.0),爆發本來就不高。
         if (_is_player(attacker) and not beast and not bound and not great
                 and (gamedata.item(attacker.weapon).get("enchant") or {}).get("kind") == "order"):
             roll = formulas.DAMAGE_ROLL_HI
@@ -1685,7 +1717,7 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
             emp = sum(m * (formulas.EMPOWER_STACK_RATIO ** i) for i, m in enumerate(mags))
             if emp:
                 raw *= (1 + emp)
-        # 里程碑武器威力 + 弓手「瞄準射」:補傷「不吃偷襲倍率」(同副手補刀模式,守紅線;仍受 solo 夾限)
+        # 里程碑武器威力 + 弓手「瞄準射」:補傷「不吃偷襲倍率」(同副手補刀模式)
         power_bonus = raw * (wmod.get("power", 0.0) + (formulas.AIMED_SHOT_POWER if aimed else 0.0))
         # R136 獵手之眼(marksman_100):目標陷入頹勢(控場狀態)→ 乘勢補傷(同 power_bonus 車道守紅線;
         # 非弓手/未選 exploit=0 → 不掃 → byte-identical)
@@ -1747,7 +1779,7 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
                     if refunded:
                         defender.magicka = min(defender.max_magicka, defender.magicka + refunded)
         else:
-            # 刺客「致命烙印」破甲:🔴 只在 follow-up(非開場偷襲)生效 → 開場一擊永不受惠 → solo 反一刀夾限不被繞過
+            # 刺客「致命烙印」破甲:🔴 只在 follow-up(非開場偷襲)生效 → 開場一擊永不受惠(烙印是追擊用的)
             dm_pen = 0.0
             if _is_player(attacker) and not sneaking and _has_deathmark(defender):
                 dm = mastery.deathmark(attacker, gamedata)
@@ -1768,39 +1800,40 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
             dmg *= _shield_wall_factor(defender)            # 戰士「盾牆」架勢:物理再減傷(僅物理,元素穿透)
             dmg *= _great_shield_mitigation_factor(defender, gamedata)   # 雙手重盾被動物理減傷(乘性疊加,僅物理)
             # 徒手失衡 ramp:對已失衡之敵,(非偷襲)徒手傷害隨層數放大(讀本擊「前」層數=敵原已失衡)。
-            # 🔴 not sneaking → 永不放大偷襲(守 R61 + solo 偷襲夾);徒手專屬+player+非獸形 → sim 持匕首 byte-identical。
+            # 🔴 not sneaking → 永不放大偷襲(守 R61);徒手專屬+player+非獸形 → sim 持匕首 byte-identical。
             # R103:失衡須里程碑解鎖(hand_to_hand≥25)且未穿重甲;重甲/未解鎖時 stacks 恆 0,此處 ×1.0(冗餘但對稱明確)。
             # R193 崩勁釋放那一擊(offbalance_release)自帶 ×(1+k×層) 係數,不再疊 ramp(避免層數效益重複計算)。
             if (_is_player(attacker) and wpn_skill_id == "hand_to_hand" and not beast and not sneaking
                     and not offbalance_release and _offbalance_active(attacker, gamedata)):
                 dmg *= formulas.offbalance_damage_multiplier(magic.offbalance_stacks(defender))
+            weapon_dmg = dmg     # 武器本身的傷害(護甲與抗性都算過、附魔加傷之前);R247 震傷以此換算
             # 武器附魔:額外元素傷害(無視護甲,受對方元素抗性)。獸形/重盾盾擊以非裝備武器戰鬥 → 無附魔。
             # 同伴深化:gate 由 `_is_player` 改讀 `_gear_weapon_item`(玩家 byte-identical·帶裝同伴納入·一般怪 None 略過)。
             if not beast and not great and (_ewi := _gear_weapon_item(attacker, gamedata)) is not None:
                 ench = _ewi.get("enchant")
-                # 嗜血怒擊 berserk:依攻方已損生命比例提傷(滿血=×1 → 開場偷襲不放大);
-                # 乘在物理 dmg、於 solo 偷襲/衝鋒夾限之前 → solo boss 仍受夾、守紅線。
+                # 嗜血怒擊 berserk:依攻方已損生命比例提傷(滿血=×1 → 開場偷襲不放大)。
                 if ench and ench.get("kind") == "berserk":
                     dmg *= formulas.berserk_factor(attacker, ench.get("magnitude", 0))
+                    weapon_dmg = dmg
                 if ench and ench.get("kind") == "weapon_element":
                     em = formulas.resist_multiplier(magic.entity_resist(defender, gamedata), ench["element"])
                     dmg += magic._scaled_damage(ench["magnitude"], em)
-                # 雙持副手的元素附魔:同樣無視護甲、吃元素抗性,但以 ×0.6 權重疊上(夾限前 → 偷襲不放大、solo 受夾)
+                # 雙持副手的元素附魔:同樣無視護甲、吃元素抗性,但以 ×0.6 權重疊上(偷襲不放大、solo 受夾)
                 if offhand_ench and offhand_ench.get("kind") == "weapon_element":
                     em = formulas.resist_multiplier(magic.entity_resist(defender, gamedata), offhand_ench["element"])
                     dmg += magic._scaled_damage(offhand_ench["magnitude"] * formulas.OFFHAND_DAMAGE_FACTOR, em)
                 # 戰法師「奧術灌注」:active weapon_imbue 自我增益 → 近戰加元素傷害
-                # (加在 dmg、於 solo 偷襲夾限之前 → 偷襲不放大、solo boss 受夾,守紅線)
+                # (加在 dmg 尾端 → 不吃偷襲倍率)
                 for ie in attacker.active_effects:
                     if ie.get("kind") == "weapon_imbue" and ie.get("turns", 0) > 0:
                         em = formulas.resist_multiplier(magic.entity_resist(defender, gamedata), ie["element"])
                         dmg += magic._scaled_damage(ie["magnitude"], em)
                         # R149 元素刃招牌狀態:焰刃引燃(DoT)/霜刃凍麻(benumb)/雷刃踉蹌(stagger)——
                         # 給「選哪一系刃」的戰術身份;比照附魔 rider(同源去重、控場走 apply_control R44)。
-                        # rider 非 burst(DoT 吃抗性/控場零傷)→ 不碰 solo 偷襲夾與終王輸出牆。
+                        # rider 非 burst(DoT 吃抗性/控場零傷)→ 不碰終王輸出牆。
                         if ie.get("rider"):
                             _apply_imbue_rider(defender, ie["element"], ie["rider"], gamedata, rng)
-                # 戰法師「共鳴一擊」:消耗 resonance → 加元素傷 + 引燃同系 DoT(同位置,夾限前;單次用後移除)
+                # 戰法師「共鳴一擊」:消耗 resonance → 加元素傷 + 引燃同系 DoT(同位置;單次用後移除)
                 for ie in list(attacker.active_effects):
                     if ie.get("kind") == "resonance" and ie.get("turns", 0) > 0:
                         em = formulas.resist_multiplier(magic.entity_resist(defender, gamedata), ie["element"])
@@ -1830,18 +1863,9 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
                 dmg -= _paid                #    (對抗審查:先扣會讓被抽乾的那一擊 → 姿態減傷有算、反擊整組被取消,R137 對稱性破功)
                 iron_absorbed = int(round(_paid))
 
-        # solo BOSS 反一刀:偷襲開場單擊夾在生命上限的固定比例 → 絕不一刀秒 boss
-        # (apex 仍可隱遁循環無傷清,但須多刀;精英/小遭遇不受影響)。
-        if sneaking and not _is_player(defender) and _is_solo(defender, gamedata):
-            cap = (getattr(defender, "max_health", 0) or _get_hp(defender)) * formulas.SOLO_SNEAK_DAMAGE_CAP_RATIO
-            dmg = min(dmg, cap)
-        # 坐騎衝鋒反一刀:衝鋒(尤其長槍×高倍率)對 solo boss 的單擊夾在生命上限比例 → 開場一擊不秒王。
-        # 獨立於偷襲夾(衝鋒不走 sneak_mult);僅針對 solo,精英/小遭遇不受影響。
-        if mounted_charge and not _is_player(defender) and _is_solo(defender, gamedata):
-            cap = (getattr(defender, "max_health", 0) or _get_hp(defender)) * formulas.MOUNTED_CHARGE_DAMAGE_CAP_RATIO
-            dmg = min(dmg, cap)
+        # (R247 起沒有任何單擊上限:偷襲靠上面的「首領戒心」折扣、重擊靠震傷分攤、衝鋒本來就打不到一擊死。)
         # 超重修正(使用者 2026-12-03「入場潛行選甲」→「為什麼偷襲傷害不動?」→ 偷襲傷害一起吃超重):身背超過上限的重物,偷襲這一擊也打折。
-        # 放在 solo 偷襲夾**之後**才乘(R232「後夾」:打首領時夾限本來就咬住,先乘會被吞掉);只乘偷襲命中、不碰普攻;
+        # 放在最後才乘;只乘偷襲命中、不碰普攻;
         # 沒超重 → 乘數恰為 1.0 → 不進分支,逐位元組同舊。`estimate_sneak_damage` 同位置同乘數 → 預覽 = 實擲。
         if sneaking:
             _so = encumbrance.sneak_damage_mult(attacker, gamedata)
@@ -1890,7 +1914,7 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
                 magic.apply_control(attacker, "stagger", gamedata, rng, turns=2)
 
         # 敵方反傷(R117):防守方為帶 `reflect` 的怪(如秩序騎士「灰潮的反噬」)→ 玩家物理擊中時,其
-        # **完整物理輸出** base=raw/block_factor(**含偷襲倍率·pre solo-cap** → 懲罰爆發/秒殺者最重)按 reflect 比例回噬玩家。
+        # **完整物理輸出** base=raw/block_factor(**含偷襲倍率** → 懲罰爆發/秒殺者最重)按 reflect 比例回噬玩家。
         # 🔴 物理限定(元素/火法師=剋星穿透不反·對稱 R42 元素 boss 反傷免疫)+ 直接扣血非遞迴(不觸發玩家自身 thorns → 無 A→B→A 環)
         #    + 可致死(_set_hp clamp 0);reflect==0 的怪(全既有怪)→ 短路不動 = byte-identical。
         if _is_player(attacker) and not atk_element and dmg_done > 0:
@@ -2069,7 +2093,7 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
                             status_applied = status_applied or "paralyze"
                 elif st == "wabbajack":
                     # 瘋神謝歐格拉斯·瓦巴賈克:命中觸發隨機混沌效果(R46)——六效果各走既有安全 helper,
-                    # solo 夾/控場機率抵抗/非遞迴 由 helper 自動成立;玩家專屬(此區已被 _is_player 包住)。
+                    # 控場機率抵抗/非遞迴 由 helper 自動成立;玩家專屬(此區已被 _is_player 包住)。
                     _wab_total = sum(_wt for _wt, _ in formulas.WABBAJACK_TABLE)
                     _wab_r = rng.roll(0, _wab_total)
                     _wab_acc = 0.0
@@ -2303,7 +2327,7 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
     return {
         "attacker": _name(attacker), "defender": _name(defender),
         "attack_name": atk.get("name") if atk else None,   # 怪物選定招名(玩家=None)→ 供 UI 顯示「使出【招】」
-        "hit": hit, "damage": dmg_done, "blocked": defender_blocking,
+        "hit": hit, "damage": dmg_done, "weapon_damage": weapon_dmg, "blocked": defender_blocking,
         "skill_events": skill_events, "defender_dead": not is_alive(defender),
         "absorbed": absorbed, "iron_absorbed": iron_absorbed,
         "status_applied": status_applied, "poison_applied": poison_applied, "poison_wasted": poison_wasted,
@@ -2462,42 +2486,33 @@ def try_stealth_approach(player: Character, enemies: list, rng: RNG, gamedata: G
     return rng.chance(stealth_approach_chance(player, enemies, gamedata, night, scouted, surprise))
 
 
-def estimate_sneak_damage(player: Character, gamedata: GameData, creature: Creature) -> int:
-    """偵查用:玩家對該敵人一記偷襲的『中位』傷害估算(roll=1.0,過甲後)。
+class _FixedRoll(RNG):
+    """預覽用:第一次機率檢定(命中)必過、其餘附帶效果都不觸發;傷害骰取 [最小, 最大] 之間固定的位置。"""
 
-    與 resolve_attack 一致:獸形不吃偷襲倍率、無副手、用獸爪流派(咆哮現身 → 偷襲無效)。"""
-    beast = _is_beast(player)
-    wpn_dmg, wpn_skill, wpn_skill_id = _weapon_profile(player, gamedata)
-    offhand_dmg = 0.0 if beast else inventory.dual_wield_bonus_damage(player, gamedata)
-    bound = _bound_effect(player)   # R204 審查:束縛兵刃 → archetype 取束縛自身(sword 偷襲 ×1.0)、走元素分支(無視護甲與物抗),與 resolve_attack 一致
-    archetype = (bound.get("archetype") if bound is not None
-                 else gamedata.item(eff_weapon_id(player, gamedata)).get("archetype"))
-    wm = mastery.weapon_mod(player, gamedata, wpn_skill_id)   # 與 resolve_attack 一致
-    raw = formulas.attack_damage(wpn_dmg, wpn_skill, _strength(player), 1.0)
-    power_bonus = raw * wm.get("power", 0.0)                  # weapon_mod 威力:flat 補傷(不吃偷襲倍率)
-    if not beast:    # 🔴 獸形與潛行互斥 → 不套偷襲倍率(與 resolve_attack 的 not beast 守門一致)
-        raw *= (formulas.sneak_attack_multiplier(player.skill("sneak"))
-                * formulas.archetype_sneak_bonus(archetype)
-                * formulas.night_mother_sneak_bonus(player.factions.get("dark_brotherhood", -1))
-                * formulas.armor_sneak_mult_factor(inventory.armor_worn_weight(player, gamedata),
-                                                   mastery.armor_sneak_relief(player, gamedata)))  # 與 resolve_attack 一致:重量折扣 + R72 無聲披掛 relief
-    raw += power_bonus
-    if offhand_dmg:    # 副手補刀不吃偷襲倍率(與 resolve_attack 一致)
-        raw += formulas.attack_damage(offhand_dmg, wpn_skill, _strength(player), 1.0)
-    if bound is not None:   # 元素分支:無視物理護甲與物抗,只吃該元素(magic)抗性(resolve_attack 同)
-        est = raw * formulas.resist_multiplier(magic.entity_resist(creature, gamedata), bound.get("element") or "magic")
-    else:
-        pen = min(0.85, formulas.archetype_armor_pen(archetype) + wm.get("pen", 0))
-        est = formulas.damage_after_armor(raw, creature.armor_rating, pen)
-        est *= formulas.resist_multiplier(magic.entity_resist(creature, gamedata), "physical")  # R127 物理抗性(與 resolve_attack 一致;既有怪無物抗 → ×1.0 不變)
-    if _is_solo(creature, gamedata):    # 與 resolve_attack 一致:solo boss 偷襲單擊夾限
-        est = min(est, (getattr(creature, "max_health", 0) or creature.health)
-                  * formulas.SOLO_SNEAK_DAMAGE_CAP_RATIO)
-    if not beast:                       # 超重修正:與 resolve_attack 同位置(solo 夾之後)同乘數 → 預覽 = 實擲;獸形不偷襲 → 不乘
-        _so = encumbrance.sneak_damage_mult(player, gamedata)
-        if _so != 1.0:
-            est = max(est * _so, min(est, 1.0))
-    return int(round(est))
+    def __init__(self, at: float):
+        super().__init__(0)
+        self._at, self._hit = at, False
+
+    def chance(self, p: float) -> bool:
+        first, self._hit = not self._hit, True
+        return first
+
+    def roll(self, lo: float, hi: float) -> float:
+        return lo + (hi - lo) * self._at
+
+
+def sneak_damage_range(player: Character, gamedata: GameData, creature: Creature) -> tuple[int, int, int]:
+    """偵查用:現在對這個敵人偷襲一擊的(最小, 中位, 最大)傷害。
+    直接拿複本跑 `resolve_attack` → 附魔、灌注、共鳴、獵手之眼、藥水、幸運、首領戒心、超重全部同一條計算(預覽 = 實擲)。
+    R247 前這裡是另一份手抄公式:漏算的加傷以前被首領的單擊上限蓋住,看不出來。"""
+    def hit(at: float) -> int:
+        return resolve_attack(copy.deepcopy(player), copy.deepcopy(creature), gamedata, _FixedRoll(at), sneak_attack=True)["damage"]
+    return hit(0.0), hit(0.5), hit(1.0)
+
+
+def estimate_sneak_damage(player: Character, gamedata: GameData, creature: Creature) -> int:
+    """偷襲一擊的中位傷害(見 `sneak_damage_range`)。獸形不吃偷襲倍率、無副手、用獸爪流派(咆哮現身 → 偷襲無效)。"""
+    return sneak_damage_range(player, gamedata, creature)[1]
 
 
 def grant_loot(player: Character, creature: Creature, gamedata: GameData, rng: RNG) -> dict:

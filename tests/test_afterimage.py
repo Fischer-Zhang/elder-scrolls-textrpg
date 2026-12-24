@@ -2,7 +2,7 @@
 
 機制:閃過**任何**敵攻(含元素/遠程;與 R145 閃身反打「限物理近戰」不同)→ 凝一層殘影(至多 3,被命中散一層);
 殘影 ≥ 2 層可選「殘影連襲」:耗盡殘影、每層連斬當下最低血敵一記(武器傷 ×0.8),整個動作只耗一次攻擊體力。
-🔴 紅線:連襲每斬 sneak_attack=False(永不吃偷襲倍率 → 不碰 SOLO_SNEAK 夾);穿重甲不生效(R141);戰鬥邊界必清層。"""
+🔴 紅線:連襲每斬 sneak_attack=False(永不吃偷襲倍率);穿重甲不生效(R141);戰鬥邊界必清層。"""
 import io
 from rich.console import Console
 import tesrpg.ui.console as ui

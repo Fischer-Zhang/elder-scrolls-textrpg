@@ -15,6 +15,7 @@ from tesrpg.ui import console as ui
 gd = get_gamedata()
 SWEEP, WINDUP = "sunder", "concussion"
 OPT = {o["opt_id"]: o for n in gd.mastery if n["id"] == "blunt_100" for o in n["options"]}
+HEAVY = OPT[WINDUP]["windup"]["factor"]      # 重擊當下的倍率;其餘化成震傷(R247,細節見 test_boss_burst_r247)
 
 
 def _hero(opt=None, weapon="steel_warhammer", blunt=100):
@@ -72,6 +73,7 @@ def test_options_are_techniques_and_descriptions_state_the_real_numbers():
     assert set(sw) & {"pen", "on_hit_status"} == set() == set(wu) & {"pen", "on_hit_status"}, "舊的純數值效果應已移除"
     assert f"至多 {sw['sweep']['side']} 名" in sw["desc"] and f"{round(sw['sweep']['factor'] * 100)}%" in sw["desc"]
     assert f"{round(wu['windup']['factor'] * 100)}%" in wu["desc"] and f"{wu['windup']['fatigue']} 體力" in wu["desc"]
+    assert f"{round(wu['windup']['trauma'] * 100)}% 化成震傷" in wu["desc"] and wu["windup"]["trauma_turns"] == 2 and "兩回合" in wu["desc"]
     for o in (sw, wu):
         assert "不限次數" in o["desc"] and "不吃偷襲" in o["desc"], o["name"]
 
@@ -235,7 +237,7 @@ def test_menu_shows_each_technique_only_when_usable_with_true_numbers():
     assert "sweep" not in _menu(c, foes[:1])
     c = _hero(WINDUP)
     label = _menu(c, foes)["windup"]
-    assert "250%" in label and "10 體力" in label and "照樣挨打" in label, label
+    assert "150%" in label and "100% 化成震傷" in label and "10 體力" in label and "照樣挨打" in label, label
     c.fatigue = 1
     assert "windup" not in _menu(c, foes), "體力不夠就不出現"
     assert not {"sweep", "windup"} & set(_menu(_hero(), foes)), "未選 → 選單不變"
@@ -247,7 +249,7 @@ def test_attack_is_renamed_while_winding_and_the_raise_option_disappears():
     assert _menu(c, [foe], mem)["attack"].startswith("攻擊") and "再攻" in _menu(c, [foe], mem)["repeat"]
     combat.windup_raise(c, gd)
     opts = _menu(c, [foe], mem)
-    assert opts["attack"].startswith("揮下重擊") and "250%" in opts["attack"] and "windup" not in opts
+    assert opts["attack"].startswith("揮下重擊") and "150%" in opts["attack"] and "震傷" in opts["attack"] and "windup" not in opts
     assert "揮下重擊" in opts["repeat"] and "山賊" in opts["repeat"]
 
 
@@ -334,13 +336,13 @@ def test_run_battle_windup_costs_a_turn_then_the_next_attack_is_the_heavy_one():
     hit = {"type": "attack", "target": foe}
     mine, log = _battle(c, [foe], [{"type": "windup"}, hit, hit])
     assert [k["winding"] for k in log] == [False, True, False, False]
-    assert [k["factor"] for k in mine[:1]] == [2.5] and all(k["factor"] == 1.0 for k in mine[1:]) and len(mine) >= 2
+    assert [k["factor"] for k in mine[:1]] == [HEAVY] and all(k["factor"] == 1.0 for k in mine[1:]) and len(mine) >= 2
     assert not any(e["kind"] == combat.WINDUP_KIND for e in c.active_effects), "離戰後不殘留"
 
 
 def test_run_battle_charges_the_guard_stance_tax_on_both_techniques():
     tax = formulas.GUARD_STANCE_DAMAGE_TAX
-    for opt, moves, want in ((SWEEP, ["sweep"], [1.0, 0.5]), (WINDUP, ["windup", "attack"], [2.5])):
+    for opt, moves, want in ((SWEEP, ["sweep"], [1.0, 0.5]), (WINDUP, ["windup", "attack"], [HEAVY])):
         c, foes = _hero(opt), [_foe(), _foe()]
         mine, _ = _battle(c, foes, [{"type": t, "target": foes[0]} for t in ("guard", *moves)])
         assert [round(k["factor"], 6) for k in mine[:len(want)]] == [round(f * tax, 6) for f in want], opt
@@ -387,7 +389,7 @@ def test_sim_policy_uses_both_techniques_and_leaves_other_builds_alone():
     c, foe = _hero(WINDUP), _foe()
     with _Spy() as spy:
         assert SB._blunt100_swing(c, foe, RNG(1), {"enemies": [foe]}) and not spy.calls and combat.is_winding(c, gd)
-        assert SB._blunt100_swing(c, foe, RNG(1), {"enemies": [foe]}) and spy.calls[0]["factor"] == 2.5
+        assert SB._blunt100_swing(c, foe, RNG(1), {"enemies": [foe]}) and spy.calls[0]["factor"] == HEAVY
     assert SB._blunt100_swing(_hero(), foe, _NoRng(), {"enemies": [foe]}) is False
 
 

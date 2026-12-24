@@ -7,8 +7,8 @@
   - 法駒(magesteed):騎乘作戰時法術傷害增益(補法系無主動戰技的缺口)。
 
 戰鬥戰技/法術增益僅在「野外旅途/探索遭遇」生效(進地城/朝堂/攻城自動下馬,呼叫端傳
-mounted=False)。紅線:衝鋒**不走 sneak_mult**、受 `MOUNTED_CHARGE_DAMAGE_CAP_RATIO` 夾
-(見 combat.resolve_attack)。加坐騎/調平衡純改 `data/mounts.json`。
+mounted=False)。紅線:衝鋒**不走 sneak_mult**
+(見 combat.resolve_attack;R247 起沒有單擊上限,實測對首領一擊死的機率 0~2%)。加坐騎/調平衡純改 `data/mounts.json`。
 """
 
 from __future__ import annotations

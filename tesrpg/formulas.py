@@ -174,7 +174,7 @@ SPEED_EXTRA_ACTION_CAP = 0.30     # 追擊機率漸近上限(30%;追擊=普通�
 # (戰法師 imbue / 治療師援護 / 騎士 empower 的數值走 spells.json 資料;此處僅弓手武技=程式)
 AIMED_SHOT_HIT = 0.15          # 瞄準射:命中加成
 AIMED_SHOT_PEN = 0.25          # 瞄準射:額外破甲
-AIMED_SHOT_POWER = 0.40       # 瞄準射:強擊補傷(不吃偷襲倍率、受 solo 夾限,守紅線)
+AIMED_SHOT_POWER = 0.40       # 瞄準射:強擊補傷(不吃偷襲倍率)
 CRIPPLING_WEAKEN = 0.40       # 牽制射:目標攻擊削弱比例
 CRIPPLING_TURNS = 3
 VOLLEY_DAMAGE_FACTOR = 0.6    # R136 箭雨:齊射覆蓋全體,每箭傷害係數(倍耗體;🔴 永不吃偷襲倍率 → 守紅線)
@@ -188,7 +188,7 @@ VOLLEY_DAMAGE_FACTOR = 0.6    # R136 箭雨:齊射覆蓋全體,每箭傷害係�
 # 調參 sim 釘住(含立架耗一回合·反擊套物抗後):tax0.75×M0.38(物理全額·元素折半)→
 # w1H gauntlet 86.8%(n=500·>w2H 84·基準 20)·true_dagon ~11%·720 達貢 8.0%(n=1000·R134 包絡邊界)。
 # 動任一值 → 必跑 sim_builds+sim_assassin。
-GUARD_STANCE_DAMAGE_TAX = 0.75    # 姿態中攻擊傷害係數(走 damage_factor 車道·在偷襲倍率前 → solo 夾不變)
+GUARD_STANCE_DAMAGE_TAX = 0.75    # 姿態中攻擊傷害係數(走 damage_factor 車道·在偷襲倍率前)
 GUARD_STANCE_MITIGATION = 0.38    # 姿態卸力上限(block100 全額·隨 block/100 縮放)
 GUARD_STANCE_ELEMENTAL_FACTOR = 0.5   # 元素來襲卸力折扣(盾卸不全火焰;動之=平衡取捨·必跑 sim)
 # R138 重盾「掩體」(使用者拍板:重盾攻擊手段少 → 防禦端補償;兩者皆僅 姿態中+持重盾 生效):
@@ -235,7 +235,7 @@ def luck_fortune(luck: int) -> float:
 def luck_damage_floor(luck: int) -> float:
     """幸運 → 玩家傷害骰**下界**抬升(天命=少壞骰/更可靠·R116):40 → 0(中性·roll 仍 0.85-1.15);
     投資幸運 >40 → 下界上抬(漸近 +0.10 → roll 0.95-1.15),**上界 HI=1.15 不動 → 不抬單擊天花板、
-    精英秒殺門檻不變**;骰在偷襲倍率與 solo 夾之前 → solo 秒殺仍受絕對夾(不破紅線)。"""
+    精英秒殺門檻不變**;骰在偷襲倍率之前(R247 起對首領也沒有單擊上限)。"""
     raw = max(0.0, (luck - BASE_ATTRIBUTE) * LUCK_DAMAGE_FLOOR_PER)
     return _soft_ceiling(raw, LUCK_DAMAGE_FLOOR_KNEE, LUCK_DAMAGE_FLOOR_WIDTH, LUCK_DAMAGE_FLOOR_ASYMPTOTE)
 
@@ -326,7 +326,7 @@ WEAPON_CHILL_WEAKEN = 0.15        # 霜 DoT「凍緩」rider:敵輸出 ×(1-此�
 WEAPON_JOLT_MAGICKA = 8           # 電 DoT「感電」rider:每觸發扣目標法力
 WEAPON_JOLT_STAGGER = 0.20        # 電 DoT「感電」rider:踉蹌機率
 WEAPON_ABSORB_FACTOR = 1.5        # 命中吸取(生命/法力/體力)每擊回攻擊者量的係數
-WEAPON_ABSORB_SOLO_FACTOR = 0.5   # 吸取生命對 solo BOSS 受夾(杜絕無限回血泵;比照偷襲夾限精神)
+WEAPON_ABSORB_SOLO_FACTOR = 0.5   # 吸取生命對 solo BOSS 減半(杜絕無限回血泵)
 # Wabbajack(瘋神謝歐格拉斯神器)命中隨機混沌效果(R46)——常數放此讓紅線一眼可見
 WABBAJACK_ELEMENT_BURST = 14      # 隨機元素爆發:命中後追加傷(吃元素抗性;非偷襲傷,solo 另受夾)
 WABBAJACK_BURST_SOLO_FACTOR = 0.5 # solo BOSS 爆發受夾(鏡像 WEAPON_ABSORB_SOLO_FACTOR 紅線)
@@ -343,7 +343,7 @@ DOT_STACK_CAP = 3                # 同元素 DoT 在玩家身上的疊加上限(
 
 def berserk_factor(attacker, magnitude) -> float:
     """嗜血怒擊(維蘇拉德 enchant.kind=berserk):依攻方已損生命比例放大物理傷害,封頂 magnitude%。
-    🔴 滿血 → ×1.0(開場偷襲/全血一擊不放大);乘在物理 dmg、於 solo 偷襲/衝鋒夾限之前 → solo boss 仍受夾。"""
+    🔴 滿血 → ×1.0(開場偷襲/全血一擊不放大);殘血時照乘(R247 起沒有單擊上限)。"""
     mh = getattr(attacker, "max_health", 0) or 1
     missing = max(0.0, 1.0 - getattr(attacker, "health", mh) / mh)
     return 1.0 + missing * (max(0, magnitude) / 100.0)
@@ -411,16 +411,16 @@ def sneak_attack_multiplier(sneak_skill: int) -> float:
 
 
 NIGHT_MOTHER_SNEAK_PER_RANK = 0.0167   # 黑暗兄弟會每階偷襲倍率加成(R70:0.03→0.0167·聆聽者6階×1.10,原×1.18)
-# solo BOSS 反一刀:對 `solo` 目標,單次偷襲傷害夾在其生命上限的此比例 → 開場一擊絕不致死。
-# apex(玻璃雙持+聆聽者+淬鍊)仍可靠隱遁循環無傷清 boss,但須多刀(守 approved plan
-# 「solo boss 仍存活」;精英/小遭遇不受影響,apex 照常秒殺)。調此值或夜母常數務必重跑 sim_assassin.py。
-# (R242:影刃已不是偷襲倍率因子 —— 改為「割喉」戰技,對 solo 首領只重施軟控 + 流血,不碰任何傷害數字。)
-SOLO_SNEAK_DAMAGE_CAP_RATIO = 0.40
+# 首領戒心(R247;使用者 2026-12-24「單擊上限,通通取消。要做的該是平衡,而不是直接鎖」):單體首領對暗算有戒心 →
+# 偷襲倍率超過 ×1 的部分打 (1 − 戒心) 折。取代舊的單擊上限(偷襲 0.40 / 坐騎衝鋒 0.45,兩者都已刪除):
+# 這是折扣、不是上限 —— 打得越痛還是越痛。個別首領可在 bestiary 用 `wary` 覆寫(達貢三形態 = 0:牠們的防線是高物理抗性)。
+# 調這個值 → 跑 sim_burst.py(守「首領戰整體表現」與「一擊死機率」,不守單擊數字)。
+SOLO_WARINESS = 0.30
 
-# 坐騎「戰備衝鋒」對 solo BOSS 的反一刀:衝鋒(尤其長槍×高倍率)對 `solo` 目標的單次傷害
-# 夾在其生命上限此比例 → 開場衝鋒絕不秒王。鏡像偷襲夾,但**獨立**(衝鋒不走 sneak_mult)。
-# 衝鋒只在野外旅途/探索遭遇、且僅開場第一回合可用。調此值或衝鋒倍率務必重跑 sim_assassin.py。
-MOUNTED_CHARGE_DAMAGE_CAP_RATIO = 0.45
+
+def wary_sneak_mult(mult: float, wary: float) -> float:
+    """首領戒心後的偷襲倍率。只折超過 ×1 的部分 → 潛行再低、護甲再重,開場也不會因為戒心而比普通攻擊更弱。"""
+    return 1.0 + (mult - 1.0) * (1.0 - wary) if mult > 1.0 else mult
 
 # 召喚師深化(R105):召喚物 HP + 傷害隨召喚主的 conjuration 學派威力(_power:技能+法術威力+智力)
 # ×(1+達貢之佑)× 力竭 成長,夾此上限防 apex spell-power 堆疊暴衝(「初始弱」靠 bestiary 基礎下修)。
@@ -461,8 +461,7 @@ def offbalance_damage_multiplier(stacks: int) -> float:
 def night_mother_sneak_bonus(db_rank: int) -> float:
     """夜母祝福:黑暗兄弟會階級越高,潛殺越致命(乘進偷襲倍率)。
 
-    每階 +0.03(聆聽者滿階 ×1.18;新血階 0 不加成)。**solo BOSS 的單擊不死由
-    SOLO_SNEAK_DAMAGE_CAP_RATIO 夾(combat.resolve_attack)強制保證**,非靠此倍率溫和;
+    每階 +0.0167(聆聽者滿階 ×1.10;新血階 0 不加成)。單體首領另有「首領戒心」折扣(`SOLO_WARINESS`,R247);
     精英(非 solo)可被 apex 一擊秒(刻意)。非會員(rank<0)回 1.0。
     """
     return 1.0 + max(0, db_rank) * NIGHT_MOTHER_SNEAK_PER_RANK

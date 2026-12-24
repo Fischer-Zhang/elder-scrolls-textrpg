@@ -1,7 +1,7 @@
 """各 build「非潛行狀態」單擊最高傷害(burst ceiling)探針。手動跑:PYTHONPATH=. python3 sim_maxhit.py
 
 沿用 sim_builds 的「完全體」build(同樣排除戴德拉誓福 + 自附魔)。量的是「非偷襲(sneak_attack=False)
-下,一個攻擊動作能打出的最高單擊傷害」——非潛行 → 無 SOLO_SNEAK 夾(該夾只在 sneaking 時觸發)。
+下,一個攻擊動作能打出的最高單擊傷害」——非潛行 → 不吃偷襲倍率,也不受首領戒心影響(R247 起沒有任何單擊上限)。
 
 方法:對「無防禦假人」(armor 0 / resist {})逐 seed 跑單一動作,取 dmg_done 最大值(roll 上界 → 爬到天花板)。
   - 體力只影響命中率不影響傷害量(attack_damage 不讀 fatigue);只要命中即取傷害,故每 build 滿體即可。

@@ -2,7 +2,7 @@
 
 涵蓋:購買/現乘、旅行加速 + 0.5 下限、鞍袋負重(非資源)、戰技選用閘(類別×武器×騎乘語境)、
 衝鋒(更強且**永不走偷襲倍率**)、衝鋒對 solo boss 的夾限、法駒法術增益、馬廄購買扣金、存檔相容。
-紅線:衝鋒不碰偷襲路徑(sneak is None)、solo 夾限(MOUNTED_CHARGE_DAMAGE_CAP_RATIO)。
+紅線:衝鋒不碰偷襲路徑(sneak is None)、沒有單擊上限也不吃首領戒心(R247)。
 """
 
 import json
@@ -108,8 +108,8 @@ def test_charge_not_sneak_and_stronger():
     assert ch_total > n_total                      # 整體更強(長槍×高倍率)
 
 
-def test_charge_solo_boss_capped():
-    """衝鋒(尤其長槍×高倍率)對 solo boss 開場一擊不可秒 → 受 MOUNTED_CHARGE_DAMAGE_CAP_RATIO 夾。"""
+def test_charge_has_no_cap_and_ignores_boss_wariness():
+    """衝鋒不是偷襲:沒有單擊上限(R247),也不吃首領戒心 —— 同樣的血肉,首領和一般敵人挨的一樣重。"""
     gd, c = _char()
     c.skills["blade"] = 100
     c.attributes["strength"] = 100
@@ -117,15 +117,16 @@ def test_charge_solo_boss_capped():
     c.weapon = "daedric_spear"
     mounts.buy(c, gd, "warhorse")
     spec = mounts.charge_spec(c, gd)
-    hits = 0
-    for seed in range(1, 80):
-        boss = combat.spawn_creature(gd, "dremora_lord", RNG(seed))
-        boss.max_health = boss.health = 40        # cap = 40 × 0.45 = 18
-        ev = combat.resolve_attack(c, boss, gd, RNG(seed), mounted_charge=True, charge_spec=spec)
-        if ev["hit"]:
-            hits += 1
-            assert ev["damage"] <= 40 * formulas.MOUNTED_CHARGE_DAMAGE_CAP_RATIO + 0.5
-    assert hits > 0                                # 確有命中,夾限確被驗到
+    beyond = 0
+    for seed in range(1, 40):
+        dealt = []
+        for tid in ("dremora_lord", "bandit"):
+            foe = combat.spawn_creature(gd, tid, RNG(1))
+            foe.agility, foe.armor_rating, foe.resist, foe.max_health, foe.health = 40, 0, {}, 100, 100
+            dealt.append(combat.resolve_attack(c, foe, gd, RNG(seed), mounted_charge=True, charge_spec=spec)["damage"])
+        assert dealt[0] == dealt[1], (seed, dealt)
+        beyond += dealt[0] > 45
+    assert beyond > 10, "以前夾在 45% 生命上限"
 
 
 def test_magesteed_spell_bonus():

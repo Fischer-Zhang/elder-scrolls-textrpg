@@ -3,7 +3,7 @@
 
 機制:潛近被識破(alerted)或遭伏擊(surprise)時,開戰前仍可倉促備戰 1 個準備動作;
 與同節點「先機在握」互補(先機在握只在潛近成功且未被伏擊時算;兩者不疊加)。
-🔴 紅線:零戰鬥數學改動(只動備戰預算)→ 不碰偷襲倍率/SOLO_SNEAK 夾;備戰仍在第 1 回合之前、不延長時效。"""
+🔴 紅線:零戰鬥數學改動(只動備戰預算)→ 不碰偷襲倍率;備戰仍在第 1 回合之前、不延長時效。"""
 import io
 from rich.console import Console
 import tesrpg.ui.console as ui

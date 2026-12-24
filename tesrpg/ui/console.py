@@ -383,7 +383,7 @@ def _status_tags_list(entity, echo: bool = False) -> list:
                 out.append({"s": label, "good": False})
             continue
         good = True if kind in _BUFF_KINDS else (False if kind in _STATUS_TAG else None)
-        out.append({"s": f"{_STATUS_TAG.get(kind, kind)}{_tag_num(e)}", "good": good})
+        out.append({"s": f"{_tag_name(e)}{_tag_num(e)}", "good": good})
     return out
 
 
@@ -2706,6 +2706,11 @@ _HIDDEN_TAG_KINDS = {"support_cd", "deathmark_cd", "atk_cooldown", "triage_ready
 _STANCE_MAINTAINED = 99   # 常駐光環維持中的 turns 哨兵 → 不顯示回合數
 
 
+def _tag_name(e: dict) -> str:
+    """狀態標籤的名稱;震傷(R247 蓄力重擊)也是持續傷害,但和元素侵蝕分開顯示。"""
+    return "震傷" if e["kind"] == "dot" and e.get("element") == "trauma" else _STATUS_TAG.get(e["kind"], e["kind"])
+
+
 def _tag_num(e: dict) -> str:
     """狀態標籤尾綴:殘影(R186)顯層數 ×N;常駐光環(turns≥哨兵)不顯回合數;其餘顯剩餘回合數。"""
     if e["kind"] in ("afterimage", "momentum"):
@@ -2724,7 +2729,7 @@ def _status_tags(entity, echo: bool = False) -> str:
             if label:
                 tags.append(label)
             continue
-        tags.append(f"{_STATUS_TAG.get(e['kind'], e['kind'])}{_tag_num(e)}")
+        tags.append(f"{_tag_name(e)}{_tag_num(e)}")
     return " ".join(tags)
 
 
@@ -3177,6 +3182,8 @@ def combat_event(ev: dict, gamedata: GameData) -> None:
     else:
         sneak_miss = "[magenta](偷襲落空!)[/] " if ev.get("sneak") else ""
         lines.append(f"{sneak_miss}[grey62]{ev['attacker']} {mv}的攻擊被 {ev['defender']} 閃過了。[/]")
+    if ev.get("trauma"):          # R247 蓄力重擊:其餘傷害化成震傷,之後分回合發作
+        lines.append(f"[yellow]力道透入 {ev['defender']} 體內 —— 震傷將在接下來幾回合再造成約 {ev['trauma']} 點傷害。[/]")
     if ev.get("iron_absorbed"):   # R193 鐵布衫:物理傷害由體力代扣
         lines.append(f"[cyan]鐵布衫化去 {ev['iron_absorbed']} 點傷害(體力 −{ev['iron_absorbed']})[/]")
     if ev.get("status_applied"):

@@ -184,7 +184,7 @@ def test_monster_physical_resist_by_category_r128():
     for cid in ["skeleton", "draugr", "lich", "bandit", "wolf", "bear", "vampire_lord"]:
         assert phys(cid) == 0, f"{cid}(骨/肉/群戰紅線怪)須為 0"
     # R128b:base dremora/frost_troll 改與變體一致(物種一致性)。R37/R92 精英 oneshot 增幅檢查已降為資訊列
-    # (飽和假象·非紅線);真紅線=temper/fortify 不破 solo cap,不受影響(sim_assassin part① 全 0%)。
+    # (飽和假象·非紅線);首領戰的整體強度由 sim_burst 守(R247)。
     assert phys("dremora") == 10, "base dremora 對齊 dremora_lord=10"
     assert phys("frost_troll") == 20, "base frost_troll 對齊 bog_troll/frost_giant=20"
     # 召喚物(幽體/元素)也得物抗(R128 強化召喚師·sim_party 驗不 trivialize)

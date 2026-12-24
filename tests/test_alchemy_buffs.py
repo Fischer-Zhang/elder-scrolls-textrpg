@@ -1,12 +1,12 @@
 """R90/R91/R92 煉金增益軸補完 —— 餵飽 R30 限時增益藥引擎。
 R90:8 新材料(resist 三元素 + 中性 fattr/fskill)。R91:材料加厚至 4 效果 + 9 種安全增益。
 R92:依 R30「放開→必過 sim」開**攻擊向 fortify**(力量/blade/blunt/marksman/hand_to_hand/sneak/destruction)
-—— sim 證 solo cap 仍夾(秒殺 0%)、精英 oneshot hit-gated 無增、達貢 offense 牆不破(見 sim_assassin
+—— sim 證精英 oneshot hit-gated 無增、達貢 offense 牆不破(見 sim_assassin
 fortify-dosed 場景 + sim_builds destruction 探針)。
 
 🔴 紅線守門(R92 收斂):可釀增益池絕不含 `fskill_smithing` / `fskill_mysticism` —— 兩者皆「**永久逃逸**」
 類:喝藥當下做工藝 → 產物**永久留存、藥退仍在**(smithing→過頂 temper 永久武傷;mysticism→過強附魔永久),
-連 SOLO_SNEAK cap 都繞不過。其餘攻擊向 fortify(strength/武器/sneak/destruction)為**限時**且 solo 受
+連平衡守衛都管不到。其餘攻擊向 fortify(strength/武器/sneak/destruction)為**限時**且 solo 受
 絕對 cap 夾 → 已 sim 驗放行(見 sim_assassin fortify-dosed 場景)。
 """
 
@@ -18,7 +18,7 @@ from tesrpg.rng import RNG
 
 # 🔴 永久逃逸 → 絕不可釀:喝藥做工藝 → 產物永久(限時藥也救不回)。
 #   smithing fortify → 過頂 temper 永久武傷;mysticism fortify → 過強附魔永久(enchant_magnitude 讀 mysticism)。
-# (其餘攻擊向 fortify〔strength/武器技能/sneak/destruction〕為限時 + solo cap 夾,R92 經 sim 驗放行。)
+# (其餘攻擊向 fortify〔strength/武器技能/sneak/destruction〕為限時,R92 經 sim 驗放行;R247 起首領戰由 sim_burst 守。)
 _FORBIDDEN = {"fskill_smithing", "fskill_mysticism"}
 # ⚠ 這道鎖只管「藥水」。**附魔**(附魔選單「強化技能」可選鍛造 / 神秘,穿著時有效技能變高 → 淬鍊上限 / 配方門檻 / 附魔強度)同型的永久逃逸
 #   不在鎖定範圍 —— 已知限制,使用者 2026-12-09 拍板維持現狀(見 handoff §7);日後若要補,是另一個決定,不是這支測試漏了。
@@ -49,7 +49,7 @@ def test_no_ingredient_carries_a_forbidden_buff_kind():
 
 
 def test_brewable_pool_excludes_permanent_escape_kinds():
-    """🔴 紅線:可釀池絕不含「永久逃逸」kind(smithing→永久武傷·mysticism→永久附魔·連 solo cap 都繞不過)。"""
+    """🔴 紅線:可釀池絕不含「永久逃逸」kind(smithing→永久武傷·mysticism→永久附魔)。"""
     gd = get_gamedata()
     reachable = _reachable_buffs(gd)
     leaked = reachable & _FORBIDDEN

@@ -118,20 +118,20 @@ def test_run_battle_guard_replaces_block():
     assert any("guard" in keys for keys in _SEEN_MENUS)
 
 
-def test_stance_sneak_solo_cap_red_line():
-    """紅線:姿態攻擊稅走 damage_factor(倍率前)→ 偷襲對 solo 仍受夾(只會更低)。"""
+def test_stance_tax_also_applies_to_a_sneak_attack():
+    """姿態攻擊稅走 damage_factor(偷襲倍率之前)→ 偷襲那一擊同樣打折,架著盾偷襲不會比較划算。"""
     c = _warrior()
     c.skills["sneak"] = 100
-    c.active_effects.append({"kind": "guard_stance", "turns": 99})
     boss = combat.spawn_creature(gd, "ancient_dragon", RNG(1))
-    cap = boss.max_health * formulas.SOLO_SNEAK_DAMAGE_CAP_RATIO
-    worst = 0
-    for s in range(120):
-        combat._set_hp(boss, boss.max_health)
-        worst = max(worst, combat.resolve_attack(
-            c, boss, gd, RNG(s), sneak_attack=True,
-            damage_factor=formulas.GUARD_STANCE_DAMAGE_TAX)["damage"])
-    assert worst <= cap
+    boss.armor_rating, boss.resist = 0, {}
+
+    def total(factor):
+        out = 0
+        for s in range(60):
+            combat._set_hp(boss, boss.max_health)
+            out += combat.resolve_attack(c, boss, gd, RNG(s), sneak_attack=True, damage_factor=factor)["damage"]
+        return out
+    assert abs(total(formulas.GUARD_STANCE_DAMAGE_TAX) / total(1.0) - formulas.GUARD_STANCE_DAMAGE_TAX) < 0.03
 
 
 def _gs_tank():

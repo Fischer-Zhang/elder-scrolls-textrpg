@@ -231,7 +231,7 @@ def test_sim_assassin_really_faces_fear_casters_so_the_fix_is_not_a_no_op():
     casters = [cid for cid, c in gd.bestiary.items()
                if any((a.get("on_hit") or {}).get("status") in ("fear", "paralyze") for a in c.get("attacks", []))
                and f'"{cid}"' in src]
-    assert {"dremora_lord", "vampire_lord", "mehrunes_dagon"} <= set(casters), casters
+    assert "dremora_lord" in casters and len(casters) >= 3, casters           # R247:「首領必須 0%」的段落移除後,對手少了宗主與達貢
     hit = 0
     for seed in range(40):                                                   # 打 dremora_lord 時玩家至少有一次真的被控
         c = S.assassin()

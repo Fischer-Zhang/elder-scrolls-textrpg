@@ -37,19 +37,6 @@ def test_imbue_cast_sets_buff_and_adds_element():
     assert hi > lo                                            # 灌注加元素傷害
 
 
-def test_imbue_capped_on_sneak_solo_boss():
-    gd, c = _melee(blade=100, strength=100)
-    c.active_effects = [{"kind": "weapon_imbue", "element": "fire", "magnitude": 40, "turns": 5}]
-    boss = combat.spawn_creature(gd, "ancient_dragon", RNG(1))
-    cap = boss.max_health * formulas.SOLO_SNEAK_DAMAGE_CAP_RATIO
-    worst = 0
-    for s in range(200):
-        combat._set_hp(boss, boss.max_health)
-        ev = combat.resolve_attack(c, boss, gd, RNG(s), sneak_attack=True)
-        worst = max(worst, ev["damage"])
-    assert worst <= cap, (worst, cap)                        # 含灌注仍受 solo 偷襲夾限(紅線)
-
-
 # --- 治療師:戰地援護(ally-targeting)------------------------------------
 def test_ally_heal_in_battle_and_persists():
     gd, c = _melee(); c.spells.append("heal_other"); c.companions.append("sellsword")
@@ -126,7 +113,7 @@ def test_empower_aggregates_diminishing_not_sum():
 
 
 # --- 弓手:散兵武技(aimed / crippling)----------------------------------
-def test_aimed_shot_stronger_but_capped():
+def test_aimed_shot_is_stronger():
     gd, c = _melee(blade=0, weapon="hunting_bow")
     c.skills["marksman"] = 80
     def shot(aimed, seed):
@@ -134,14 +121,6 @@ def test_aimed_shot_stronger_but_capped():
         foe = combat.spawn_creature(gd, "bandit", RNG(seed)); foe.health = 999; foe.max_health = 999
         return combat.resolve_attack(m, foe, gd, RNG(seed), aimed=aimed)["damage"]
     assert sum(shot(True, s) for s in range(60)) > sum(shot(False, s) for s in range(60))   # 瞄準射更強
-    # sneak-solo 仍受夾(aimed 補傷在夾限之前)
-    boss = combat.spawn_creature(gd, "ancient_dragon", RNG(1))
-    cap = boss.max_health * formulas.SOLO_SNEAK_DAMAGE_CAP_RATIO
-    worst = 0
-    for s in range(150):
-        combat._set_hp(boss, boss.max_health)
-        worst = max(worst, combat.resolve_attack(c, boss, gd, RNG(s), sneak_attack=True, aimed=True)["damage"])
-    assert worst <= cap
 
 
 def test_volley_damage_factor_and_gating_r136():
@@ -178,7 +157,7 @@ def test_rapid_shot_extra_shot_param_r136():
 
 def test_hunters_eye_exploit_conditional_r136():
     """R136 獵手之眼(marksman_100 另一側取代平淡的 steady_aim):目標帶控場狀態 → 弓傷 +20%;
-    無控場 → 無加成;dot 刻意不觸發(附魔/塗毒不可自我點燃);偷襲對 solo 仍受夾。"""
+    無控場 → 無加成;dot 刻意不觸發(附魔/塗毒不可自我點燃)。"""
     from tesrpg.systems import mastery as M
     def dmg(status_kind, seed, choose=True):
         gd2, m = _melee(blade=0, weapon="hunting_bow"); m.skills["marksman"] = 100
@@ -193,18 +172,6 @@ def test_hunters_eye_exploit_conditional_r136():
     dotted = sum(dmg("dot", s) for s in range(80))
     assert exploited > base * 1.1                      # 控場中 → 有感加成
     assert dotted == base                              # dot 不觸發(同骰序 → 應相等)
-    # 偷襲 + exploit 對 solo 仍受夾(power_bonus 車道在夾前)
-    gd3, c = _melee(blade=0, weapon="hunting_bow"); c.skills["marksman"] = 100
-    M.choose(c, gd3, "marksman_100", "hunters_eye")
-    boss = combat.spawn_creature(gd3, "ancient_dragon", RNG(1))
-    boss.active_effects.append({"kind": "weaken", "magnitude": 0.3, "turns": 3})
-    cap = boss.max_health * formulas.SOLO_SNEAK_DAMAGE_CAP_RATIO
-    worst = 0
-    for s in range(150):
-        combat._set_hp(boss, boss.max_health)
-        boss.active_effects[:] = [{"kind": "weaken", "magnitude": 0.3, "turns": 3}]
-        worst = max(worst, combat.resolve_attack(c, boss, gd3, RNG(s), sneak_attack=True)["damage"])
-    assert worst <= cap
 
 
 def test_class_signature_spells():

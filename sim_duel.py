@@ -1,10 +1,10 @@
 """各 build 互鬥(duel)勝率 —— 非正典(遊戲無 PvP);純相對戰力探針。手動跑:PYTHONPATH=. python3 sim_duel.py
 
 ⚠ 重大保真度警告(數字只是好奇心,非平衡訊號):
-  - 遊戲**無 PvP**;戰鬥引擎是 PvE 不對稱設計。對 Character(非 solo-boss creature)**SOLO_SNEAK 夾不生效**
+  - 遊戲**無 PvP**;戰鬥引擎是 PvE 不對稱設計。對 Character(非 solo-boss creature)**首領戒心不生效**
     → 偷襲開場可達 ~468 傷(實測)一擊秒任何 build。故「埋伏(ambush)」對局退化成「誰先偷襲誰贏」。
   - 此處主表 = **正面對決(face-off)**:無回合1免費偷襲;潛行 build 仍可靠隱遁(vanish)中途重入潛行→
-    **無夾偷襲**(對 build 不受 solo 夾)→ 隱遁成功即可能一擊。先手以「半數對局各先手」公平化。
+    **偷襲不打折**(對 build 沒有首領戒心)→ 隱遁成功即可能一擊。先手以「半數對局各先手」公平化。
   - per-build policy 沿用 sim_builds(法師/戰法改讀對手 entity_resist);法師開場石肌、低血治療;戰士純輸出。
     本檔沒有改寫的構築(徒手 / 重盾 / 束縛騎士 / 聖騎士)直接用 sim_builds 的政策與姿態設定;不帶藥水(同上述原有構築);
     搏命連斬在互鬥中不使用(其還擊走怪物招式表,見 sim_builds._want_reckless)。
@@ -132,7 +132,7 @@ def winrate(nameA, nameB, n=200, ambush=False):
 if __name__ == "__main__":
     names = list(S.BUILDS)
     print("== build 互鬥勝率矩陣(face-off·無開場偷襲·先手公平化·n=200;列=攻方 A vs 欄=B)==")
-    print("   ⚠ 非正典(無 PvP);對 build 無 SOLO_SNEAK 夾 → 隱遁→偷襲可一擊。對角=鏡像(~50%)。")
+    print("   ⚠ 非正典(無 PvP);對 build 沒有首領戒心 → 隱遁→偷襲可一擊。對角=鏡像(~50%)。")
     w = max(len(n) for n in names) + 1                      # 欄寬依最長構築名
     print(f"  {'A \\\\ B':{w}}" + "".join(f"{n:>{w}}" for n in names))
     for a in names:

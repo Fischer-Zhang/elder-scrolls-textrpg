@@ -392,19 +392,6 @@ def test_storm_blade_applies_stagger_rider():
     assert seen
 
 
-def test_elemental_blade_rider_does_not_break_solo_cap():
-    """🔴 rider 非 burst:焰刃對 solo boss 開場偷襲單擊仍受 SOLO_SNEAK 夾(imbue 傷害在夾之前·DoT 另計)。"""
-    import tesrpg.formulas as F
-    gd = get_gamedata()
-    c = _battlemage_with_blade(gd, "flame_blade")
-    c.skills["blade"] = 100
-    boss = combat.spawn_boss(gd, "mehrunes_dagon", RNG(1))
-    hp0 = boss.health
-    combat.resolve_attack(c, boss, gd, RNG(1), sneak_attack=True)
-    cap = boss.max_health * F.SOLO_SNEAK_DAMAGE_CAP_RATIO
-    assert hp0 - boss.health <= cap + 1
-
-
 def test_bound_weapon_ignores_weapon_imbue_no_double_dip():
     """束縛兵刃走元素分支,不讀物理分支的 weapon_imbue 加成 → 零雙吃(加不加灌注傷害相同)。"""
     def dmg(with_imbue):
@@ -434,20 +421,17 @@ def test_bound_weapon_no_stack_on_recast():
     assert len([e for e in c.active_effects if e["kind"] == "bound_weapon"]) == 1
 
 
-def test_bound_weapon_sneak_still_capped_on_solo_boss():
-    """🔴 紅線:束縛兵刃(法系近戰)偷襲 solo boss 仍受 SOLO_SNEAK_DAMAGE_CAP_RATIO 夾限。"""
-    from tesrpg import formulas
+def test_bound_weapon_sneak_meets_boss_wariness_too():
+    """束縛兵刃的偷襲和真武器同一條規則:對首領吃「首領戒心」(R247)。"""
     gd, c = _caster()
     c.spells.append("bound_sword")
     c.skills["conjuration"] = 100
     c.skills["sneak"] = 100
     magic.cast(c, gd, "bound_sword", RNG(0), battle={"allies": []})
-    solo_tid = next(t for t, d in gd.bestiary.items() if d.get("solo"))
-    for i in range(60):
-        boss = combat.spawn_creature(gd, solo_tid, RNG(i))
-        cap = boss.max_health * formulas.SOLO_SNEAK_DAMAGE_CAP_RATIO
-        ev = combat.resolve_attack(c, boss, gd, RNG(i), sneak_attack=True)
-        assert ev["damage"] <= cap + 1          # 偷襲開場單擊永不超夾限
+    solo_tid = next(t for t, d in gd.bestiary.items() if d.get("solo") and combat.wariness(combat.spawn_creature(gd, t, RNG(1)), gd))
+    boss, mob = combat.spawn_creature(gd, solo_tid, RNG(1)), combat.spawn_creature(gd, "bandit", RNG(1))
+    on_boss, on_mob = (combat.resolve_attack(c, f, gd, RNG(2), sneak_attack=True)["sneak"] for f in (boss, mob))
+    assert 1.0 < on_boss < on_mob
 
 
 def test_ward_consumes_and_absorbs():

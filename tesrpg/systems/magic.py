@@ -1363,7 +1363,8 @@ def tick_effects(entity, gamedata=None) -> list[str]:
             dmg = _scaled_damage(e["magnitude"], mult)
             if dmg > 0:
                 entity.health = max(0, entity.health - dmg)
-                msgs.append(f"{name}受到 {dmg} 點{_ELEMENT_CN.get(e.get('element'), '')}持續傷害。")
+                msgs.append(f"{name}體內的震傷發作,受到 {dmg} 點傷害。" if e.get("element") == "trauma" else
+                            f"{name}受到 {dmg} 點{_ELEMENT_CN.get(e.get('element'), '')}持續傷害。")
         elif e["kind"] == "regen":
             mx = getattr(entity, "max_health", None)
             if mx is not None:

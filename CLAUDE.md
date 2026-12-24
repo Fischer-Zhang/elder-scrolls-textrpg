@@ -19,6 +19,7 @@ PYTHONPATH=. python3 sim_assassin.py      # 平衡回歸模擬(改戰鬥常數�
 PYTHONPATH=. python3 sim_reckless.py      # 搏命連斬群戰/終王牆守衛(R191;改戰鬥常數或搏命參數後跑,約 3 分鐘,⚠ 即警示;R238 起只有強度過頭 / 破牆線 / 節點被支配才 ⚠,「輸給皆不選」「相當性」只標 ℹ)
 PYTHONPATH=. python3 sim_monk.py          # 徒手 100 崩勁釋放/鐵布衫群戰/終王牆守衛(R193;改徒手/失衡/崩勁參數後跑,約 1 分鐘,⚠ 即警示;R238 起只有強度過頭 / 破牆線才 ⚠,「輸給皆不選」只標 ℹ)
 PYTHONPATH=. python3 sim_blunt.py         # 鈍器 100 橫掃/蓄力重擊守衛(R245;終王不比使用者接受時更鬆、兩側各有主場;改鈍器/傷害/護甲/體力參數後跑,約 30 秒,⚠ 即警示)
+PYTHONPATH=. python3 sim_burst.py         # 首領戰守衛(R247;只有後期能秒殺、整場不超過最強近戰、終王沒有變好打;改偷襲/鈍器/傷害/首領血量後跑,約 10 秒,⚠ = 平衡跑掉 → 列給使用者並附解法)
 PYTHONPATH=. python3 sim_dungeon.py       # 整趟地城全清+boss 與終王牆守衛(R194;改一氣呵成/殺勢回體/體力公式後跑,約 30 秒,⚠ 即警示;單場 sim 看不到體力壓力;`python3 sim_dungeon.py dist [n]` = 體力分布量測〔R235;只印不改邏輯,約 20 秒·4 進程,體力曲線改版前後各量一次對照〕)
 PYTHONPATH=. python3 sim_flee.py          # 運動 50 健步如飛脫身加成守衛(R195;整趟地城最後一搏逃跑政策,量死亡/逃走/通關 vs 節氣,約 1 分鐘,⚠ 即警示;逃跑原不在其他 sim 路徑)
 PYTHONPATH=. CMP_N=120 python3 sim_conj_sides.py   # 召喚系三節點「兩側」分情境對照(R203 後;手動工具·print-only·不接 check.sh·約 8 分鐘):確認每節點兩個選項差距不大、各有選擇理由(被支配 = 沒有理由);須在倉庫根目錄跑
@@ -57,7 +58,9 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 - **現實邏輯優先於平衡**(R138b 使用者鐵令):機制的字面數值關係不得違反物理/主題直覺(如盾防元素>防物理、布甲>鐵甲、火燒治癒);**即使端到端數學能自圓、平衡實測更好看,違反直覺的設計一律推翻或先問使用者**——平衡在現實邏輯的框架內調,不得反過來(先例:重盾元素卸力恆≤物理,知情接受 gauntlet 100→0% 回落;同族:R45/R115 誓福按原典)。
 - **成長/夾限只用 `base_skill()/base_attr()`**;裝備/吸血鬼/斯庫瑪/狼人/里程碑/**達貢之力**加成走獨立疊加層,**絕不寫回 base**。
 - **任何改動 `char.equipped`(穿/卸/丟/賣)後必 `stats.recompute_max_resources(char, gamedata)`**(務必帶 gamedata,否則 fortify 視為 0)。
-- **改任何戰鬥/施法/刺客/附魔常數 → 必跑 `sim_assassin.py`**,守 `SOLO_SNEAK_DAMAGE_CAP_RATIO`(偷襲不秒 solo boss)、群體規模反制、**fear/paralyze solo boss 機率減免**(`SOLO_CONTROL_RESIST_CHANCE`;R44 改為機率抵抗,非完全免疫)等紅線。
+- **改任何戰鬥/施法/刺客/附魔常數 → 必跑 `sim_assassin.py` 與 `sim_burst.py`**,守群體規模反制、**fear/paralyze solo boss 機率減免**(`SOLO_CONTROL_RESIST_CHANCE`;R44 改為機率抵抗,非完全免疫)與下一條。
+- **不設單擊上限,用平衡處理**(使用者鐵令,R247;取代早期的「單體首領須存活」):爆發過頭時不得用「一擊最多打掉 X% 血」「至少要 N 下」這類鎖。守的是整體:只有後期構築能一擊打死滿血首領;首領戰的整體表現不得明顯超過最強的近戰構築;終王勝率不得上升(`sim_burst.py` / `sim_blunt.py`)。
+- **抓到平衡問題 → 列給使用者,同時附上量過的解法**(使用者 2026-12-24),由他決定;不自行削弱,也不自行改守衛的接受值。
 - **所有控場(fear/paralyze/stagger/slow/weaken)施加一律走 `magic.apply_control`**(R44 單一決策點:硬控去重 + 玩家 willpower/solo BOSS 機率抵抗 + 軟控照施);**絕不**就地 `active_effects.append({"kind":控場})`。
 - **狀態讀取一致(R190)**:任何「對目標狀態有加乘」的程式(獵手之眼、看破…)一律呼叫 `combat.afflicted(target, kinds)`,**不得**自掃 `active_effects`、不得讀來源/回合數/自訂標記;新增控場來源一律走 `magic.apply_control`(applied/blocked 皆留「餘韻」echo、resisted 不留)。餘韻只供讀取,命中減益/失能/tick/驅散邏輯不得讀它。同一狀態不得因來源不同(t1/t2、誰施加)而被不同對待;buff 同理(讀取端不得依賴來源給的回合數)。
 - **名聲 / 惡名各管各的(2026-12-09,使用者「確立兩軸各管各的」)**:任何讀數不得把名聲與惡名相減 / 互比(NPC 態度只看交情與陣營,兩軸各走各自的反應話題)。只有兩個有意的共同結算點:九神賜福閘 `divines.can_bless`(Oblivion 原典例外)與買價 `renown.price_factor`;新增讀數相抵 → `tests/test_axes_independent.py` 紅燈,先問使用者,不改測試。
@@ -93,6 +96,7 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 ## 子系統鐵律索引(本體見 handoff §3 `R##`;標籤:`re-sim`=重跑 sim、`recompute`、`migrate`=ensure_*、`save`=存檔相容)
 
 > 每列是**索引摘要**(函式/檔案/紅線重點)。完整條文在 handoff.md §3 `### R##`;瘦身前全表見 git `7ec6d2c:CLAUDE.md`。**新增 R## 時:handoff §3 寫本體、此表加一列 ≤120 字摘要(不以「…」結尾、編號遞增接表尾),兩處一起改**;`tests/test_docs_hygiene.py` 守這條並與 handoff 標題對帳。
+> ⚠ **R247 起沒有單擊上限**:下表較早各列裡的「solo 秒殺 0%」「solo 夾」紅線都已由鐵律總則「不設單擊上限,用平衡處理」取代。
 
 | R## | 一行要旨 | 標籤 |
 |---|---|---|
@@ -136,14 +140,14 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 | R38 | speechcraft 功能化身份(混合:社交問題解決者 + 戰場號令) | save |
 | R39 | 使用者點名兩改:block 盾反 + empower 遞減疊加曲線；🔴 流程教訓:平衡取捨必先問使用者(審查建議的「MAX 封 20%」曾自行套用被糾正,已還原) | re-sim |
 | R40 | 弓手散兵戰技:由「裝弓即免費」改為 marksman 里程碑解鎖；🔴 散兵走位複用 vanish、拔掉 can_vanish(sneak 25)閘,但保留 vanish_used<vcap 與 vanish_chance 三道煞車 | save |
-| R41 | 雙手武器握法系統 + 鈍器 mace/axe 分流；🔴 三提交每個跑 sim_assassin byte-identical(刺客匕首非 mace/axe、不持 2H/重盾);solo 夾/85% 甲夾/麻痺免疫全守 | re-sim, save |
+| R41 | 雙手武器握法系統 + 鈍器 mace/axe 分流；🔴 三提交每個跑 sim_assassin byte-identical(刺客匕首非 mace/axe、不持 2H/重盾);85% 甲夾/麻痺免疫全守 | re-sim, save |
 | R42 | 反傷流功能化:反傷吃 raw(解耦護甲)+ 荊棘附魔身份；🔴 不夾(使用者拍板),靠物理限定/盾反體力閘/物理敵 raw 小自然守;日後加 raw>~300 的物理敵須重評估加夾 | re-sim |
 | R43 | 怪物攻擊多樣化:多攻擊模式曲目 + on_hit 控場放寬(全控)；🔴 雙軌防禦:on_hit 在 if hit: 內→落空連控帶傷全免(閃躲第一道·通用) | re-sim, save |
 | R44 | BOSS 控場「機率減免」+ 控場施加集中化(magic.apply_control)；🔴 取代 R31/R15「solo 完全免疫」;過強再加 solo 控場時程上限或調 SOLO_CONTROL_RESIST_CHANCE | re-sim, save |
 | R45 | 戴德拉誓福引擎 + 神殿任務(首位親王 阿祖拉;之後每位親王純 JSON 加)；🔴 誓福不碰 sneak/武傷、strength≤達貢;boss solo+raw、硬控≤0.30/turns1 | recompute, save |
 | R46 | Wabbajack 命中隨機混沌效果(瘋神謝歐格拉斯神器)；🔴 複用 helper + 直接賦值非遞迴:回火絕不呼叫 resolve_attack、硬控走中央 helper、solo 受夾;玩家不可鍛造(測試鎖) | re-sim |
 | R47 | 灰狐面具 talk_down_cap + 盜賊神器換手(使用者點名:盜賊公會神器改灰狐面具〔提高可協商罰金〕·骷髏鑰改 Noct…；🔴 back-compat 無源回 {} | save |
-| R48 | 秩序之劍 order 附魔:移除傷害變異(Jyggalag 神器)；🔴 非 order 武器走原 rng.roll(byte-identical);always-max 在 solo 偷襲夾之前,solo 仍受夾、永不秒殺 | re-sim |
+| R48 | 秩序之劍 order 附魔:移除傷害變異(Jyggalag 神器)；🔴 非 order 武器走原 rng.roll(byte-identical);sword 沒有偷襲專精加成(solo 夾已由 R247 取消) | re-sim |
 | R49 | 戴德拉神殿線末位親王 Hermaeus Mora(禁忌真知)+ Oghma 無限祕典三徑機制(17 親王全集)；🔴 未碰 combat/formulas、誓福 fixtures boons=[] → byte-identical;零新存檔欄 | recompute, save |
 | R50 | 血月詛咒深化:吸血鬼/狼人(月相 + 主動獸性 + 識破圍捕)；🔴 平衡:滿月只給可用性/時程·圍捕用既有 city_guard → byte-identical | re-sim, save |
 | R51 | 詛咒巢穴與同類:吸血鬼隱穴 + 狼人巢穴(安全區·同類 NPC·招募 kin)；🔴 安全區:巢穴非城/鎮 → _curse_manhunt 天然不觸發(零改 R50) | re-sim, save |
@@ -199,7 +203,7 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 | R101 | 名聲/惡名變活的社交軸(~~位移態度~~〔2026-12-09 取代:兩軸各管各的,見鐵律總則〕+ 社交 + 經濟)；🔴 零新存檔欄;tier-0 no-op;不重複 R84 crime 惡名軸;反套利地板恆守 | save |
 | R102 | 徒手技能深化:失衡疊層→徒手傷害遞增+兩段擊倒(使用者三拍板)；🔴 三 hook 全閘 hand_to_hand;per-enemy 層、控場走 apply_control、ramp 不餵 sneak_mult;終王 dagon 牆守 | re-sim, save |
 | R103 | 徒手失衡 gated:里程碑解鎖(hand_to_hand 25)+輕裝武僧(不穿重甲)；🔴 門檻只認 base_skill、獸形排除;改 opt_id+kind→ensure_mastery_choices 退舊選 pending | re-sim, save |
-| R104 | 實用/幻術魔法軸:讓魔法首次在戰鬥外有意義(魅惑/隱形/安撫/羽落/偵知)；🔴 隱形偷襲首擊仍受 SOLO_SNEAK 夾(專測)、calm solo 免疫、絕不寫 base;加實用法術純改 spells.json(5 新 kind) | re-sim, save |
+| R104 | 實用/幻術魔法軸:讓魔法首次在戰鬥外有意義(魅惑/隱形/安撫/羽落/偵知)；🔴 隱形偷襲首擊照常吃首領戒心(R247)、calm solo 免疫、絕不寫 base;加實用法術純改 spells.json(5 新 kind) | re-sim, save |
 | R105 | 召喚師深化:召喚物角色定位 + 各自行動模式 + 元素被動 + 隨召喚主成長(冷系統審計 → 使用者逐步拍板)；🔴 無嘲諷者短路不擲 rng) | re-sim, save |
 | R106 | 召喚師深化 II:角色擴展+里程碑重設計+施法/指揮/死靈(承 R105)；🔴 刺客不召喚/不束縛→sim_assassin byte-identical;sim_party 守 dagon 720 終王 0% 牆、無 stalemate | re-sim, save |
 | R107 | 九神信仰:單槽限時祝福 + 德行閘 + 朝聖贖罪(9 reach + 2 kill 試煉 → 帝都,可重複)；🔴 刻意反轉 R84「惡名終身」(使用者拍板唯一例外):clear_infamy 歸零惡名,bounties 不清 | re-sim, save |
@@ -213,7 +217,7 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 | R114C | 經濟 QoL 批次:賣貨/倉庫/連煉/連訓/直達旅店/城區連逛(UI/UX 審計 包C)；🔴 城區連逛(唯一結構改動):_stay_district 只在 not died 設、迭代基數不變(1 dispatch/圈);確認門檻只是安全閘 |  |
 | R114D | 長途旅行:BFS 沿路自動趕路(UI/UX 審計 包D·收尾)；🔴 rng 等同手動逐跳(route 零 rng、每跳 world.travel 抽同序);route_to 只經 is_visible;遇襲即停不硬拖傷兵 |  |
 | R115 | 九神深線:神之選民試煉 + 永久神性誓福(首位 阿卡托什·R45 引擎複用)；🔴 使用者鐵令:加成按原典神格設計,破 R45 紅線只通知由使用者定奪〔記憶 [[boons-follow-canon-notify-on-redline]]〕 | save-safe |
-| R116 | 幸運功能化:傷害骰下界抬升 + 瓦巴賈克回火化險(天命影響數值浮動與隨機效果)；🔴 上界 HI=1.15 永不動(骰在偷襲倍率 + solo 夾前,solo 秒殺仍絕對夾);luck≤40 不擲 rng,base-40 中性 | re-sim |
+| R116 | 幸運功能化:傷害骰下界抬升 + 瓦巴賈克回火化險(天命影響數值浮動與隨機效果)；🔴 上界 HI=1.15 永不動(骰在偷襲倍率前);luck≤40 不擲 rng,base-40 中性 | re-sim |
 | R117 | 敵方反傷:秩序騎士「灰潮的反噬」(物理反傷·懲罰爆發/秒殺)；🔴 直接扣血非遞迴(不觸發玩家 thorns → 無環),reflect==0 短路 byte-identical;只懲罰物理爆發,無 build 被 wall | re-sim |
 | R118 | 變化系功能化:負重控場線+破盾反震(石膚反擊 shield_recoil)；🔴 校準 ≤0.3 恆等舊 flat 0.15(slow byte-identical);反震限作用中護膚盾被物理擊中,走 apply_control 非遞迴 | re-sim |
 | R119 | 秘術功能化:非元素魔法傷害法術線(consistency 破抗身份)+里程碑支撐；🔴 sim_builds 新 make_arcanist:達貢 720 offense 牆守(arcanist 0%);利基獨一、非 trivialize | re-sim |
@@ -225,7 +229,7 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 | R125 | UI/UX 打磨批次:導航/自動趕路+戰鬥可讀性+新手清晰(Theme 1+3+4)；🔴 導航走 _quest_target_location_set(route_to 只經 is_visible);戰鬥標籤保 {s,good} 形狀 | save-safe |
 | R126 | 戰鬥中喝藥:回合制用藥(近戰/潛行終獲中場續戰)；🔴 sim 驗:法系 offense 牆完整守(帶 8 治療仍 out-DPS 不了達貢 720);近戰 vs 達貢軟化但在既有吸血鬼附魔範圍內,治療固定回 50 | re-sim, save-safe |
 | R127 | 物理抗性正規化+達貢真身(pen-免疫物理牆)；🔴 玩家物抗 cap 拍板 25%(知情:4-bandit 死亡 60→25%,軟化 R71 仍存風險);test_player_cap_keeps_group_risk_real_r71 | re-sim, save |
-| R128 | 全怪物物理抗性:按適合程度填入 41 怪(幽體/構造/元素/厚甲/魔神/骨血肉分級)；🔴 sim_assassin byte-identical(solo boss 被 SOLO_SNEAK cap 夾 0%);R128b 物種一致 | re-sim, content |
+| R128 | 全怪物物理抗性:按適合程度填入 41 怪(幽體/構造/元素/厚甲/魔神/骨血肉分級)；🔴 sim_assassin byte-identical;R128b 物種一致 | re-sim, content |
 | R129 | 同伴深化:同伴變「類玩家角色」(屬性+技能+裝備驅動戰力)+裝備槽戰利品 sink+戰術傾向；🔴 鐵律:同伴戰力走共用玩家公式、生成時烘焙;武器技能夾 ≤80;單同伴孤立牆 0%(sim_party) | re-sim, save |
 | R130 | 同伴收尾:血僕/同窩戰士專屬支線+忠誠頂點+fortify_skill 護甲平價；🔴 byte-identical 對新玩家層是空證據(fight_solo_companion 未套頂點);ally_regen 頂點單刷達貢,使用者拍板接受 | re-sim, content |
 | R131 | 元素抗性算法改分兩段(元素層×魔抗層):修「元素+魔抗疊過100歸零」硬牆；🔴 終王牆守:solo 元素法師 vs 達貢/dagon_true=0%;fused(R78)可元素法師 solo=刻意軟化 | re-sim |
@@ -246,7 +250,7 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 | R146 | 地城互動深化:第三種互動格 FEATURE；🔴 shrine 安全池(guard 強制):fortify_attribute 排 strength、fortify_skill 排武器/sneak/resist_element,≤單瓶上界 | content |
 | R147 | 運動樹身份化:「調息」續戰(耗一回合換回體·主動招牌招式)；🔴 自動解除 guard_stance/shield_wall(不能持盾喘息=防無限姿態關鍵閘);耗一回合=不攻擊=唯一成本閘 | re-sim |
 | R148 | 血族↔獵群宿仇接進 R96 敵意引擎(選邊詛咒血脈的世界後果)；🔴 加公會宿仇純改 factions.json rivals(對稱雙向) | content |
-| R149 | 元素刃三術招牌狀態:焰刃引燃/霜刃凍麻/雷刃踉蹌；🔴 rider 非 burst→不碰 solo 偷襲夾(專測單擊夾 10<<410)、不破終王牆(戰法師持焰刃 vs dagon720=0/20);soft 控僅減命中非 lock | re-sim |
+| R149 | 元素刃三術招牌狀態:焰刃引燃/霜刃凍麻/雷刃踉蹌；🔴 rider 非 burst→不破終王牆(戰法師持焰刃 vs dagon720=0/20);soft 控僅減命中非 lock | re-sim |
 | R150 | 修 R129 同伴戰術傾向:build-id 誤比對+游擊先點治療者；🔴 sim 不設 companion_build→tactic 恆 None(byte-identical);test_companion_tactics 證非空測 | save-safe |
 | R151 | 地城 FEATURE 內容擴充:模板 6→26+鋪進 26 座泛用地城；🔴 加特色格純改 dungeon_features.json(shrine 守安全池)+dungeons.json opt-in;隨地城重生勿加持久旗標 | content |
 | R152 | 幻術「狂亂」frenzy:借刀殺人的攻擊向控場(illusion 招牌未交付)；🔴 守 rng.choice([]) IndexError;敵 vs 敵純傷害(resolve_attack 全 _is_player-gated,無環) | re-sim |
@@ -343,8 +347,9 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 | R242 | 潛行 100 功能化:影刃→「割喉」戰技(≤60% 血處決·首領只重施踉蹌+流血·無血肉不可)/ 踏影→「潛伏」(安靜動作+維持檢定);🔴 首領零傷害數字·新耗體登記 R233 | re-sim, save-safe |
 | R243 | 敏捷差軟上限:命中的敏捷差改攻守對稱軟上限(25 點內線性、之後漸近 ±0.15;元素 / 物理同規則);🔴 R71 紅線拆兩段(敏捷 55 / 100);調常數跑 sim_assassin + sim_builds | re-sim |
 | R244 | 節點設計 skill `/design-node`:現況腳本→量測→出方案→顧問、Fable 各審一次→使用者選;🔴 拍板前不改遊戲程式·Fable 限每節點第一版紙面一次 |  |
-| R245 | 鈍器 100 功能化:破甲重錘→「橫掃」(主目標全傷·旁及 2 名半傷)/ 震盪一擊→「蓄力重擊」(舉一回合·下一擊 ×2.5);兩側不限次;🔴 終王變鬆=使用者知情接受,sim_blunt 守 | re-sim, save-safe |
+| R245 | 鈍器 100 功能化:破甲重錘→「橫掃」(主目標全傷·旁及 2 名半傷)/ 震盪一擊→「蓄力重擊」(舉一回合·下一擊 ×2.5〔R247 改 ×1.5+震傷 ×1〕);兩側不限次;🔴 終王變鬆=使用者知情接受,sim_blunt 守 | re-sim, save-safe |
 | R246 | 對抗審查 skill `/adversarial-review`:審查包+逐行改壞兩支腳本→派一位 reviewer(Sonnet·worktree)→重現得了才修;🔴 改動要先推送才派 |  |
+| R247 | 取消所有單擊上限(偷襲 0.40·衝鋒 0.45),改用平衡:首領戒心 `SOLO_WARINESS`(偷襲加成 ×0.7)+ 重擊拆成當下與震傷;🔴 sim_burst 守整體,不得再加鎖 | re-sim |
 
 ## 自動提交閘門 / 換 session 前檢查表
 

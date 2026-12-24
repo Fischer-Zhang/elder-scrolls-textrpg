@@ -20,7 +20,7 @@ color: purple
 - 不改檔、不跑指令、不呼叫其他代理。
 
 ## 專案紅線速查(動到就要點名)
-- 偷襲秒殺 solo BOSS 必須仍為 0%(`SOLO_SNEAK_DAMAGE_CAP_RATIO`)。改戰鬥、施法、刺客、附魔常數,必須重跑 `sim_assassin.py`。
+- 不設單擊上限,用平衡處理(R247,使用者鐵令):不建議「一擊最多打掉 X% 血」這類鎖;首領戰的整體強度由 `sim_burst.py` 守。改戰鬥、施法、刺客、附魔常數,必須重跑 `sim_assassin.py` 與 `sim_burst.py`。
 - 控場一律走 `magic.apply_control`,不可就地 append 控場效果。
 - 成長與夾限只用 `base_skill()` / `base_attr()`;裝備等加成走獨立層,不寫回 base。
 - 存檔向後相容:新欄位給 dataclass 預設;新技能走 `progression.ensure_all_skills`。

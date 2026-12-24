@@ -21,8 +21,8 @@
              (體力折減〔原 R141 力竭 ×0.5,R235 併入凸曲線〕是同型先例,但那個先乘後夾;超重是先夾後乘);
       入場潛行   `combat.stealth_approach_chance`(選單預覽與 `try_stealth_approach` 實擲共用)在 `formulas.stealth_approach_chance` 的
              [0.05, 0.97] 夾限之後再減,不低於 0.05;
-      偷襲傷害   `combat.resolve_attack` 的偷襲命中在 solo 偷襲夾(`SOLO_SNEAK_DAMAGE_CAP_RATIO`)**之後**才乘 (1 − 偷襲項)(打首領時夾限本來就咬住,
-             先乘會被吞掉);`combat.estimate_sneak_damage`(偵查預估)同位置同乘數 → 預覽 = 實擲。只乘偷襲命中、不碰普攻;獨立於穿戴護甲重量折扣
+      偷襲傷害   `combat.resolve_attack` 的偷襲命中在最後才乘 (1 − 偷襲項);`combat.sneak_damage_range`(偵查預估)
+             直接跑 resolve_attack → 預覽 = 實擲。只乘偷襲命中、不碰普攻;獨立於穿戴護甲重量折扣
              (`formulas.armor_sneak_mult_factor`,「無聲披掛」只免護甲噪音,不免背包超重)。
   ‧ 沒超重 = 每個讀取端拿到恆等值(×1.0 / −0.0)→ 呼叫端逐位元組同舊。sim 構築只佔容量 2%~20% → 所有 sim 基準不動。
   ‧ 只有玩家;戰利品仍無上限入袋(靠懲罰自限);房產倉庫與同伴裝備不計重(玩家的減重出口)。
@@ -39,7 +39,7 @@ TRAVEL_MAX = 1.0     # u = 1:旅行時間 +100%
 FATIGUE_MAX = 2.0    # u = 1:戰鬥 / 施法體力消耗 ×(1 + 2) = ×3
 FLEE_MAX = 0.60      # u = 1:逃跑 / 潛行撤退成功率 −0.60(夾回既有下限)
 APPROACH_MAX = 0.60  # u = 1:入場潛行成功率 −0.60(後減,夾回既有下限 APPROACH_FLOOR;2026-12-03 使用者「入場潛行選甲」)
-SNEAK_DAMAGE_MAX = 0.60  # u = 1:偷襲傷害 ×(1 − 0.60) = ×0.40(solo 偷襲夾之後才乘;同日使用者追問「為什麼偷襲傷害不動?」→ 一起吃超重)
+SNEAK_DAMAGE_MAX = 0.60  # u = 1:偷襲傷害 ×(1 − 0.60) = ×0.40(最後才乘;同日使用者追問「為什麼偷襲傷害不動?」→ 一起吃超重)
 HIT_MAX = 0.30       # u = 1:命中 −0.30(後減,夾 HIT_FLOOR)
 EVASION_MAX = 0.60   # u = 1:閃避 ×(1 − 0.60) = ×0.40
 HIT_FLOOR = 0.05     # 與 `_hit_chain` 的踉蹌 / 遲緩 / 凍麻同一個後減下限
@@ -136,7 +136,7 @@ def approach_penalty(char, gamedata) -> float:
 
 
 def sneak_damage_mult(char, gamedata) -> float:
-    """偷襲傷害乘數(`combat.resolve_attack` 偷襲命中在 solo 偷襲夾之後乘;`estimate_sneak_damage` 同):沒超重 1.0。"""
+    """偷襲傷害乘數(`combat.resolve_attack` 偷襲命中在最後乘;`estimate_sneak_damage` 同):沒超重 1.0。"""
     u = unit(overload(char, gamedata))
     return 1.0 - SNEAK_DAMAGE_MAX * u if u else 1.0
 

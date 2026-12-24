@@ -3,7 +3,7 @@
 機制(使用者 2026-11 拍板「以攻對攻」,第二記係數 0.6):主動戰技——對同一目標連斬兩記(第 2 記 ×0.6),另耗 30 體力;
 連斬後目標若沒倒下且能行動 → 立刻趁隙還擊你一記,這一記你的閃避歸零、格擋姿態/盾牆卸力與格擋反擊不計
 (閃過才有的閃身反打/殘影也不觸發、不練雜技)。被恐懼/麻痺/狂亂的目標不還擊。
-🔴 紅線:每記 sneak_attack=False(永不吃偷襲倍率 → 不碰 SOLO_SNEAK 夾)、走 resolve_attack(照吃護甲/物抗);
+🔴 紅線:每記 sneak_attack=False(永不吃偷襲倍率)、走 resolve_attack(照吃護甲/物抗);
    `overextended` 只存在於那一記還擊之內(不跨回合/不入常駐,例外也不殘留);未選 → 零 rng、既有構築 byte-identical。"""
 import io
 from rich.console import Console

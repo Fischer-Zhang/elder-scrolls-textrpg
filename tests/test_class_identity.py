@@ -74,16 +74,20 @@ def test_resonant_strike_adds_element_dot_single_use():
     assert not any(e["kind"] == "resonance" for e in c.active_effects)  # 單次用後移除
 
 
-def test_resonant_strike_respects_solo_clamp():
-    # 🔴 即便 resonance magnitude 巨大,solo boss 開場偷襲仍被夾、不死
-    c = _char("battlemage", blade=80); c.weapon = "steel_sword"
+def test_resonant_strike_is_not_multiplied_by_sneak():
+    """共鳴的加傷加在尾端:偷襲或普攻都只多那個數字,不會被偷襲倍率放大(R247 起首領沒有單擊上限,靠這條守住)。"""
     boss = next(t for t in gd.bestiary if gd.bestiary[t].get("solo"))
-    sb = combat.spawn_creature(gd, boss, RNG(3))
-    c.active_effects.append({"kind": "resonance", "element": "fire", "magnitude": 99999,
-                             "dot_magnitude": 4, "dot_turns": 3, "turns": 2})
-    ev = combat.resolve_attack(c, sb, gd, RNG(5), sneak_attack=True)
-    assert ev["damage"] <= sb.max_health * formulas.SOLO_SNEAK_DAMAGE_CAP_RATIO + 1
-    assert sb.health > 0
+
+    def extra(sneak):
+        out = []
+        for magnitude in (0, 30):
+            c = _char("battlemage", blade=80, sneak=80); c.weapon = "steel_sword"
+            foe = combat.spawn_creature(gd, boss, RNG(3)); foe.resist = {}; foe.health = foe.max_health = 10 ** 6
+            c.active_effects.append({"kind": "resonance", "element": "fire", "magnitude": magnitude,
+                                     "dot_magnitude": 4, "dot_turns": 3, "turns": 2})
+            out.append(combat.resolve_attack(c, foe, gd, RNG(5), sneak_attack=sneak)["damage"])
+        return out[1] - out[0]
+    assert abs(extra(True) - extra(False)) <= 1 and extra(False) >= 25
 
 
 def test_mana_on_hit_restores_magicka_and_neutral():
@@ -222,16 +226,18 @@ def test_triage_discounts_heal_and_consumes():
 
 
 # --- assassin: 致命烙印 ----------------------------------------------
-def test_deathmark_opener_immune_solo_clamp_holds():
-    c = _char("assassin", sneak=90, blade=90); c.weapon = "steel_dagger"
-    mastery.choose(c, gd, "sneak_50", "deathmark")
-    boss = next(t for t in gd.bestiary if gd.bestiary[t].get("solo"))
-    sb = combat.spawn_creature(gd, boss, RNG(6))
-    sb.active_effects.append({"kind": "deathmark", "turns": 4})   # 已標記
-    ev = combat.resolve_attack(c, sb, gd, RNG(2), sneak_attack=True)
-    # 🔴 開場偷襲:not sneaking 守門 → 破甲不生效 → solo 夾限仍夾、不死
-    assert ev["damage"] <= sb.max_health * formulas.SOLO_SNEAK_DAMAGE_CAP_RATIO + 1
-    assert sb.health > 0
+def test_deathmark_does_not_help_the_opening_sneak_attack():
+    """致命烙印的破甲是追擊用的:開場偷襲那一擊,有沒有烙印完全一樣;普通攻擊才吃得到。"""
+    boss = next(t for t in gd.bestiary if gd.bestiary[t].get("solo") and gd.bestiary[t].get("armor_rating", 0) >= 10)
+
+    def hit(marked, sneak):
+        c = _char("assassin", sneak=90, blade=90); c.weapon = "steel_dagger"
+        mastery.choose(c, gd, "sneak_50", "deathmark")
+        foe = combat.spawn_creature(gd, boss, RNG(6)); foe.health = foe.max_health = 10 ** 6
+        if marked:
+            foe.active_effects.append({"kind": "deathmark", "turns": 4})
+        return sum(combat.resolve_attack(c, foe, gd, RNG(s), sneak_attack=sneak)["damage"] for s in range(12))
+    assert hit(True, True) == hit(False, True) and hit(True, False) > hit(False, False)
 
 
 def test_deathmark_followup_penetrates_armor():

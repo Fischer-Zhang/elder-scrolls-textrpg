@@ -607,7 +607,7 @@ def vanish_floor(char, gamedata: GameData) -> float:
 
 def throat_cut(char, gamedata: GameData) -> dict:
     """R242 影刃·割喉(sneak_100 shadowblade):戰技參數 {"hp_frac": 處決血量門檻, "fatigue": 耗體};未選 / 非玩家 → {}。
-    取代舊的偷襲倍率 ×1.2(`sneak_mult_bonus`,對首領被 40% 夾限吞掉、對非首領怪本來就多被秒殺 → 量測 ≈ 0)。
+    取代舊的偷襲倍率 ×1.2(`sneak_mult_bonus`,對首領被當時的 40% 單擊上限吞掉〔R247 已取消〕、對非首領怪本來就多被秒殺 → 量測 ≈ 0)。
     純讀 getter、零 rng;耗體乘超重由 `combat.throat_cut_spec` 處理(R233:固定耗體單一出處)。"""
     e = _chosen_option_by_kind(char, gamedata, "throat_cut")
     if not e:
@@ -883,7 +883,7 @@ def weapon_mod(char, gamedata: GameData, wpn_skill_id: str | None) -> dict:
          poise_stacks(R240 徒手失衡每擊額外疊層〔擒拿手 +1,整數、同源相加〕,僅 hand_to_hand 命中時由 combat 讀;R240 前為 poise_rate 倍率)/
          extra_shot(R136 連珠箭:弓命中後追加一箭的機率;追加箭=普通射擊 sneak=False,main/sim 動作層讀)/
          exploit(R136 獵手之眼:目標帶控場狀態〔衰/踉/緩/凍麻/懼/麻痺〕→ 補傷 raw×exploit,
-                 走 power_bonus 車道=偷襲倍率後相加·受 solo 夾 → 守紅線;combat 讀)/
+                 走 power_bonus 車道=偷襲倍率後相加;combat 讀)/
          exploit_kinds(R189 刀劍看破:自訂 exploit 認的頹勢狀態集〔["stagger"]〕;缺省=弓手六態;單槽取最後解鎖者;
                        R190:讀取一律走 combat.afflicted,實際狀態與餘韻皆算,對各來源一致)/
          on_hit_status({kind:stagger|weaken, chance, magnitude?, turns?})。
@@ -959,9 +959,10 @@ def sweep(char, gamedata: GameData, wpn_skill_id: str | None) -> dict:
 
 
 def windup(char, gamedata: GameData, wpn_skill_id: str | None) -> dict:
-    """R245「蓄力重擊」(blunt_100 concussion 的 `windup` 子欄):{factor(重擊的武器傷係數), fatigue(舉起時耗體力)};無 → {}。"""
+    """R245「蓄力重擊」(blunt_100 concussion 的 `windup` 子欄):{factor(當下的武器傷係數), trauma(化成震傷的係數), trauma_turns(分幾回合發作), fatigue(舉起時耗體力)};無 → {}。"""
     spec = _weapon_technique(char, gamedata, wpn_skill_id, "windup")
-    return {"factor": float(spec.get("factor", 2.5)), "fatigue": int(spec.get("fatigue", 10))} if spec else {}
+    return {"factor": float(spec["factor"]), "trauma": float(spec.get("trauma", 0.0)), "trauma_turns": int(spec.get("trauma_turns", 2)),
+            "fatigue": int(spec.get("fatigue", 10))} if spec else {}
 
 
 def block_riposte(char, gamedata: GameData) -> dict:

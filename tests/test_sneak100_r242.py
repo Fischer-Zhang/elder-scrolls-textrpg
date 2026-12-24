@@ -248,7 +248,7 @@ def test_solo_boss_is_never_executed_only_rewounded():
         c.fatigue = c.max_fatigue
         res = combat.throat_cut(c, boss, gd, RNG(5))
         assert res["mode"] == "wound" and not res["killed"], res
-        assert boss.health == before, "再劃一刀本身不造成直接傷害(傷害全在流血 DoT)→ 不碰任何傷害數字 / solo 夾限"
+        assert boss.health == before, "再劃一刀本身不造成直接傷害(傷害全在流血 DoT)"
         assert c.fatigue == c.max_fatigue - CUT["fatigue"]
 
 

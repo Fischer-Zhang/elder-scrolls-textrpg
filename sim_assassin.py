@@ -106,25 +106,9 @@ def oneshot(maker, tid, n=2500):
     return k / n
 
 
-def oneshot_with_followup(maker, tid, n=2500):
-    """R63 速度追擊紅線:首擊偷襲(受 SOLO_SNEAK 夾)+ 一記『必中』普通追擊(sneak_attack=False)。
-    模擬高速度玩家一回合內偷襲+追擊是否秒殺 solo boss(追擊為普通擊 → boss 偷襲後 ≥60% HP,
-    普通擊遠不足補刀 → 應仍 0%)。刻意每次都追擊(略過機率)以驗最壞情形。"""
-    k = 0
-    for i in range(n):
-        atk = maker()
-        boss = combat.spawn_creature(gd, tid, RNG(i + 1))
-        rng = RNG(i * 7 + 3)
-        combat.resolve_attack(atk, boss, gd, rng, sneak_attack=True)
-        if combat.is_alive(boss):
-            combat.resolve_attack(atk, boss, gd, rng, sneak_attack=False)   # 追擊=普通擊(非偷襲)
-        k += not combat.is_alive(boss)
-    return k / n
-
-
 def reckless_oneaction(maker, tid, n=800):
     """R191 搏命連斬紅線:**不靠偷襲**、單一「搏命連斬」動作擊殺目標的比例(戰技 = 兩記普通擊,第 2 記 ×0.6,
-    每記 sneak_attack=False → 不吃偷襲倍率、不碰 SOLO_SNEAK 夾)。solo 王須 0%;精英僅供參考。
+    每記 sneak_attack=False → 不吃偷襲倍率)。solo 王須 0%;精英僅供參考。
     選了 savage 但戰技不可用(reckless_ready 假)→ 等同沒出手(回 0)。"""
     k = 0
     for i in range(n):
@@ -432,8 +416,7 @@ if __name__ == "__main__":
     import tesrpg.systems.combat as C
 
     def apex_max(temper=5):
-        """最壞情形『可達成』apex:玻璃匕首雙持 + 黑兄聆聽者(夜母×1.18)+ 淬鍊 +5 + 影刃。
-        對 solo boss 的單擊秒殺率即『solo boss 仍存活』契約的真實檢驗(覆核審查抓到的 sim 覆蓋缺口)。"""
+        """最壞情形『可達成』apex:玻璃匕首雙持 + 黑兄聆聽者(夜母×1.18)+ 淬鍊 +5 + 影刃。"""
         c = assassin(sneak=100, blade=100, alchemy=60, scout=100, weapon="glass_dagger", dual=True,
                      smithing=100, acrobatics=100, mastery_choices={"sneak_100": "shadowblade"})
         c.factions["dark_brotherhood"] = 6              # 聆聽者(夜母祝福滿階 ×1.18)
@@ -447,24 +430,8 @@ if __name__ == "__main__":
     for t in ["bandit", "skeleton", "dremora", "frost_troll"]:
         print(f"  {t:16} 無里程碑 {oneshot(base100, t):5.1%} → 影刃 {oneshot(apex, t):5.1%}")
 
-    print("\n== solo BOSS 單擊秒殺率(最壞 apex:玻璃雙持 + 聆聽者 + 淬鍊5 + 影刃)==")
-    print("   紅線:approved plan『solo boss 仍存活』→ SOLO_SNEAK_DAMAGE_CAP_RATIO 夾限應使其全為 0%:")
-    for t in ["dremora_lord", "vampire_lord", "wamasu", "frost_giant", "ancient_dragon",
-              "mehrunes_dagon", "mehrunes_dagon_diminished"]:
-        hp = gd.bestiary[t].get("max_health", "?")
-        rate_max = oneshot(apex_max, t)
-        flag = " ⚠破紅線(應為 0%)" if rate_max > 0.0 else " ✓存活"
-        print(f"  {t:16} (HP {hp})  最壞 apex 秒殺 {rate_max:5.1%}{flag}")
-
-    print("\n== R63 速度追擊紅線:apex 偷襲 + 一記普通追擊一回合內是否秒殺 solo boss(應 0%)==")
-    print("   追擊強制 sneak_attack=False(普通擊) → 不碰 SOLO_SNEAK 夾;偷襲後 boss ≥60% HP 普通擊補不掉:")
-    for t in ["dremora_lord", "vampire_lord", "ancient_dragon", "mehrunes_dagon"]:
-        r = oneshot_with_followup(apex_max, t)
-        flag = " ⚠破紅線(應為 0%)" if r > 0.0 else " ✓存活"
-        print(f"  {t:16} 偷襲+追擊秒殺 {r:5.1%}{flag}")
-
     print("\n== R191 搏命連斬紅線:已選 savage 的最壞 apex(戰技每記 sneak_attack=False·第 2 記 ×0.6)==")
-    print("   ① 不靠偷襲、單一搏命動作擊殺 solo 王(應 0%);② 已選 savage 下偷襲+追擊(R63)仍 0%:")
+    print("   不靠偷襲、單一搏命動作擊殺 solo 王(應 0%):")
     # 已知限制(R191 對抗審查實測):夾具無自附魔(與本檔其他紅線段、sim_builds 同「刻意排除自附魔」)。加火附魔 24(主手+副手)後,
     # flat 的附魔/副手補刀傷不吃 damage_factor、兩記各吃一次 → 單一搏命動作擊殺 maormer_captain(96 血)87.9%、vampire_lord 8.5%;
     # 但同夾具「一回合兩記普通攻擊」(R63 追擊最壞)是 91.5% / 60.5% → 搏命沒有超出既有最壞上限。附魔流的 solo 秒殺面另案。
@@ -477,30 +444,22 @@ if __name__ == "__main__":
     bad = [(t, r) for t, r in rows if r > 0.0]
     print(f"  solo 王 {len(rows)} 隻:單一搏命動作擊殺最大 {max(r for _, r in rows):5.1%}"
           + (f" ⚠破紅線(應為 0%) {bad}" if bad else " ✓全 0%"))
-    for t in ["dremora_lord", "vampire_lord", "ancient_dragon", "mehrunes_dagon"]:
-        r = oneshot_with_followup(apex_savage, t, 800)
-        flag = " ⚠破紅線(應為 0%)" if r > 0.0 else " ✓存活"
-        print(f"  {t:16} 已選 savage:偷襲+追擊秒殺 {r:5.1%}{flag}")
     for t in ["dremora", "frost_troll"]:
         print(f"  精英 {t:14} 單一搏命動作擊殺 {reckless_oneaction(apex_savage, t, 400):5.1%}(資訊·非紅線)")
 
     print("\n== R37 鋒銳覆核:temper_power apex(全鋒銳 50/75/100 → cap6+power0.25 → 武器淬鍊 +15 vs apex_max +10)==")
     def apex_temper():
         """R37 最壞鋒銳:apex_max + smithing 全鋒銳側(temper_edge 0.10 + master_temper cap6 + temper_mastery 0.15)。
-        武器淬鍊 flat = 6×2×1.25 = 15(較 apex_max temper5 的 +10 更高)→ 驗 temper_power 不破 solo cap/精英 oneshot。"""
+        武器淬鍊 flat = 6×2×1.25 = 15(較 apex_max temper5 的 +10 更高)→ 驗精英 oneshot(首領的一擊死與整場強度見 sim_burst.py,R247)。"""
         c = apex_max(temper=6)
         c.mastery_choices.update({"smithing_50": "temper_edge", "smithing_75": "master_temper",
                                   "smithing_100": "temper_mastery"})
         return c
-    for t in ["dremora_lord", "ancient_dragon", "mehrunes_dagon"]:   # ① solo boss 仍須 0%(cap 保護 flat 加傷)
-        srate = oneshot(apex_temper, t)
-        flag = " ⚠破紅線(應為 0%)" if srate > 0.0 else " ✓存活"
-        print(f"  solo {t:16} temper_power apex 秒殺 {srate:5.1%}{flag}")
     # ② 精英 oneshot 增幅(資訊列·**非紅線**·R128b 由 ⚠守衛降級):
     #    此增幅只在「低HP飽和 fixture」上才 ≤2pp —— 探針證實任何脫飽和精英(lich 等 0-物抗高HP·gap +29pp)
     #    都讓 temper flat(+5)有感,是「飽和函數」而非 temper_power 本質變強。R128 給 dremora/frost_troll
     #    物抗使其脫飽和,同理浮現。對「精英(非 boss·無 cap·可秒)」oneshot 有感=by-design(武器投資對硬敵本該有用);
-    #    **真紅線 = temper flat 不破 solo cap → 由 ① 直接守**(且物抗只讓偷襲傷更小 → ① 更穩)。故此列僅印、不 ⚠。
+    #    故此列僅印、不 ⚠。
     for t in ["dremora", "frost_troll"]:
         base = oneshot(apex_max, t)
         mod = oneshot(apex_temper, t)
@@ -513,21 +472,17 @@ if __name__ == "__main__":
     flag = " ⚠temper_power 邊際壓垮(>10pp)" if (dr_notemper - dr_power) > 0.10 else ""
     print(f"  4 bandit 死亡率(淬鍊6)  無power {dr_notemper:.1%} → +temper_power {dr_power:.1%}(Δ{dr_power - dr_notemper:+.1%}){flag}")
 
-    print("\n== R92 fortify-dosed 覆核:攻擊向 fortify 藥(單瓶最強·potion_buff 取最強非疊加 R30)不破紅線 ==")
+    print("\n== R92 fortify-dosed 覆核:攻擊向 fortify 藥(單瓶最強·potion_buff 取最強非疊加 R30)==")
     print("   依 R30『放開→必過 sim』:強化力量/武器/潛行藥開放可釀;同 kind+param 取最強非相加(apply_buff)")
-    print("   → 單瓶上限 strength~+15/skill~+19(含 fortify-alchemy 抬 brew factor);取 +20 為保守上界驗 solo 0% + 精英不增:")
+    print("   → 單瓶上限 strength~+15/skill~+19(含 fortify-alchemy 抬 brew factor);取 +20 為保守上界,看精英(首領見 sim_burst.py):")
     def apex_dosed():
         c = apex_max()
         c.potion_attr_bonus = {"strength": 20}              # 單瓶最強~+15(含 fortify-alchemy 增 brew factor);取 +20 保守上界
         c.potion_skill_bonus = {"sneak": 20, "blade": 20}   # 單瓶最強~+19;取 +20 保守上界
         stats.recompute_max_resources(c, gd)
         return c
-    for t in ["dremora_lord", "vampire_lord", "ancient_dragon", "mehrunes_dagon"]:   # solo 仍須 0%(SOLO_SNEAK cap 夾 fortify)
-        srate = oneshot(apex_dosed, t)
-        flag = " ⚠破紅線(應為 0%)" if srate > 0.0 else " ✓存活"
-        print(f"  solo {t:16} fortify-dosed 秒殺 {srate:5.1%}{flag}")
     # 精英 oneshot 增幅(資訊列·**非紅線**·R128b 同 R37 part② 降級):同理 —— 脫飽和精英(frost_troll 物抗20)
-    #    上 fortify 加傷把 oneshot 補回是「飽和函數」非紅線;真紅線=fortify 不破 solo cap → 上方 solo 列直接守(仍 ⚠)。
+    #    上 fortify 加傷把 oneshot 補回是「飽和函數」非紅線。
     for t in ["dremora", "frost_troll"]:
         base = oneshot(apex_max, t)
         mod = oneshot(apex_dosed, t)

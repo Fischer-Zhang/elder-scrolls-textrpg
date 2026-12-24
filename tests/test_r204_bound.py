@@ -3,7 +3,7 @@
   ② 揮擊耗體以束縛兵刃自身速度計(原:讀休眠中的裝備武器,同一把束縛巨劍休眠匕首 3.5 / 休眠魔族戰斧 8.2)
   ③ 完美格擋 / 閃身反打的反擊與一般揮擊同屬元素(原:一律當物理去吃物抗)
   ④ 野外備戰可預凝束縛兵刃(原:地城預施可以、備戰不行)
-  ⑤ 偷襲倍率維持「會吃」(使用者拍板)—— 守衛:束縛兵刃開場偷襲對所有 solo 首領仍不會一擊秒殺(SOLO_SNEAK 夾限)。
+  ⑤ 偷襲倍率維持「會吃」(使用者拍板)(對首領同樣吃首領戒心,R247)。
 🔴 守衛:預覽 = 實擲(`magic.bound_conflict` 是 cast 與選單共用的單一出處)、衝突施放不耗任何資源、未持盾的束縛路徑逐位元組同舊。
 """
 import io
@@ -183,8 +183,8 @@ def test_prep_phase_offers_bound_weapons_and_menus_hide_or_flag_gripping_conflic
             assert bool(M._bound_grip_suffix(c2, gd, s)) is (not magic.cast(c2, gd, s, RNG(1), battle={"allies": []})["ok"]), s
 
 
-# --- ⑤ 偷襲倍率維持「會吃」,solo 夾限仍擋住一擊秒殺 ---------------------------------------------
-def test_bound_weapon_still_eats_the_sneak_multiplier_but_never_one_shots_a_solo_boss():
+# --- ⑤ 偷襲倍率維持「會吃」 ---------------------------------------------
+def test_bound_weapon_still_eats_the_sneak_multiplier():
     c = _char(sneak=100)
     c.attributes["luck"] = 100
     assert magic.cast(c, gd, "bound_greatsword", RNG(1), battle={"allies": []})["ok"]
@@ -198,18 +198,6 @@ def test_bound_weapon_still_eats_the_sneak_multiplier_but_never_one_shots_a_solo
     plain = sum(hit_dmg(False, s) for s in range(40))
     sneaky = sum(hit_dmg(True, s) for s in range(40))
     assert sneaky > plain * 1.5, (plain, sneaky)                                         # 使用者拍板:維持「吃」
-    solos = [tid for tid, d in gd.bestiary.items() if d.get("solo")]
-    assert len(solos) >= 40
-    worst = 0.0
-    for tid in solos:
-        for s in range(25):
-            foe = combat.spawn_creature(gd, tid, RNG(s + 1))
-            foe.resist = {}                                                              # 最壞:無任何抗性
-            hp0 = foe.health
-            combat.resolve_attack(c, foe, gd, RNG(s), sneak_attack=True)
-            assert combat.is_alive(foe), f"{tid} 被束縛兵刃開場偷襲一擊秒殺(SOLO_SNEAK 夾限失守)"
-            worst = max(worst, (hp0 - foe.health) / hp0)
-    assert worst <= formulas.SOLO_SNEAK_DAMAGE_CAP_RATIO + 0.01, worst                          # 夾限 40% 最大血;整數血量四捨五入最多多出 ~0.5%
 
 
 # --- 審查補強(R204 對抗審查 minor-1/2/3 + 相鄰問題)-----------------------------------------------
