@@ -7,11 +7,11 @@ import contextlib
 import copy
 import importlib.util
 import io
-import os
 import re
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -98,12 +98,16 @@ def test_parse_args_accepts_the_ways_people_type_it():
 
 
 def test_bad_input_exits_2_with_a_message_instead_of_a_traceback():
-    nr = _load("node_report")
-    for argv in (["不存在的技能", "100"], ["鈍器", "60"], ["60"]):
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
-            assert nr.main(argv) == 2, argv
-        assert err.getvalue().strip(), argv
+    nr, ctx = _load("node_report"), _ctx()
+    original, nr.Context = nr.Context, lambda: ctx           # 共用已載入的資料,不必每次重讀整個專案
+    try:
+        for argv in (["不存在的技能", "100"], ["鈍器", "60"], ["60"]):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                assert nr.main(argv) == 2, argv
+            assert err.getvalue().strip(), argv
+    finally:
+        nr.Context = original
 
 
 def test_text_hits_match_whole_ids_and_report_lines():
@@ -141,62 +145,123 @@ def test_same_slot_flags_only_options_that_really_compete():
 
 # ── compare_options.py ───────────────────────────────────
 def _run_compare(*args, timeout=90):
+    """子行程跑:登記構築會改 sim_builds 的全域名單,不能留在 run_all 的行程裡。"""
     return subprocess.run([sys.executable, str(SCRIPTS / "compare_options.py"), *args],
                           cwd=ROOT, capture_output=True, text=True, timeout=timeout)
 
 
+@contextlib.contextmanager
+def _lab_module():
+    """在本行程用實驗台;離開時把登記過的構築清乾淨,不影響同一個 run_all 行程裡的其他測試。"""
+    co = _load("compare_options")
+    sb, sr, before, cell = co.sb, co.sr, set(co.sb.BUILDS), co.cell
+    try:
+        yield co
+    finally:
+        co.cell = cell
+        for name in set(sb.BUILDS) - before:
+            for book in (sb.BUILDS, sb._POLICY, sr.POLICY):
+                book.pop(name, None)
+            for names in (sb._MELEE_POT_BUILDS, sb._STANCE_BUILDS):
+                names.discard(name)
+
+
 def test_compare_runs_end_to_end_with_one_column_per_choice():
-    """子行程跑:登記構築會改 sim_builds 的全域名單,不能留在 run_all 的行程裡。"""
     node = _ctx().node("blade", 100)
     listing = _run_compare("刀劍", "100")
     assert listing.returncode == 0 and "warrior_1H" in listing.stdout, listing.stderr
     out = _run_compare("刀劍", "100", "--build", "warrior_1H", "--vs", "monk", "--foes", "bandit*2+wolf", "-n", "2")
     assert out.returncode == 0, out.stderr
-    head, row = out.stdout.splitlines()[2:4]
-    assert head.split() == ["none", *(o["opt_id"] for o in node["options"]), "monk"]
-    assert row.startswith("bandit*2+wolf") and len(re.findall(r"\d+% / \d+% / [\d.]+", row)) == 4, row
+    lines = [line for line in out.stdout.splitlines() if not line.startswith("注意")]
+    head, row = lines[2:4]
+    assert head.split() == ["不選", *(o["opt_id"] for o in node["options"]), "monk"]
+    assert row.startswith("bandit*2+wolf") and len(re.findall(r"\d+% / \d+% / [\d.]+ / \d+%", row)) == 4, row
+
+
+def test_compare_boss_wall_and_dungeon_tables_still_run():
+    """這三張表借用 sim_builds / sim_dungeon 的內部介面;那邊改名時這裡要第一個知道。"""
+    out = _run_compare("刀劍", "100", "--build", "warrior_1H", "--bosses", "--walls", "--dungeons", "-n", "1", timeout=120)
+    assert out.returncode == 0, out.stderr[-600:]
+    for needle in ("平均期望剩血", "會召喚", "終王牆勝率", "mehrunes_dagon_true", "整趟地城通關率", "危險度 6"):
+        assert needle in out.stdout, f"缺 {needle}"
 
 
 def test_compare_rejects_bad_input_at_once_instead_of_hanging():
     """敵人名稱若等到行程池裡才發現是錯的,工作者會死掉、主程式永遠等下去(實作時真的發生過)。"""
-    for bad in (["--foes", "nope*3"], ["--foes", "wolf*x"], ["--foes", "wolf", "--vs", "nope"], ["--foes", "wolf", "-n", "0"]):
-        r = _run_compare("刀劍", "100", "--build", "warrior_1H", *bad, timeout=30)
+    cases = (["--foes", "nope*3"], ["--foes", "wolf*x"], ["--foes", "wolf", "--vs", "nope"], ["--foes", "wolf", "-n", "0"],
+             ["--foes", "wolf", "--pick", "blade_50=nope"])
+    with ThreadPoolExecutor(len(cases)) as pool:
+        results = pool.map(lambda bad: _run_compare("刀劍", "100", "--build", "warrior_1H", *bad, timeout=60), cases)
+    for bad, r in zip(cases, results):
         assert r.returncode == 2 and r.stderr.strip() and "Traceback" not in r.stderr, (bad, r.stderr[-300:])
+
+
+def test_default_fights_use_enemy_counts_the_game_really_has():
+    """野外遭遇最多 4 隻(combat.random_encounter_group);用五隻八隻當預設,會讓群戰效果看起來比實際重要。"""
+    with _lab_module() as co:
+        for foes, _ in co.SCENARIOS:
+            assert len(co.parse_foes(foes)) <= 4, foes
+        assert set(co.WALLS) <= {f for f, _ in co.SCENARIOS}
 
 
 def test_registered_variant_keeps_policy_potions_and_stance():
     """換構築名時漏登記任何一份名單,那一側就少帶藥水或不立姿態,比較不公平。"""
-    co = _load("compare_options")
-    sb, sr = co.sb, co.sr
-    before = set(sb.BUILDS)
-    try:
-        for base in ("warrior_1H", "warrior_2H", "assassin"):
+    bases = ("warrior_1H", "warrior_2H", "assassin")
+    with _lab_module() as co:
+        sb, sr = co.sb, co.sr
+        assert {b for b in bases if b in sb._STANCE_BUILDS} == {"warrior_1H"}, "空測前提"
+        for base in bases:
             name = co.register(base, "blade_100", None)
             assert name in sb.BUILDS and name in sb._POLICY and name in sr.POLICY
             for names in (sb._MELEE_POT_BUILDS, sb._STANCE_BUILDS):
                 assert (name in names) == (base in names), (base, name)
-        assert {b for b in ("warrior_1H", "warrior_2H", "assassin") if b in sb._STANCE_BUILDS} == {"warrior_1H"}, "空測前提"
-    finally:
-        for name in set(sb.BUILDS) - before:
-            sb.BUILDS.pop(name)
-            sb._POLICY.pop(name, None)
-            sr.POLICY.pop(name, None)
-            sb._MELEE_POT_BUILDS.discard(name)
-            sb._STANCE_BUILDS.discard(name)
+
+
+def test_register_changes_only_the_node_and_the_picks():
+    with _lab_module() as co:
+        base = co.sb.BUILDS["warrior_1H"]().mastery_choices
+        assert base.get("blade_100"), "空測前提:這個構築本來就選了 blade_100"
+        made = lambda *a, **k: co.sb.BUILDS[co.register("warrior_1H", "blade_100", *a, **k)]().mastery_choices
+        assert made(None) == {k: v for k, v in base.items() if k != "blade_100"}
+        assert made("precision", picks={"blade_50": "riposte_blade"}) == {**base, "blade_100": "precision", "blade_50": "riposte_blade"}
+        assert made(co.AS_IS) == base
+
+
+def test_idea_policy_runs_each_turn_but_shared_upkeep_comes_first():
+    """新點子只寫打法;喝藥與舉盾由實驗台處理,否則每個點子要各寫一次、漏寫的那欄就吃虧。"""
+    seen = []
+    with _lab_module() as co:
+        def idea(c, tgt, rng, st):
+            seen.append(co.combat.has_guard_stance(c))
+            co.attack(c, tgt, rng)
+        name = co.register("warrior_1H", "blade_100", None, "點子", idea)
+        win, hp, turns, fatigue = co.cell((name, "bandit*3", 1))
+        assert win == 1.0 and 0 < hp <= 1 and 0 < fatigue < 1
+        assert seen and all(seen), "劍盾戰士應該先立好姿態才輪到點子出手"
+        assert turns == len(seen) + 1, "立姿態那一回合要算進回合數"
 
 
 def test_compare_warns_when_a_side_is_identical_to_not_choosing():
     """逐場完全相同 = 政策沒用到那一招,不是「沒作用」;只有真的全同才提醒。"""
-    co = _load("compare_options")
-    node = {"id": "blade_100", "options": [{"opt_id": "same"}, {"opt_id": "differs"}]}
-    original = co.cell
-    co.cell = lambda t: (0.5, 0.4, 7.0) if t[2] != "differs" or t[3] == "wolf" else (0.6, 0.4, 7.0)
-    try:
-        text = co.compare("warrior_1H", node, [("wolf", ""), ("bandit", "")], 10, workers=1)
-    finally:
-        co.cell = original
+    with _lab_module() as co:
+        same, differs = (o["opt_id"] for o in _ctx().node("blade", 100)["options"])
+        co.cell = lambda t: (0.6 if t[0].endswith(differs) and t[1] == "bandit" else 0.5, 0.4, 7.0, 0.5)
+        lab = co.Lab("warrior_1H", "blade_100", workers=1)
+        with contextlib.redirect_stdout(io.StringIO()):
+            text = lab.fights(10, foes=[("wolf", ""), ("bandit", "")])
     notes = [line for line in text.splitlines() if line.startswith("注意:")]
-    assert len(notes) == 1 and "same" in notes[0], notes
+    assert len(notes) == 1 and same in notes[0], notes
+
+
+def test_boss_table_averages_expected_health_with_losses_as_zero():
+    with _lab_module() as co:
+        summoners = {i for i, x in co.gd.bestiary.items() if x.get("solo") and x.get("summon")}
+        co.cell = lambda t: (0.5, 0.8, 9.0, 0.5) if t[1] in summoners else (1.0, 0.6, 9.0, 0.5)
+        lab = co.Lab("warrior_1H", "blade_100", workers=1)
+        with contextlib.redirect_stdout(io.StringIO()):
+            text = lab.bosses(1)
+    row = {line.split()[0]: line for line in text.splitlines()}
+    assert "40.0%" in row["會召喚"] and "60.0%" in row["不召喚"], text
 
 
 # ── 否決清單 ─────────────────────────────────────────────

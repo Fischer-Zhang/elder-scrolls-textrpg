@@ -155,7 +155,7 @@ scout 沒有 Bash,讀不了 git 歷史。`git log` 之類由主對話自己跑,�
 
 - 指令尾端加 `< /dev/null`,避免 CLI 等 3 秒 stdin。
 - 在本 repo 用 `-p` 時,CLI 會因工作區未受信任而忽略 `.claude/settings.json` 的 `permissions.allow`。這不影響子代理載入。
-- 互動 session 中途新增或修改的 agent 檔不會被載入。實測:同一 session 內呼叫新建的 counsel,回 `Agent type 'counsel' not found`。要重開 session 才會載入;`claude -p` 與 `claude --agent <名稱>` 每次都是新 process,馬上可用。
+- 互動 session 中途新增或修改的 agent 檔不會被載入。實測:同一 session 內呼叫新建的 counsel,回 `Agent type 'counsel' not found`〔2026-12-24 重測(VS Code、Claude Code 2.1.357):新建的 design-reviewer 在**同一輪**裡仍回 not found,但那一輪結束後就出現在可用清單,不必重開 session;skill 檔在同一輪內就會載入。以下「要重開 session」是舊版的實測〕。要重開 session 才會載入;`claude -p` 與 `claude --agent <名稱>` 每次都是新 process,馬上可用。
 - 在 session 重開前要找 counsel:`claude --agent counsel -p "<簡報>" --max-budget-usd N --output-format json --no-session-persistence < /dev/null`。主執行緒直接以 counsel 的模型、工具與本文執行,不經 Sonnet 轉述;但這是獨立 process,不在 Agent map(見 §10)。
 
 ## 13. hook 帳本與「代理檢查」補數字(R172)
