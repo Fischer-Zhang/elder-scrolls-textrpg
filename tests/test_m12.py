@@ -112,6 +112,60 @@ def test_combat_regen_does_not_revive_dead_player():
     assert main.run_battle(st, gd, enemies) == "dead"
 
 
+def test_regen_does_not_revive_dead_player():
+    """同型漏洞的另一半(恢復 100 設計時實測發現):上面那條只補了里程碑的自癒,`magic.tick_effects` 的「再生」照樣把死人補活 ——
+    玩家在敵人階段被打死,回合末再生 0 → N,戰鬥繼續。法師只要不讓「生機」斷掉就打不死(修前雷法師打達貢 85%、一場補活兩百多次)。
+    真實 run_battle:每回合掛著法術再生,被打死的那一回合就要結束。"""
+    from tesrpg.systems import magic
+    gd = get_gamedata()
+    c = build_character(gd, name="V", sex="m", race="breton", birthsign="mage", class_id="mage")
+    c.spells = ["renewal"]
+    c.max_health = c.health = 10
+    c.max_magicka = c.magicka = 9999
+    calls = []
+    old_choose = main._choose_combat_action
+
+    def keep_renewal(state, gamedata, enemies, allies, *a, **k):
+        calls.append(state.player.health)
+        return {"type": "cast", "spell_id": "renewal", "target": None}
+
+    main._choose_combat_action = keep_renewal
+    try:
+        foes = [combat.spawn_creature(gd, "dremora", RNG(i)) for i in range(4)]
+        assert main.run_battle(_state(c, 7), gd, foes) == "dead"
+    finally:
+        main._choose_combat_action = old_choose
+    assert len(calls) <= 3, f"十點血挨四隻魔人卻行動了 {len(calls)} 次 —— 又被再生補活了"
+    # 單一出處的語意:死者(玩家 / 同伴 / 怪都一樣)不吃再生,來源不拘;活著照常回
+    for src in (magic.SPELL_REGEN_SOURCE, "ench_regen", "steadfast", None):
+        for hp, want in ((0, 0), (3, 8)):
+            c.health = hp
+            c.active_effects[:] = [{"kind": "regen", "magnitude": 5, "turns": 3, "source": src}]
+            magic.tick_effects(c, gd)
+            assert c.health == want, (src, hp, c.health)
+    foe = combat.spawn_creature(gd, "bandit", RNG(1))
+    foe.health = 0
+    foe.active_effects.append({"kind": "regen", "magnitude": 5, "turns": 3})
+    magic.tick_effects(foe, gd)
+    assert foe.health == 0
+
+
+def test_dot_kill_then_regen_same_tick_stays_dead():
+    """同一個回合末:持續傷害先把人毒死,排在後面的再生不得把他補回來;反過來(先回血再受傷)撐得住就活著。"""
+    from tesrpg.systems import magic
+    gd, c = _strong()
+    dot = {"kind": "dot", "element": "bleed", "magnitude": 6, "turns": 3}
+    regen = {"kind": "regen", "magnitude": 9, "turns": 3}
+    c.health = 5
+    c.active_effects[:] = [dict(dot), dict(regen)]
+    magic.tick_effects(c, gd)
+    assert c.health == 0
+    c.health = 5
+    c.active_effects[:] = [dict(regen), dict(dot)]
+    magic.tick_effects(c, gd)
+    assert c.health == 8
+
+
 # --- 團隊 ---------------------------------------------------------------
 def test_companion_party_survives_and_persists():
     gd, c = _strong(["sellsword", "shieldmaiden"])

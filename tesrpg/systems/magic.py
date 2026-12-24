@@ -1367,7 +1367,8 @@ def tick_effects(entity, gamedata=None) -> list[str]:
                             f"{name}受到 {dmg} 點{_ELEMENT_CN.get(e.get('element'), '')}持續傷害。")
         elif e["kind"] == "regen":
             mx = getattr(entity, "max_health", None)
-            if mx is not None:
+            if mx is not None and entity.health > 0:      # 🔴 死者不回血:敵人階段被打死、或同一回合末先被毒死的,不得被再生補活
+                #                                           (修前法師維持生機就打不死;R34 只補了當時的里程碑自癒那一條)
                 before = entity.health
                 entity.health = min(mx, entity.health + e["magnitude"])
                 if entity.health > before:
