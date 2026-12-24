@@ -13,7 +13,7 @@ import subprocess
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 # 依 check.sh 的執行順序
-ALL_SIMS = ["sim_assassin.py", "sim_reckless.py", "sim_monk.py", "sim_dungeon.py", "sim_flee.py",
+ALL_SIMS = ["sim_assassin.py", "sim_reckless.py", "sim_monk.py", "sim_blunt.py", "sim_dungeon.py", "sim_flee.py",
             "sim_conj.py", "sim_worldwar.py", "sim_economy.py"]
 
 

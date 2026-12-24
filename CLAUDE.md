@@ -18,6 +18,7 @@ shopt -s globstar; python3 -m py_compile tesrpg/**/*.py tesrpg/*.py tests/*.py .
 PYTHONPATH=. python3 sim_assassin.py      # 平衡回歸模擬(改戰鬥常數後必跑;R242 起末段含潛行 100 割喉 / 潛伏的真實規則守衛、R243 起再加 R71 敏捷 55 / 100 兩段守衛〔並行 ≤8 進程,約 1 分鐘〕)
 PYTHONPATH=. python3 sim_reckless.py      # 搏命連斬群戰/終王牆守衛(R191;改戰鬥常數或搏命參數後跑,約 3 分鐘,⚠ 即警示;R238 起只有強度過頭 / 破牆線 / 節點被支配才 ⚠,「輸給皆不選」「相當性」只標 ℹ)
 PYTHONPATH=. python3 sim_monk.py          # 徒手 100 崩勁釋放/鐵布衫群戰/終王牆守衛(R193;改徒手/失衡/崩勁參數後跑,約 1 分鐘,⚠ 即警示;R238 起只有強度過頭 / 破牆線才 ⚠,「輸給皆不選」只標 ℹ)
+PYTHONPATH=. python3 sim_blunt.py         # 鈍器 100 橫掃/蓄力重擊守衛(R245;終王不比使用者接受時更鬆、兩側各有主場;改鈍器/傷害/護甲/體力參數後跑,約 30 秒,⚠ 即警示)
 PYTHONPATH=. python3 sim_dungeon.py       # 整趟地城全清+boss 與終王牆守衛(R194;改一氣呵成/殺勢回體/體力公式後跑,約 30 秒,⚠ 即警示;單場 sim 看不到體力壓力;`python3 sim_dungeon.py dist [n]` = 體力分布量測〔R235;只印不改邏輯,約 20 秒·4 進程,體力曲線改版前後各量一次對照〕)
 PYTHONPATH=. python3 sim_flee.py          # 運動 50 健步如飛脫身加成守衛(R195;整趟地城最後一搏逃跑政策,量死亡/逃走/通關 vs 節氣,約 1 分鐘,⚠ 即警示;逃跑原不在其他 sim 路徑)
 PYTHONPATH=. CMP_N=120 python3 sim_conj_sides.py   # 召喚系三節點「兩側」分情境對照(R203 後;手動工具·print-only·不接 check.sh·約 8 分鐘):確認每節點兩個選項差距不大、各有選擇理由(被支配 = 沒有理由);須在倉庫根目錄跑
@@ -341,6 +342,7 @@ PYTHONPATH=. python3 sim_arrest.py        # 抓捕 / 行竊 / 收入量測(R227 
 | R242 | 潛行 100 功能化:影刃→「割喉」戰技(≤60% 血處決·首領只重施踉蹌+流血·無血肉不可)/ 踏影→「潛伏」(安靜動作+維持檢定);🔴 首領零傷害數字·新耗體登記 R233 | re-sim, save-safe |
 | R243 | 敏捷差軟上限:命中的敏捷差改攻守對稱軟上限(25 點內線性、之後漸近 ±0.15;元素 / 物理同規則);🔴 R71 紅線拆兩段(敏捷 55 / 100);調常數跑 sim_assassin + sim_builds | re-sim |
 | R244 | 節點設計 skill `/design-node`:現況腳本→量測→出方案→顧問、Fable 各審一次→使用者選;🔴 拍板前不改遊戲程式·Fable 限每節點第一版紙面一次 |  |
+| R245 | 鈍器 100 功能化:破甲重錘→「橫掃」(主目標全傷·旁及 2 名半傷)/ 震盪一擊→「蓄力重擊」(舉一回合·下一擊 ×2.5);兩側不限次;🔴 終王變鬆=使用者知情接受,sim_blunt 守 | re-sim, save-safe |
 
 ## 自動提交閘門 / 換 session 前檢查表
 

@@ -26,6 +26,12 @@
   每場限用幾次之類的狀態放在 st(每場一份)。同一點子試多組數字用 functools.partial,不要用全域變數:
   工作行程會重複使用,全域參數會漏到別的格子。要改敵人的行為,就替換 combat 的函式並用標記控制。
 
+三、每一格都取「最好的打法」
+  會玩的人不會照固定規則打:首領在場時可以直接打王(王一死爪牙就散),不划算的招也可以不用。所以每一欄都把
+  「先打血少的」和「專打首領」各打一遍取較好的;新點子另外和「不用這招」比,也可以給一串打法:
+    ideas={"蓄力": [只在單挑時蓄, 有爪牙也蓄]}
+  鈍器 100 那輪只用一種打法,把蓄力重擊低估、把橫掃對首領的效果高估,差點選錯(R245)。
+
 為什麼有這支:現成的守衛 sim 各只涵蓋一個節點,以前每次重做都要重寫一份對照工具。換構築名時,出招政策、藥水、
 姿態三份名單要一起登記,漏一份兩側就不公平 —— 這裡統一處理。只看得到戰鬥;附魔、價格、撬鎖等見 references/measuring.md。
 """
@@ -63,6 +69,7 @@ SCENARIOS = [
 ]
 WALLS = ("mehrunes_dagon", "mehrunes_dagon_true")
 AS_IS = "現況"         # --vs 的構築:照它原本的選擇打,不動任何節點
+BOSS_FIRST = "|打王"   # 同一欄的另一種打法:首領在場就只打首領
 
 
 # ── 寫新點子用的積木 ─────────────────────────────────────────
@@ -119,10 +126,11 @@ class _Last:
 
 
 def register(build: str, node_id: str, opt_id: str | None, label: str | None = None, act=None,
-             picks: dict | None = None) -> str:
+             picks: dict | None = None, boss_first: bool = False) -> str:
     """把「build,但 node_id 改選 opt_id」登記成新構築名;None = 不選,AS_IS = 照原樣。
-    給 act 就用它當出招政策(新點子),否則沿用該構築原本的。picks = 其他節點補選。"""
-    name = f"{build}|{node_id}|{label or opt_id or 'none'}"
+    給 act 就用它當出招政策(新點子),否則沿用該構築原本的。picks = 其他節點補選。
+    boss_first = 首領在場時一律把牠當目標(預設照 sim 的規則:打血最少的)。"""
+    name = f"{build}|{node_id}|{label or opt_id or 'none'}{BOSS_FIRST if boss_first else ''}"
     if name in sb.BUILDS:
         return name
     make_base = sb.BUILDS[build]
@@ -143,6 +151,8 @@ def register(build: str, node_id: str, opt_id: str | None, label: str | None = N
             _Last.turns += 1
             st.setdefault("aimed", build == "archer")      # 群戰迴圈沒有這兩欄,弓手政策會讀
             st.setdefault("skip_boss", False)
+            if boss_first:
+                tgt = next((e for e in alive(st, tgt) if is_boss(e)), tgt)
             if act is None:
                 return policy(c, tgt, rng, st)
             return None if _upkeep(c, st) else act(c, tgt, rng, st)
@@ -200,6 +210,16 @@ def margin(n: int) -> float:
     return 1.4 * 98 / math.sqrt(n)
 
 
+def _worth(c) -> tuple:
+    """兩種打法誰比較好:先看期望剩血(勝率 × 剩血),再看勝率。"""
+    return c[0] * c[1], c[0]
+
+
+def _has_minions(foes: str) -> bool:
+    """首領會不會帶爪牙上場 —— 只有這時「專打首領」和「先打血少的」才不同。"""
+    return bool(gd.bestiary.get(foes, {}).get("summon"))
+
+
 def _pad(text: str, width: int) -> str:
     return text + " " * max(1, width - sum(2 if unicodedata.east_asian_width(ch) in "WF" else 1 for ch in text))
 
@@ -212,11 +232,17 @@ class Lab:
         """ideas = {欄名: 打法};keep = {欄名: opt_id},新點子要兼帶某個現有選項的舊效果時用。"""
         node = next(n for n in gd.mastery if n["id"] == node_id)
         self.build, self.node_id = build, node_id
-        self.columns = [("不選", register(build, node_id, None, picks=picks))]
-        self.columns += [(o["opt_id"], register(build, node_id, o["opt_id"], picks=picks)) for o in node["options"]]
-        self.columns += [(label, register(build, node_id, (keep or {}).get(label), label, act, picks))
-                         for label, act in (ideas or {}).items()]
-        self.columns += [(b, register(b, node_id, AS_IS)) for b in vs]
+        both = lambda *a, **k: [register(*a, **k), register(*a, **k, boss_first=True)]
+        # 每欄 = (欄名, 候選打法);一格取其中最好的
+        self.columns = [("不選", both(build, node_id, None, picks=picks))]
+        self.columns += [(o["opt_id"], both(build, node_id, o["opt_id"], picks=picks)) for o in node["options"]]
+        for label, acts in (ideas or {}).items():
+            kept = (keep or {}).get(label)
+            names = both(build, node_id, kept, f"{label}(不用)", picks=picks)         # 不划算時可以不用這招
+            for i, act in enumerate(acts if isinstance(acts, (list, tuple)) else [acts]):
+                names += both(build, node_id, kept, f"{label}#{i}", act, picks)
+            self.columns.append((label, names))
+        self.columns += [(b, both(b, node_id, AS_IS)) for b in vs]
         self.workers = workers or max(1, min(16, os.cpu_count() or 1))
 
     def _map(self, fn, tasks) -> list:
@@ -225,10 +251,15 @@ class Lab:
         with Pool(self.workers) as pool:                 # Linux 預設 fork:上面登記的構築與點子子行程都看得到
             return pool.map(fn, tasks, chunksize=1)
 
-    def _grid(self, fn, rows, make_task) -> list[list]:
-        flat = self._map(fn, [make_task(name, r) for r in rows for _, name in self.columns])
-        k = len(self.columns)
-        return [flat[i:i + k] for i in range(0, len(flat), k)]
+    def _grid(self, fn, rows, make_task, better, boss_matters=lambda r: True) -> list[list]:
+        """rows × 欄 → 該格最好的打法的結果(better = 比較鍵)。沒有「首領帶爪牙」的列,專打首領和預設相同,不重跑。"""
+        plan = [(r, c, name) for r in rows for c, (_, names) in enumerate(self.columns) for name in names
+                if boss_matters(r) or not name.endswith(BOSS_FIRST)]
+        best: dict = {}
+        for (r, c, _), result in zip(plan, self._map(fn, [make_task(name, r) for r, _, name in plan])):
+            if (r, c) not in best or better(result) > better(best[(r, c)]):
+                best[(r, c)] = result
+        return [[best[(r, c)] for c in range(len(self.columns))] for r in rows]
 
     def _table(self, title: str, rows, grid, show, note=lambda r: "", first=26, width=21) -> str:
         out = [title, _pad("", first) + "".join(_pad(label, width) for label, _ in self.columns)]
@@ -241,12 +272,12 @@ class Lab:
         for f, _ in foes:
             parse_foes(f)
         notes = dict(foes)
-        grid = self._grid(cell, [f for f, _ in foes], lambda name, f: (name, f, n))
+        grid = self._grid(cell, [f for f, _ in foes], lambda name, f: (name, f, n), _worth, _has_minions)
         text = self._table(f"{self.build} / {self.node_id},每格 {n} 場;勝率差小於 {margin(n):.1f} 個百分點算雜訊\n"
-                           "每格 = 勝率 / 剩血 / 回合 / 剩體力(後三項只算勝場)", [f for f, _ in foes], grid,
+                           "每格 = 勝率 / 剩血 / 回合 / 剩體力(後三項只算勝場);取最好的打法", [f for f, _ in foes], grid,
                            lambda c: f"{c[0]:.0%} / {c[1]:.0%} / {c[2]:.1f} / {c[3]:.0%}", notes.get, width=27)
-        for i, (label, name) in enumerate(self.columns):
-            if i and name.startswith(f"{self.build}|") and all(row[i] == row[0] for row in grid):
+        for i, (label, names) in enumerate(self.columns):
+            if i and names[0].startswith(f"{self.build}|") and all(row[i] == row[0] for row in grid):
                 text += (f"\n注意:{label} 和「不選」逐場完全相同。多半是出招政策不會用它,或這些場面碰不到它的條件,"
                          "不能當成「沒作用」;要寫會用它的政策再量。")
         print(text)
@@ -255,15 +286,15 @@ class Lab:
     def bosses(self, n: int = 60) -> str:
         """全部單體首領的期望剩血(勝率 × 剩血,輸算 0)。比勝率靈敏:終局構築對多數首領都贏,差別在剩多少血。"""
         solo = [i for i, x in gd.bestiary.items() if x.get("solo")]
-        grid = self._grid(cell, solo, lambda name, f: (name, f, n))
+        grid = self._grid(cell, solo, lambda name, f: (name, f, n), _worth, _has_minions)
         eff = [[c[0] * c[1] for c in row] for row in grid]
         groups = {"全部": solo, "會召喚": [s for s in solo if gd.bestiary[s].get("summon")],
                   "不召喚": [s for s in solo if not gd.bestiary[s].get("summon")]}
         rows = [f"{k} {len(v)} 隻" for k, v in groups.items()]
         means = [[sum(eff[solo.index(s)][i] for s in v) / len(v) for i in range(len(self.columns))] for v in groups.values()]
         text = self._table(f"{self.build} / {self.node_id},單體首領平均期望剩血(每隻 {n} 場)", rows, means, lambda x: f"{x:.1%}")
-        for i, (label, name) in enumerate(self.columns):
-            if i and name.startswith(f"{self.build}|"):
+        for i, (label, names) in enumerate(self.columns):
+            if i and names[0].startswith(f"{self.build}|"):
                 gain = sorted(((eff[j][i] - eff[j][0], s) for j, s in enumerate(solo)), reverse=True)[:4]
                 text += f"\n{label} 比「不選」多最多:" + "、".join(f"{s} {g:+.0%}" for g, s in gain)
         print(text)
@@ -271,7 +302,7 @@ class Lab:
 
     def walls(self, n: int = 600) -> str:
         """終王牆。基準是「今天大家會選的那一側」,不是「不選」。"""
-        grid = self._grid(cell, WALLS, lambda name, f: (name, f, n))
+        grid = self._grid(cell, WALLS, lambda name, f: (name, f, n), lambda c: c[0], _has_minions)
         text = self._table(f"{self.build} 終王牆勝率,每格 {n} 場,雜訊 {margin(n):.1f} 個百分點", WALLS, grid, lambda c: f"{c[0]:.1%}")
         print(text)
         return text
@@ -284,7 +315,7 @@ class Lab:
                 if isinstance(s, dict) and s.get("danger", 0) >= 5 and s.get("boss", {}).get("enemy") in gd.bestiary}
         five = [d for d in spec if spec[d]["danger"] == 5]
         rows = [d for d in spec if spec[d]["danger"] == 6] + five[:: max(1, len(five) // 6)][:6]
-        grid = self._grid(_expedition, rows, lambda name, d: (name, d, range(n)))
+        grid = self._grid(_expedition, rows, lambda name, d: (name, d, range(n)), lambda k: k)
         text = self._table(f"{self.build} 整趟地城通關率,每格 {n} 趟,雜訊 {margin(n):.0f} 個百分點", rows, grid,
                            lambda k: f"{k / n:.0%}", lambda d: f"危險度 {spec[d]['danger']} · {spec[d]['boss']['enemy']}")
         print(text)

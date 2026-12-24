@@ -79,24 +79,25 @@
   "options": [
    {
     "opt_id": "sunder",
-    "name": "破甲重錘",
+    "name": "橫掃",
     "kind": "weapon_mod",
     "target": "blunt",
-    "pen": 0.15,
-    "desc": "鈍器大師:重錘碎甲,鈍器額外無視 15% 護甲。"
+    "sweep": {
+     "side": 2,
+     "factor": 0.5
+    },
+    "desc": "場上有兩名以上敵人時可「橫掃」:主目標受到完整一擊,旁邊生命最低的至多 2 名敵人各受 50% 傷害。不限次數、不多耗體力,但不吃偷襲加成。"
    },
    {
     "opt_id": "concussion",
-    "name": "震盪一擊",
+    "name": "蓄力重擊",
     "kind": "weapon_mod",
     "target": "blunt",
-    "on_hit_status": {
-     "kind": "weaken",
-     "magnitude": 0.15,
-     "turns": 1,
-     "chance": 0.3
+    "windup": {
+     "factor": 2.5,
+     "fatigue": 10
     },
-    "desc": "震盪打擊:30% 機率震懵敵人,使其下一回合攻擊削弱 15%。"
+    "desc": "花一回合舉起鈍器「蓄力」(耗 10 體力),下一次攻擊造成 250% 傷害。舉著的時候敵人照常攻擊你;不限次數,不吃偷襲加成。"
    }
   ]
  },

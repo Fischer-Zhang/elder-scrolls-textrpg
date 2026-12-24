@@ -482,11 +482,11 @@ def test_weapon_mod_power_increases_damage_with_recoil():
 
 
 def test_blunt_pen_increases_damage_vs_armor():
-    def dealt(sunder, seed):
+    def dealt(crush, seed):
         gd, c = _char(blunt=100, strength=80)
         c.weapon = "iron_mace"
-        if sunder:
-            mastery.choose(c, gd, "blunt_100", "sunder")
+        if crush:
+            mastery.choose(c, gd, "blunt_75", "bone_crush")   # 破甲 +8%(R245 起 100 階不再是破甲)
         foe = combat.spawn_creature(gd, "dremora", RNG(1))   # 高護甲精英
         foe.health = foe.max_health = 99999
         ev = combat.resolve_attack(c, foe, gd, RNG(seed))
@@ -502,10 +502,10 @@ def test_blunt_pen_increases_damage_vs_armor():
     assert more >= 3, "破甲應對高護甲敵提高有效傷害"
 
 
-def test_blunt_concussion_weakens_enemy():
+def test_blunt_crippling_weakens_enemy():
     gd, c = _char(blunt=100)
     c.weapon = "iron_mace"
-    mastery.choose(c, gd, "blunt_100", "concussion")
+    mastery.choose(c, gd, "blunt_50", "crippling")
     foe = combat.spawn_creature(gd, "giant_rat", RNG(1))
     foe.health = foe.max_health = 99999
     got = 0
@@ -1323,14 +1323,14 @@ def test_shield_recoil_r118():
 
 def test_on_hit_status_later_unlock_overrides_earlier_r184():
     """R184:武器附帶狀態是單槽,『後解鎖(門檻較高)者覆蓋先前』——與 mastery.json 列序無關。
-    修前取 JSON 列序最後一個,而 100/75 節點排在 50 前面 → 低階反蓋高階(震盪/卸械被重擊/要害吃掉)。"""
-    # 鈍器:50 重擊(weaken 2 回合)→ 100 震盪(weaken 1 回合,0.15/30%):高階生效
-    gd, c = _char(blunt=100)
-    mastery.choose(c, gd, "blunt_50", "crippling")
-    assert mastery.weapon_mod(c, gd, "blunt")["on_hit_status"]["turns"] == 2     # 只有 50 → 重擊
-    mastery.choose(c, gd, "blunt_100", "concussion")
-    ohs = mastery.weapon_mod(c, gd, "blunt")["on_hit_status"]
-    assert ohs["kind"] == "weaken" and ohs["magnitude"] == 0.15 and ohs["chance"] == 0.3   # 100 震盪蓋過 50 重擊
+    修前取 JSON 列序最後一個,而 75 節點排在 50 前面 → 低階反蓋高階(卸械被要害吃掉)。"""
+    # 鈍器:R245 起 100 階兩側都不帶附帶狀態 → 50 重擊(weaken)不再被蓋掉
+    for opt in ("sunder", "concussion"):
+        gd, c = _char(blunt=100)
+        mastery.choose(c, gd, "blunt_50", "crippling")
+        only_50 = mastery.weapon_mod(c, gd, "blunt")["on_hit_status"]
+        mastery.choose(c, gd, "blunt_100", opt)
+        assert mastery.weapon_mod(c, gd, "blunt")["on_hit_status"] == only_50, opt
     # 徒手:50 要害(weaken)→ 75 卸械(stagger 40%):高階生效(原本卸械的踉蹌被要害吃掉)
     gd, c = _char(hand_to_hand=100)
     mastery.choose(c, gd, "hand_to_hand_50", "pressure_point")
@@ -1347,9 +1347,9 @@ def test_on_hit_status_later_unlock_overrides_earlier_r184():
     gd, c = _char(blunt=100)
     mastery.choose(c, gd, "blunt_50", "heavy_swing")                   # power 0.10
     mastery.choose(c, gd, "blunt_75", "bone_crush")                    # pen 0.08
-    mastery.choose(c, gd, "blunt_100", "sunder")                       # pen 0.15
+    mastery.choose(c, gd, "blunt_25", "blunt_basics")                  # pen 0.03
     wm = mastery.weapon_mod(c, gd, "blunt")
-    assert abs(wm.get("pen", 0) - (0.08 + 0.15)) < 1e-9 and abs(wm.get("power", 0) - 0.10) < 1e-9
+    assert abs(wm.get("pen", 0) - (0.08 + 0.03)) < 1e-9 and abs(wm.get("power", 0) - 0.10) < 1e-9
     assert "on_hit_status" not in wm
 
 
@@ -1358,7 +1358,6 @@ def test_on_hit_status_unlock_order_independent_of_json_order_r184():
     import copy
     gd, c = _char(blunt=100, hand_to_hand=100)
     mastery.choose(c, gd, "blunt_50", "crippling")
-    mastery.choose(c, gd, "blunt_100", "concussion")
     mastery.choose(c, gd, "hand_to_hand_50", "pressure_point")
     mastery.choose(c, gd, "hand_to_hand_75", "disarm")
     want_b = mastery.weapon_mod(c, gd, "blunt")["on_hit_status"]

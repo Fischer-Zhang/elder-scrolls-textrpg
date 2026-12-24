@@ -496,7 +496,9 @@ QUICK_WARD_SPENT = "quick_ward_spent"
 # 每場戰鬥重新開始時要剝掉的戰鬥內累積 / 記帳效果(main.run_battle 入戰與備戰後共用單一出處;新增同類記帳效果請加在這裡)
 # R242 潛伏狀態(踏影·潛伏):戰鬥內持續狀態,離戰 / 入戰整包清、preserve_buffs 剝除(不跨地城樓層帶著潛伏走)。
 LURK_KIND = "lurk"
-BATTLE_LOCAL_KINDS = ("cascade", "afterimage", "momentum", "second_breath_spent", QUICK_SEAL_SPENT, QUICK_WARD_SPENT, LURK_KIND)
+WINDUP_KIND = "windup"   # R245 蓄力重擊:已舉起武器(下一次攻擊就是重擊);離戰 / 入戰整包清,不帶著蓄力走到下一場
+BATTLE_LOCAL_KINDS = ("cascade", "afterimage", "momentum", "second_breath_spent", QUICK_SEAL_SPENT, QUICK_WARD_SPENT, LURK_KIND,
+                      WINDUP_KIND)
 
 
 def _quick_seal_used(player) -> bool:
@@ -1409,6 +1411,87 @@ def release_strike(player, target, gamedata: GameData, rng: RNG, damage_mult=1.0
     return ev
 
 
+# ---- R245 鈍器 100 重設計:橫掃(blunt_100 sunder)/ 蓄力重擊(blunt_100 concussion)----
+# 取代舊的「破甲 +15%」(敵人護甲中位數只有 12〔雜兵〕/ 16〔首領〕,只多約 2% 傷害)與「30% 機率讓下一擊 −15%」(量不出差別)。
+# 使用者 2026-12-24 拍板:兩側都不限次數,並知情接受達貢 / 真身比以前好打(數字與守衛見 handoff R245、sim_blunt.py)。
+# 🔴 兩者 sneak_attack 恆 False(永不吃偷襲倍率 → 不碰 SOLO_SNEAK 夾),走 resolve_attack(照常吃護甲 / 物抗,武器附魔全額,同箭雨);
+# 未選 / 手上不是鈍器(獸形、束縛兵刃、重盾盾擊)→ 參數回 {}、零 rng,既有構築逐位元組不變。
+
+# ·· 橫掃:主目標完整一擊,其餘存活敵人中生命最低的至多 side 名各受 factor 倍;整個動作只耗一次揮擊的體力。
+def sweep_spec(player, gamedata: GameData) -> dict:
+    """當前武器(鈍器)對應的橫掃參數;不適用 → {}。"""
+    return mastery.sweep(player, gamedata, _weapon_profile(player, gamedata)[2]) if _is_player(player) else {}
+
+
+def sweep_ready(player, enemies: list, gamedata: GameData) -> bool:
+    """橫掃可用(選單與 sim 共用同一個閘):已選 + 手持鈍器 + 至少兩名存活敵人。"""
+    return sum(1 for e in enemies if is_alive(e)) >= 2 and bool(sweep_spec(player, gamedata))
+
+
+def sweep_sides(player, target, enemies: list, gamedata: GameData) -> list:
+    """這一掃會波及誰(預覽與實擲共用):主目標以外的存活敵人,生命最低者優先、同血量依列序,至多 side 名。"""
+    spec = sweep_spec(player, gamedata)
+    others = sorted((e for e in enemies if e is not target and is_alive(e)), key=lambda e: e.health)
+    return others[:spec["side"]] if spec else []
+
+
+def sweep_strike(player, target, enemies: list, gamedata: GameData, rng: RNG, damage_mult=1.0):
+    """橫掃(產生器,逐擊 yield 事件供呼叫端顯示;每一擊各自判定命中)。波及對象在出手前就決定。
+    damage_mult:同 reckless_flurry,可傳 callable(耗體之後才求值 → R137 姿態稅同普攻序)。"""
+    if not is_alive(target) or not sweep_ready(player, enemies, gamedata):
+        return
+    factor, sides = sweep_spec(player, gamedata)["factor"], sweep_sides(player, target, enemies, gamedata)
+    player_attack_cost(player, gamedata)
+    mult = damage_mult() if callable(damage_mult) else damage_mult
+    yield resolve_attack(player, target, gamedata, rng, sneak_attack=False, damage_factor=mult)
+    for e in sides:
+        if not is_alive(player):      # 敵方反傷(R117)可能在中途致死
+            return
+        yield resolve_attack(player, e, gamedata, rng, sneak_attack=False, damage_factor=factor * mult)
+
+
+# ·· 蓄力重擊:花一回合舉起(耗體力),下一次攻擊 ×factor。蓄力保留到揮出去、調息或戰鬥結束;落空也算揮出去。
+def windup_spec(player, gamedata: GameData) -> dict:
+    """當前武器(鈍器)對應的蓄力參數;不適用 → {}。R233:舉起的耗體(`fatigue`)乘超重。"""
+    if not _is_player(player):
+        return {}
+    return _spec_with_scaled_fatigue(mastery.windup(player, gamedata, _weapon_profile(player, gamedata)[2]),
+                                     "fatigue", player, gamedata)
+
+
+def is_winding(player, gamedata: GameData) -> bool:
+    """下一次攻擊是不是重擊(選單標籤、出手分派、sim 共用同一個判定):已舉起 + 手上仍是鈍器。"""
+    return any(e.get("kind") == WINDUP_KIND for e in player.active_effects) and bool(windup_spec(player, gamedata))
+
+
+def windup_ready(player, gamedata: GameData) -> bool:
+    """可以舉起(選單與 sim 共用同一個閘):已選 + 手持鈍器 + 還沒舉起 + 體力付得起「舉起 + 之後那一揮」(R237 同款)。"""
+    spec = windup_spec(player, gamedata)
+    return (bool(spec) and not is_winding(player, gamedata)
+            and player.fatigue >= spec["fatigue"] + attack_fatigue_cost(player, gamedata))
+
+
+def windup_raise(player, gamedata: GameData) -> bool:
+    """舉起武器(耗掉這一回合的行動)。不可用 → False,不動任何狀態。"""
+    if not windup_ready(player, gamedata):
+        return False
+    player.fatigue = max(0, player.fatigue - windup_spec(player, gamedata)["fatigue"])
+    player.active_effects.append({"kind": WINDUP_KIND, "turns": PERSISTENT_TURNS})
+    return True
+
+
+def windup_strike(player, target, gamedata: GameData, rng: RNG, damage_mult=1.0):
+    """揮下重擊:耗一次揮擊的體力,一記 ×factor;無論命中與否蓄力都用掉。回傳該擊事件(不可用 → None)。
+    damage_mult:同 release_strike,可傳 callable(耗體之後才求值)。"""
+    if target is None or not is_alive(target) or not is_winding(player, gamedata):
+        return None
+    factor = windup_spec(player, gamedata)["factor"]
+    player.active_effects[:] = [e for e in player.active_effects if e.get("kind") != WINDUP_KIND]
+    player_attack_cost(player, gamedata)
+    mult = damage_mult() if callable(damage_mult) else damage_mult
+    return resolve_attack(player, target, gamedata, rng, sneak_attack=False, damage_factor=factor * mult)
+
+
 def _gear_weapon_id(attacker):
     """攻擊者當前武器 id:玩家=裝備武器;同伴=生成時掛的 `_gear_weapon`;一般怪=None。"""
     return attacker.weapon if _is_player(attacker) else getattr(attacker, "_gear_weapon", None)
@@ -2052,10 +2135,10 @@ def resolve_attack(attacker, defender, gamedata: GameData, rng: RNG,
             lifesteal = int(_get_hp(attacker) - _before)
             lifesteal_innate = True
 
-        # 里程碑武器流派「命中附狀態」(震盪一擊=weaken / 卸力擒拿=stagger)+「盾擊踉蹌」
+        # 里程碑武器流派「命中附狀態」(鈍器 50 重擊=weaken / 卸力擒拿=stagger)+「盾擊踉蹌」
         if _is_player(attacker) and is_alive(defender):
             ohs = wmod.get("on_hit_status")
-            if ohs and rng.chance(ohs.get("chance", 1.0)):   # 卸力擒拿 stagger / 震盪一擊 weaken / 牽制箭 slow → 集中 helper
+            if ohs and rng.chance(ohs.get("chance", 1.0)):   # 卸力擒拿 stagger / 鈍器 50 重擊 weaken / 牽制箭 slow → 集中 helper
                 magic.apply_control(defender, ohs["kind"], gamedata, rng,
                                     magnitude=ohs.get("magnitude", 0.0),
                                     turns=ohs.get("turns", 2 if ohs["kind"] == "slow" else 1))

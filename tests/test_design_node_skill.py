@@ -253,6 +253,39 @@ def test_compare_warns_when_a_side_is_identical_to_not_choosing():
     assert len(notes) == 1 and same in notes[0], notes
 
 
+def test_every_cell_takes_the_best_of_the_available_plays():
+    """首領帶爪牙時「專打首領」常比「先打血少的」好;新點子不划算時可以不用。只用一種打法會低估或高估(R245 真的發生過)。"""
+    ran = []
+    with _lab_module() as co:
+        boss = next(i for i, x in co.gd.bestiary.items() if x.get("solo") and x.get("summon"))
+
+        def fake(task):
+            name, foes, _n = task
+            ran.append((name, foes))
+            hp = 0.9 if name.endswith(co.BOSS_FIRST) else 0.2 if "#0" in name else 0.5      # 點子本身很差、打王很好
+            return 1.0, hp, 5.0, 0.5
+        co.cell = fake
+        lab = co.Lab("warrior_1H", "blade_100", ideas={"爛點子": lambda c, tgt, rng, st: None}, workers=1)
+        with contextlib.redirect_stdout(io.StringIO()):
+            text = lab.fights(1, foes=[(boss, ""), ("wolf", "")])
+    rows = {line.split()[0]: re.findall(r"100% / (\d+)%", line) for line in text.splitlines()}
+    assert rows[boss] == ["90"] * 4, "帶爪牙的首領:每一欄都該取「專打首領」"
+    assert rows["wolf"] == ["50"] * 4, "點子比不用還差時,取「不用」"
+    assert not any(name.endswith("|打王") for name, foes in ran if foes == "wolf"), "沒有爪牙的場面兩種打法相同,不必重跑"
+
+
+def test_boss_first_really_changes_the_target():
+    with _lab_module() as co:
+        boss = next(i for i, x in co.gd.bestiary.items() if x.get("solo"))
+        king, minion = (co.combat.spawn_creature(co.gd, t, co.sr.RNG(1)) for t in (boss, "wolf"))
+        for boss_first, want in ((False, minion), (True, king)):
+            seen = []
+            name = co.register("monk", "blade_100", None, "看目標", lambda c, tgt, rng, st: seen.append(tgt), boss_first=boss_first)
+            c = co.sb.BUILDS[name]()
+            co.sb._POLICY[name](c, minion, co.sr.RNG(1), {"enemies": [king, minion]})
+            assert seen and seen[0] is want, boss_first
+
+
 def test_boss_table_averages_expected_health_with_losses_as_zero():
     with _lab_module() as co:
         summoners = {i for i, x in co.gd.bestiary.items() if x.get("solo") and x.get("summon")}

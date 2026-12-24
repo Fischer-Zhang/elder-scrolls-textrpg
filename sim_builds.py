@@ -552,6 +552,32 @@ def _melee_sneak_act(c, boss, rng, st):
             combat.resolve_attack(c, boss, gd, rng, sneak_attack=False)
 
 
+WINDUP_RUSH_HITS = 8      # 蓄力政策:首領剩這麼多下以內就不理爪牙、直接打王(掃 5 / 8 / 12 取最好的)
+
+
+def _blunt100_swing(c, tgt, rng, st, damage_mult=1.0):
+    """R245 鈍器 100 的出手政策(兩側互斥;沒選 / 手上不是鈍器 → False、零 rng)。回是否已用掉這回合。
+    橫掃:有兩名以上敵人就掃。蓄力重擊:首領撐不了幾下就直接打王(殺王爪牙即散),血厚的先清到只剩一隻爪牙;
+    目標撐得過兩下普攻才值得舉。"""
+    foes = [e for e in (st.get("enemies") or [tgt]) if combat.is_alive(e)]
+    if combat.sweep_ready(c, foes, gd):
+        for _ in combat.sweep_strike(c, tgt, foes, gd, rng, damage_mult=damage_mult):
+            pass
+        return True
+    if not combat.windup_spec(c, gd):
+        return False
+    boss = next((e for e in foes if combat._is_solo(e, gd)), None)
+    mark = boss if boss is not None and (len(foes) <= 2 or boss.health <= WINDUP_RUSH_HITS * _est_hit(c, boss)) else tgt
+    if combat.is_winding(c, gd):
+        combat.windup_strike(c, boss or tgt, gd, rng, damage_mult=damage_mult)
+        return True
+    if (mark is boss or len(foes) == 1) and mark.health > 2 * _est_hit(c, mark) and combat.windup_raise(c, gd):
+        return True
+    combat.player_attack_cost(c, gd)
+    combat.resolve_attack(c, mark, gd, rng, damage_factor=damage_mult() if callable(damage_mult) else damage_mult)
+    return True
+
+
 def _attack_act(c, boss, rng, st):
     if _drink_if_low(c):   # R126 戰鬥中用藥(耗一回合)
         return
@@ -559,13 +585,14 @@ def _attack_act(c, boss, rng, st):
     # 之後攻擊 ×TAX、來襲吃姿態卸力(resolve_attack 內自動套)。非盾 build 無旗標 → 行為不變。
     if st.get("use_stance") and not combat.has_guard_stance(c):
         c.active_effects.append({"kind": "guard_stance", "turns": combat.PERSISTENT_TURNS}); return   # R188 對齊 main
-    if _reckless_swing(c, boss, rng, st, damage_mult=lambda: (        # R191 搏命連斬(耗體後才求姿態稅,同 main)
-            formulas.GUARD_STANCE_DAMAGE_TAX if combat.has_guard_stance(c) and c.fatigue > 0 else 1.0)):
+    tax = lambda: (formulas.GUARD_STANCE_DAMAGE_TAX                    # 耗體後才求姿態稅,同 main
+                   if combat.has_guard_stance(c) and c.fatigue > 0 else 1.0)
+    if _reckless_swing(c, boss, rng, st, damage_mult=tax):             # R191 搏命連斬
+        return
+    if _blunt100_swing(c, boss, rng, st, damage_mult=tax):             # R245 橫掃 / 蓄力重擊
         return
     combat.player_attack_cost(c, gd)
-    combat.resolve_attack(c, boss, gd, rng,
-                          damage_factor=(formulas.GUARD_STANCE_DAMAGE_TAX
-                                         if combat.has_guard_stance(c) and c.fatigue > 0 else 1.0))
+    combat.resolve_attack(c, boss, gd, rng, damage_factor=tax())
 
 
 def _bound_knight_act(c, boss, rng, st):

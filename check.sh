@@ -2,7 +2,7 @@
 # 一鍵驗證鏈 — 流亡者 (tesrpg)。對應 CLAUDE.md「自動提交閘門」。
 # 用法:
 #   bash check.sh            # 編譯 → 全測試 → 真瀏覽器;依 git diff 動到的檔自動跑對應平衡模擬
-#   bash check.sh --sim      # 強制跑 sim_assassin / reckless / monk / dungeon / flee / conj / worldwar / economy(平衡回歸)
+#   bash check.sh --sim      # 強制跑 sim_assassin / reckless / monk / blunt / dungeon / flee / conj / worldwar / economy(平衡回歸)
 #   bash check.sh --smoke    # 額外跑無頭煙霧(save/load 往返,只寫暫存目錄,不碰玩家存檔)
 #   bash check.sh --sim --smoke
 # 非零退出 = 有步驟未過。需要 python3 + git;真瀏覽器回歸另需 Playwright dev 依賴。
@@ -91,6 +91,15 @@ if [ "$RUN_SIM" = 1 ]; then
     echo "$MK_OUT" | grep '⚠'
   else
     echo "✓ 徒手守衛全過"
+  fi
+  step "sim_blunt.py(R245 鈍器 100 橫掃/蓄力重擊:終王牆不比使用者接受時更鬆、兩側各有主場;約 30 秒)"
+  BL_OUT="$(PYTHONPATH=. python3 sim_blunt.py)" || fail "sim_blunt 執行失敗"
+  echo "$BL_OUT"
+  if grep -q '⚠ 守衛警示' <<<"$BL_OUT"; then
+    echo; echo "🔴 鈍器守衛出現 ⚠(破牆線/節點失衡),務必人眼覆核(print-only、不自動擋):"
+    echo "$BL_OUT" | grep '⚠'
+  else
+    echo "✓ 鈍器守衛全過"
   fi
   step "sim_dungeon.py(R194 運動 100 一氣呵成/殺勢回體:整趟地城全清+boss 與終王牆守衛;約 30 秒)"
   DG_OUT="$(PYTHONPATH=. python3 sim_dungeon.py)" || fail "sim_dungeon 執行失敗"

@@ -839,8 +839,10 @@ def _repeat_option(player, gamedata: GameData, enemies: list, allies: list, mem)
             return f"（重選目標{'·' + extra if extra else ''})"
         return f"{prefix}{who}" + (f"（{extra})" if extra else "")
 
-    if last["type"] == "attack":
-        return f"↻ 再攻{_enemy_where(':')}"
+    if last["type"] == "sweep" and combat.sweep_ready(player, enemies, gamedata):   # R245;只剩一敵時掃不成 → 下面退回再攻
+        return f"↻ 再掃{_enemy_where(':')}"
+    if last["type"] in ("attack", "sweep"):
+        return f"↻ {'揮下重擊' if combat.is_winding(player, gamedata) else '再攻'}{_enemy_where(':')}"
     if last["type"] == "cast":
         sid = last["spell_id"]
         if sid not in player.spells or not magic.can_cast(player, gamedata, sid) or combat.casting_locked(player, gamedata):
@@ -859,7 +861,7 @@ def _repeat_option(player, gamedata: GameData, enemies: list, allies: list, mem)
 # D2:戰鬥動作分桶(scannable);grouped_menu 連續編號、回同 key → 下方 dispatch 完全不變。
 _COMBAT_BUCKETS = {
     "repeat": "攻擊", "attack": "攻擊", "aimed": "攻擊", "crippling": "攻擊",
-    "skirmish": "攻擊", "volley": "攻擊", "phantom_flurry": "攻擊", "reckless": "攻擊", "release": "攻擊", "throat_cut": "攻擊", "charge": "攻擊", "skirmish_ride": "攻擊",
+    "skirmish": "攻擊", "volley": "攻擊", "phantom_flurry": "攻擊", "reckless": "攻擊", "release": "攻擊", "sweep": "攻擊", "windup": "攻擊", "throat_cut": "攻擊", "charge": "攻擊", "skirmish_ride": "攻擊",
     "cast": "威能·戰技", "power": "威能·戰技", "racial_power": "威能·戰技",
     "standard": "威能·戰技", "rally": "威能·戰技", "vampire_charm": "威能·戰技", "deathmark": "威能·戰技",
     "guard": "架式", "wall": "架式",
@@ -895,6 +897,14 @@ def _combat_option(key: str, label: str, visible_detail: str | None = None):
     if note:
         meta["note"] = note
     return (key, verb, meta) if meta else (key, verb)
+
+
+def _flag_lost_opening(option: tuple, opening: bool) -> tuple:
+    """不吃偷襲倍率的戰技:握有偷襲先機時加一枚紅色警示 —— 選了它,先機照樣被這個動作用掉。沒有先機 → 原樣返回。"""
+    if opening:
+        meta = option[2]
+        meta["chips"] = list(meta.get("chips", [])) + [{"text": "⚠放掉偷襲先機", "tone": "red"}]
+    return option
 
 
 def _grouped_combat_menu(opts: list) -> str:
@@ -960,7 +970,14 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
     _gs = inventory.is_great_shield(gamedata, player.equipped.get("shield"))
     _weapon_name = combat.effective_weapon_name(player, gamedata)
     _attack_detail = _weapon_name + ("·盾擊" if _gs else "")
-    opts = [_combat_option("attack", f"攻擊（{_weapon_name}{' · 盾擊' if _gs else ''})", _attack_detail)]
+    _opening = bool((mem or {}).get("opening"))        # 本回合握有偷襲先機:不吃偷襲的戰技要警示「會白白放掉」
+    _lost = "〔你握有偷襲先機,選這招會白白放掉〕" if _opening else ""
+    if combat.is_winding(player, gamedata):   # R245 已蓄力:這一次「攻擊」就是重擊 → 如實改名(與 run_battle 分派共用同一個判定)
+        _wp = ui.pct(combat.windup_spec(player, gamedata)["factor"])
+        opts = [_flag_lost_opening(_combat_option("attack", f"揮下重擊（{_weapon_name} · {_wp}% 傷害 · 不吃偷襲{_lost})",
+                                                  f"{_weapon_name}·{_wp}%傷害"), _opening)]
+    else:
+        opts = [_combat_option("attack", f"攻擊（{_weapon_name}{' · 盾擊' if _gs else ''})", _attack_detail)]
     _rep = _repeat_option(player, gamedata, enemies, allies, mem)   # R113:一鍵重複上次動作(置頂)
     if _rep is not None:
         opts.insert(0, ("repeat", _rep))
@@ -1073,10 +1090,21 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
                                  f"搏命連斬（同一目標連斬 {_rk['strikes']} 記 · 第 2 記起 {_rk_pct}% · 不吃偷襲{_rk_warn} · "
                                  f"目標沒倒下會立刻還擊一記 · 還擊時你的閃避與格擋卸力不計 · 額外耗 {_rk['fatigue']} 體力)",
                                  f"{_rk['strikes']}連斬·{_rk_pct}%·耗{_rk['fatigue']}體·會還擊")   # 最大代價(還擊)放進可見 chip,不只藏 hover(R164)
-        if _rk_open:
-            _rk_key, _rk_verb, _rk_meta = _rk_opt
-            _rk_meta["chips"] = list(_rk_meta.get("chips", [])) + [{"text": "⚠放掉偷襲先機", "tone": "red"}]
-        opts.append(_rk_opt)
+        opts.append(_flag_lost_opening(_rk_opt, _rk_open))
+    # R245 鈍器 100:橫掃 / 蓄力重擊。開放條件走 combat.sweep_ready / windup_ready(與 sim 共用同一個閘);🔴 永不吃偷襲倍率。
+    if combat.sweep_ready(player, enemies, gamedata):
+        _sw = combat.sweep_spec(player, gamedata)
+        _sw_pct = ui.pct(_sw["factor"])
+        _sw_n = min(_sw["side"], sum(1 for e in enemies if combat.is_alive(e)) - 1)
+        opts.append(_flag_lost_opening(
+            _combat_option("sweep", f"橫掃（主目標完整一擊 · 旁邊生命最低的 {_sw_n} 名各受 {_sw_pct}% 傷害 · 不吃偷襲{_lost})",
+                           f"主目標全傷·旁及{_sw_n}名各{_sw_pct}%"), _opening))
+    if combat.windup_ready(player, gamedata):
+        _wu = combat.windup_spec(player, gamedata)
+        opts.append(_flag_lost_opening(
+            _combat_option("windup", f"蓄力重擊（這回合舉起武器 · 下一次攻擊 {ui.pct(_wu['factor'])}% 傷害 · 舉著時照樣挨打 · "
+                                     f"不吃偷襲{_lost} · 耗 {_wu['fatigue']} 體力)",
+                           f"下一擊{ui.pct(_wu['factor'])}%·耗{_wu['fatigue']}體"), _opening))
     # R193 崩勁釋放(徒手 100 transcend_fist):主動戰技 —— 把目標累積的失衡層一口氣釋放成一記重擊。
     # 開放條件走 combat.release_ready(與 sim 共用同一個閘:任一存活敵失衡達門檻);🔴 永不吃偷襲倍率。
     _rl = combat.release_spec(player, gamedata)
@@ -1156,12 +1184,13 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
     _last_tgt = (mem or {}).get("target")
     if choice == "repeat":                       # R113:重放上次動作(目標死亡 → 重開目標選單)
         last = mem["last"]
-        if last["type"] == "attack":
+        if last["type"] in ("attack", "sweep"):
             tgt = _last_tgt if (_last_tgt is not None and combat.is_alive(_last_tgt)) \
                 else _choose_enemy_target(state, gamedata, enemies, allies, last=_last_tgt)
             if tgt is None:
                 return _back()
-            return {"type": "attack", "target": tgt}
+            again = last["type"] == "sweep" and combat.sweep_ready(state.player, enemies, gamedata)   # 同 _repeat_option 的標籤
+            return {"type": "sweep" if again else "attack", "target": tgt}
         sid = last["spell_id"]
         # R123 聖騎士:上次是「治療灼燒不死」(smite)→ 重放須保留不死目標(否則靜態 target=self 退化成自療,審查修)
         if gamedata.spells[sid].get("smite_undead"):
@@ -1262,7 +1291,7 @@ def _choose_combat_action(state: GameState, gamedata: GameData, enemies: list, a
         if pid is None:
             return _back()
         return {"type": "coat", "item_id": pid}
-    if choice in ("aimed", "crippling", "skirmish", "deathmark", "charge", "skirmish_ride", "vampire_charm", "reckless"):   # 皆先選敵方目標(散兵武技 / 刺客烙印 / 坐騎戰技 / 吸血鬼魅惑)
+    if choice in ("aimed", "crippling", "skirmish", "deathmark", "charge", "skirmish_ride", "vampire_charm", "reckless", "sweep"):   # 皆先選敵方目標(散兵武技 / 刺客烙印 / 坐騎戰技 / 吸血鬼魅惑)
         tgt = _choose_enemy_target(state, gamedata, enemies, allies, last=_last_tgt)
         if tgt is None:
             return _back()
@@ -1594,8 +1623,8 @@ def run_battle(state: GameState, gamedata: GameData, enemies, companions=None,
                                                mounted=mounted, first_round=(round_no == 1), charm_used=charm_used,
                                                mem=cmem)
                 # R113 戰鬥記憶:attack/cast 可「↻ 再次」;任何帶敵目標的動作都更新目標記憶
-                if action["type"] == "attack":
-                    cmem["last"] = {"type": "attack"}
+                if action["type"] in ("attack", "sweep"):
+                    cmem["last"] = {"type": action["type"]}
                 elif action["type"] == "cast":
                     cmem["last"] = {"type": "cast", "spell_id": action["spell_id"]}
                 _t = action.get("target")
@@ -1642,6 +1671,13 @@ def run_battle(state: GameState, gamedata: GameData, enemies, companions=None,
             state.time.advance(1)
             tally_casualties()
             return "fled"
+        elif action["type"] == "attack" and combat.is_winding(player, gamedata):   # R245 已蓄力:這一次攻擊就是重擊(🔴 不吃偷襲、無追擊)
+            tgt = action["target"]
+            if combat.is_alive(tgt):
+                _cmsg("你掄圓了手中的重兵,猛然砸下!", style="bold red")
+                _wev = combat.windup_strike(player, tgt, gamedata, state.rng, damage_mult=_df)
+                if _wev is not None:
+                    ui.combat_event(_wev, gamedata)
         elif action["type"] == "attack":
             tgt = action["target"]
             if combat.is_alive(tgt):
@@ -1719,6 +1755,15 @@ def run_battle(state: GameState, gamedata: GameData, enemies, companions=None,
                     ui.combat_event(_rev, gamedata)
                     if _rkind == "counter":
                         _infect_player(_rev)   # 還擊是真實的一擊:可傳染(與敵方階段同一條分派)
+        elif action["type"] == "sweep":   # R245 橫掃(鈍器 100·逐擊戰報·🔴 每擊 sneak_attack=False·疊格擋姿態攻擊稅)
+            tgt = action["target"]
+            if combat.is_alive(tgt):
+                _cmsg("你沉腰發力,重兵橫掃而出!", style="bold red")
+                for _sev in combat.sweep_strike(player, tgt, enemies, gamedata, state.rng, damage_mult=_df):
+                    ui.combat_event(_sev, gamedata)
+        elif action["type"] == "windup":   # R245 蓄力(鈍器 100):這回合只舉起武器,下一次「攻擊」變成重擊
+            if combat.windup_raise(player, gamedata):
+                _cmsg("你把武器高舉過肩,蓄勢待發 —— 下一擊將傾盡全力。", style="bold yellow")
         elif action["type"] == "release":   # R193 崩勁釋放(徒手 100·🔴 sneak_attack=False·疊格擋姿態攻擊稅·命中清層)
             tgt = action["target"]
             if combat.is_alive(tgt):
@@ -1770,9 +1815,9 @@ def run_battle(state: GameState, gamedata: GameData, enemies, companions=None,
         elif action["type"] == "rest":   # R147 運動「調息」:耗一回合換回體(不攻擊=唯一成本閘)
             recovered = formulas.rest_fatigue_amount(player.skill("athletics")) + mastery.rest_bonus(player, gamedata)
             # 🔴 自動解除姿態/盾牆(不能持盾架式喘息)→ 恢復與持姿態互斥 → 姿態 fatigue 煞車天然守(防無限姿態)
-            dropped = any(e.get("kind") in ("guard_stance", "shield_wall") for e in player.active_effects)
-            player.active_effects[:] = [e for e in player.active_effects
-                                        if e.get("kind") not in ("guard_stance", "shield_wall")]
+            _postures = ("guard_stance", "shield_wall", combat.WINDUP_KIND)   # R245:舉起的重兵也得放下才喘得過氣
+            dropped = any(e.get("kind") in _postures for e in player.active_effects)
+            player.active_effects[:] = [e for e in player.active_effects if e.get("kind") not in _postures]
             player.fatigue = min(player.max_fatigue, player.fatigue + recovered)
             _rest_msg = "你穩住呼吸、卸下架式,喘了口氣" if dropped else "你穩住呼吸,喘了口氣"
             _cmsg(f"{_rest_msg} —— 回復 {recovered} 點體力。", style="green")   # R167 方向1:調息=戰鬥動作走本回合

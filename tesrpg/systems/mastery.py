@@ -940,6 +940,30 @@ def release(char, gamedata: GameData, wpn_skill_id: str | None) -> dict:
             "fatigue": int(spec.get("fatigue", 20))}
 
 
+def _weapon_technique(char, gamedata: GameData, wpn_skill_id: str | None, key: str) -> dict:
+    """已選 weapon_mod 選項裡某個主動戰技子欄的原始參數;無 → {}。單槽:取解鎖門檻最高者(R184 同款)。
+    target 須與當前武器技能一致(獸形 / 束縛兵刃 / 重盾盾擊的 wpn_skill_id 不是該武器 → 自然不開放)。"""
+    if not wpn_skill_id or not hasattr(char, "base_skill"):
+        return {}
+    spec = {}
+    for opt in _chosen_options_by_unlock(char, gamedata, "weapon_mod"):
+        if opt.get("target") == wpn_skill_id and opt.get(key):
+            spec = opt[key]
+    return spec
+
+
+def sweep(char, gamedata: GameData, wpn_skill_id: str | None) -> dict:
+    """R245「橫掃」(blunt_100 sunder 的 `sweep` 子欄):{side(波及人數上限), factor(波及者的武器傷係數)};無 → {}。"""
+    spec = _weapon_technique(char, gamedata, wpn_skill_id, "sweep")
+    return {"side": int(spec.get("side", 2)), "factor": float(spec.get("factor", 0.5))} if spec else {}
+
+
+def windup(char, gamedata: GameData, wpn_skill_id: str | None) -> dict:
+    """R245「蓄力重擊」(blunt_100 concussion 的 `windup` 子欄):{factor(重擊的武器傷係數), fatigue(舉起時耗體力)};無 → {}。"""
+    spec = _weapon_technique(char, gamedata, wpn_skill_id, "windup")
+    return {"factor": float(spec.get("factor", 2.5)), "fatigue": int(spec.get("fatigue", 10))} if spec else {}
+
+
 def block_riposte(char, gamedata: GameData) -> dict:
     """盾擊踉蹌/破勢/完美格擋:格擋來犯時的反制。多節點聚合(機率/削弱/反傷各取最),空 = 無。
     shield_bash(50)=踉蹌、盾擊破勢(75)+削弱敵下擊、盾威·完美格擋(100)+盾擊反傷。"""

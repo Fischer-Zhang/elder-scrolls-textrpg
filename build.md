@@ -316,8 +316,8 @@ effective_cost = base × (1 − min(0.4, 學派技能/250)) × Π spell_cost_fac
 | 25 | 持錘入門(破甲 pen+0.03·單選自動授予) | — |
 | 50 | 碎骨重擊(命中 25% 機率 weaken 敵 10%/2 回) | 沉勁揮擊(傷+10%·▼self recoil 4%) |
 | 75 | 碎骨之力(破甲 pen+0.08) | 巨力臂(strength+4·放近戰傷/負重/體力) |
-| 100 | 破甲重錘(破甲 pen+0.15) | 震盪一擊(命中 30% 機率 weaken 敵 15%/1 回) |
-> ★**archetype 分流(R41)**:`axe`(短斧/戰斧)= 破甲流 `archetype_armor_pen=0.30`(`formulas.py:356`)→ 對高甲穩定,milestone 破甲可疊 0.30+0.03+0.08+0.15=**0.56**(夾 0.85);`mace`(釘錘/戰錘)= 控制流 **內建命中 20% 擊暈 stagger**(`_ARCHETYPE_BUILTIN_STATUS`;R44 起 stagger 軟控 solo 照吃,已移除原 mace-only 的 `not _is_solo` 免疫)、無破甲。**skill 皆 `blunt`**(一條鈍器線涵蓋全部錘斧;tree 破甲 perks 利好斧、weaken perks 利好錘)。
+| 100 | 橫掃(R245 主動戰技:≥2 敵時主目標全傷、旁邊血最少的至多 2 名各 50%·不限次·不多耗體力) | 蓄力重擊(R245 主動戰技:花一回合舉起·耗 10 體力·下一擊 250%·不限次) |
+> ★**archetype 分流(R41)**:`axe`(短斧/戰斧)= 破甲流 `archetype_armor_pen=0.30`(`formulas.py:356`)→ 對高甲穩定,milestone 破甲可疊 0.30+0.03+0.08=**0.41**(夾 0.85;R245 起 100 階不再加破甲);`mace`(釘錘/戰錘)= 控制流 **內建命中 20% 擊暈 stagger**(`_ARCHETYPE_BUILTIN_STATUS`;R44 起 stagger 軟控 solo 照吃,已移除原 mace-only 的 `not _is_solo` 免疫)、無破甲。**skill 皆 `blunt`**(一條鈍器線涵蓋全部錘斧;tree 破甲 perks 利好斧、weaken perks 利好錘)。
 > **1H 鈍器**:釘錘 iron 11/steel 15/dwarven 18/daedric 23(控制·spd 0.75);短斧 iron 12/steel 13/dwarven 16/daedric 22(破甲·略快 spd 0.75~0.85)。
 > **2H 鈍器(極攻握法·`two_handed` → 放棄盾/副手/格擋)**:戰錘 warhammer(mace·控制)iron 16…daedric 34;戰斧 battleaxe(axe·破甲)iron 15…daedric 32;傷比同階 1H **+45~55%**、速更慢(0.55~0.65)、最耗體。
 > ⚠ **維蘇拉德 wuuthrad**(R41 轉 **2H 戰斧**·dmg32·archetype **axe**·enchant **berserk** mag30):berserk 依攻方已損生命比例提傷封頂 +30%(滿血 ×1.0·瀕死 ×1.30·乘物理於 solo 夾前·全遊戲僅此一把);現 archetype=axe → **破甲 0.30 + berserk 兼得**(舊 war_axe 不吃破甲已修)。**但轉 2H 後不可帶盾**(放棄盾反)→ 純 2H 極攻 berserk 流。戰友團掌門武器。
